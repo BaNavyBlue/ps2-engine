@@ -7455,6 +7455,18 @@ void game_tick(Game *g, const Input *in)
     debug_track();
 }
 
+/* (build 194) VBlank's SoundDriverInput alone: VBlank goes straight to
+ * VBlankExit when the game loop has not finished its field (vblank_routine
+ * still 0), and VBlankExit runs the driver. It draws a random number too
+ * (GenerateRandomNumber); the port's draws stay once a tick, so the game
+ * plays as it did. */
+void game_music_tick(Game *g)
+{
+    if (g->audio != NULL) {
+        audio_music_tick(g->audio);
+    }
+}
+
 /* (build 112b) The screens the Escape menu does not stop: the ones that
  * play by themselves in time with their music -- the SEGA logo, the title
  * and its dissolves, the attract mode's crawl across Motavia (the level
@@ -7479,6 +7491,11 @@ static bool runs_under_menu(const Game *g)
             return false;
         }
     }
+}
+
+bool game_plays_to_music(const Game *g)
+{
+    return runs_under_menu(g);                  /* (build 194) */
 }
 
 /* (build 163) LANGUAGE changed on the Escape menu: the game reads the new

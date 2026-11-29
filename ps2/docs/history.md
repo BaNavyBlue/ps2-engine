@@ -15996,3 +15996,76 @@ is not UTF-8. c_player_check, computer_check, rumble, controls and chords
 not run: of what they build only home.c changed, and its new lines run
 only when the game moves to its own folder. `make ps2` (and `make
 dist`).
+
+## Build 194: a missed refresh made up for the music; a frame more in flight on battery (2026-11-29)
+
+The owner, of the Linux laptop on battery (the music lagging, the
+picture choppy, both smooth plugged in): "lets keep music in time and
+give picture some slack, make sure it's happening for Herzog Zwei as
+well" (Herzog's is its session 82). PS2_PACE there had every frame
+locked, `long` 6 to 18 in 300 and `work max` under 12 ms of the 16.7, and
+the long frames stayed with the CRT, HDR and fullscreen off: the GPU's
+side, a chip left asleep between the game's light frames on battery
+(docs/engine.md, "Frame pacing").
+
+* The music (src/main.c, `refreshes_missed`; src/game/game.c,
+  `game_music_tick`, `game_plays_to_music`). Locked, a frame is a tick,
+  and the sequencer moves only inside a tick, so a frame held for two
+  refreshes left the music a tick behind: a stumble at every miss. The
+  Mega Drive's VBlank, in a field the game loop overran
+  (`vblank_routine` still 0), skips to VBlankExit, which runs
+  SoundDriverInput (ps2.asm, VBlank, read in full): its music kept time
+  while the game slowed. Each refresh a locked frame missed is made up
+  now, before the frame's tick: the music's tick alone where the player
+  drives the game, a whole tick on the screens that play in time with
+  their music (the SEGA logo, the title, the attract crawl, the ending:
+  `runs_under_menu`'s), so they stay with it. VBlankExit's random number
+  is not drawn: the game plays as it did. What is owed is the frames'
+  time less a refresh each, in refreshes of the rate the display's mode
+  gives (`platform_refresh_seconds`, new: SDL's exact fraction, else its
+  rate; the headless platform's frame), made up from three quarters of
+  one, at most 4 a frame, owed down to -3 at the most; the rate is
+  believed only within 8% of the estimate, else nothing is made up as
+  before. A first version counted against the estimate and left out the
+  frames within half a refresh of one; on this desktop a spell (not seen
+  again) of one 32 ms frame in ten, the trimmed estimate 15.4 ms on a
+  60.00 Hz display, had it make up 30 refreshes in 300 frames that by
+  those numbers were never missed (the short frames paying the long ones
+  back), which would have run the music 10% fast. Held in a scratch test
+  of the function: one miss made up once, two in a frame twice, a 43 ms
+  frame and its near-0 successor what they spanned, late stamps nothing,
+  a 200 ms stall 4; an hour of ±4 ms stamps on a display as it says,
+  none, one miss in 30 every one; 0.1% slower than said, one every 17 s,
+  0.1% faster, 0.1% of the misses left.
+* The picture (src/platform/platform_sdl3.c, `follow_power`): SDL_GPU's
+  frames in flight 3 on battery, SDL's most (`SDL_SetGPUAllowedFrames
+  InFlight`; 2, its default, plugged in), so the game draws a frame
+  further ahead and a late wake still makes the refresh; a frame of
+  latency, on battery only. `power_watch` reads `SDL_GetPowerInfo` every
+  5 s on a thread of its own (it can be slow and is not thread safe);
+  each frame takes what it read and sets a change (SDL stalls the queue
+  to set it), with a line, `display: 3 frames in flight (on battery)`.
+  `PS2_FRAMES_IN_FLIGHT=1|2|3` fixes it. `platform_frames_in_flight`
+  (new; 0 for the placeholder and headless).
+* PS2_PACE's line: `fps` (the frames over the time they took: under the
+  display's rate only when refreshes were really missed), `made up`, `in
+  flight`. PS2_TRACE's: `music +N`.
+
+Tried in the window here (Direct3D 12, HDR, 60.00 Hz): with
+`PS2_FRAMES_IN_FLIGHT=3` the line says so and PS2_PACE reads `in flight
+3`; without, on mains (no battery here), 2 and no line. The spell above
+was in the first two runs; in the next two, every frame within 3 ms of
+a refresh, 59.99 frames a second, nothing made up.
+
+Proofs: r194b against r193, every file the same -- 172 routes PASS, 815
+route files, the attract WAV, the Dark Force trial, crt 27, crt_sim 40,
+patches 14, probe 8, mods 16, colour (r194, of the first version, the
+same). On the server (glibc, GCC 13.3, `-Werror=implicit-function-
+declaration`): `make -k Q=0 headless route_probe` clean; platform_sdl3.c,
+main.c and game.c compiled against SDL3's headers (`-fsyntax-only`).
+
+Not seen: the laptop on battery -- the line, `in flight 3`, `made up`
+and `fps`, and whether the music and the picture are smooth. Not
+compiled: macOS; GCC 16 and SDL3 on Linux linked. COMPUTER PLAYS's frames
+are left as they were: its own loop paces the music (build 169).
+`make ps2`.

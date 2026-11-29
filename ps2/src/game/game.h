@@ -104,6 +104,18 @@ void game_attach_audio(Game *g, Audio *audio);
 void game_tick(Game *g, const Input *in);
 void game_render(Game *g);
 
+/* (build 194) A refresh the display missed (main.c, refreshes_missed):
+ * what the Mega Drive's VBlank did in a field the game loop overran --
+ * the sound driver's tick (VBlankExit's SoundDriverInput) -- and nothing
+ * of the game's. */
+void game_music_tick(Game *g);
+
+/* (build 194) Whether the screen plays by itself in time with its music
+ * (the SEGA logo, the title, the attract mode's crawl, the ending: the
+ * ones the Escape menu does not stop). There a missed refresh is made up
+ * with a whole tick, so the picture keeps up with the music. */
+bool game_plays_to_music(const Game *g);
+
 /* After video_compose: the system menu, drawn over the finished frame. */
 void game_overlay(Game *g, Framebuffer *fb);
 

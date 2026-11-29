@@ -491,6 +491,20 @@ void platform_sleep(double seconds)
     (void)seconds;
 }
 
+int platform_frames_in_flight(const Platform *p)
+{
+    /* (build 194) No display queues anything. */
+    (void)p;
+    return 0;
+}
+
+double platform_refresh_seconds(Platform *p)
+{
+    /* (build 194) The virtual clock's frame: a frame a refresh, so the
+     * main loop never owes one. */
+    return p->frame_s;
+}
+
 /* (build 105) PS2_DISPLAY describes the screen (crt_display_parse), so a
  * headless run can show every value the CRT page can; without it, the
  * default window on a 1080p desktop. Read each call: cheap, and a test

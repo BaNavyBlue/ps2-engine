@@ -1,2 +1,2 @@
-ps2/ is the private port's, as of: Build 193: the first-start window makes the files in C
+ps2/ is the private port's, as of: Build 194: a missed refresh made up for the music; a frame more in flight on battery
 Made by tools/sync_private.py; it empties this folder each time.

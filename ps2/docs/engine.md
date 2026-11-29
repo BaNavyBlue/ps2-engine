@@ -231,9 +231,10 @@ At startup the SDL build prints what is driving the screen:
 `PS2_TRACE=1` prints every frame. `PS2_PACE=1` prints one line every five
 seconds, which is the one to read first:
 
-    pace: 300/300 locked  est 16.68 ms  dt 15.9..17.6  off-beat 0  long 0  work max 0.94 ms
+    pace: 300/300 locked  est 16.68 ms  dt 15.9..17.6  60.00 fps  off-beat 0  long 0  made up 0  work max 0.94 ms  in flight 2
 
-`off-beat` counts frames that ran 0 or 2+ ticks (always 0 while locked),
+`off-beat` counts frames that ran 0 or 2+ ticks (0 while locked, but for
+a missed refresh made up with a whole tick: below, build 194),
 `long` counts frames that took more than a tick and a half -- missed
 refreshes -- and `work max` is the most the loop spent ticking, drawing
 and composing, as opposed to waiting on the display. Jerkiness with
@@ -247,6 +248,81 @@ device, so no audio thread exists; SDL's own `SDL_VIDEO_DRIVER=x11` (or
 `wayland`) and `SDL_RENDER_DRIVER=opengl` (or `vulkan`, `gpu`, `software`)
 switch the other two. `PS2_SNDLOG=1` prints every chip write the
 sequencer emits, with its tick, on stderr.
+
+### A missed refresh and the music (build 194)
+
+Locked, a dropped frame costs one hold -- and until build 194 it cost the
+music a tick as well, since the sequencer moves only inside a game tick
+(tick_screens' `audio_music_tick`). The Linux laptop on battery missed 6
+to 18 refreshes in 5 s, and each was a stumble in the tune. The Mega
+Drive keeps its music going: when the game loop overruns a field, VBlank
+skips the display work (`vblank_routine` still 0) and goes straight to
+VBlankExit, which runs SoundDriverInput. The music keeps time while the
+game slows.
+
+So each refresh a locked frame missed is made up now, before the frame's
+own tick (main.c, `refreshes_missed`). Where the player drives the game,
+it is the music's tick alone (`game_music_tick`), and the game slows as
+the Mega Drive's did. On the screens that play by themselves in time with
+their music -- the SEGA logo, the title, the attract crawl, the ending:
+the ones the Escape menu does not stop (`game_plays_to_music`) -- it is a
+whole tick, so the picture stays with the music. VBlankExit also draws a
+random number; the port's draws stay once a tick, so the game plays as
+before.
+
+What is owed is the time the frames took, less a refresh for each frame,
+counted in refreshes of the rate the display's mode says it runs at
+(`platform_refresh_seconds`: SDL's exact fraction where it has one). Every
+frame counts. A long frame is paid back by the short ones the swapchain
+lets through after it, and the jitter above comes to nothing, because the
+times add up to the time that passed. The first version left out every
+frame within half a refresh of one, and the estimate was its refresh. On
+the Windows desktop, one spell (not seen again) had one 32 ms frame in
+ten and a trimmed estimate of 15.4 ms on a 60.00 Hz display. Frames
+shorter than a refresh in the middle of the spread can only be the short
+ones paying the long ones back, so the frames were still coming at about
+60 a second (`fps` was added after, to show it outright). That version
+made up 30 refreshes in every 300 frames there, which would have run the
+music 10% fast. The estimate can't be the refresh either: it reads low in
+such a spell, the long frames thrown away and the short ones kept. The estimate only says whether the rate the mode gives
+is to be believed: when the two are more than 8% apart, nothing is made
+up, as before.
+
+A refresh is made up once three quarters of one is owed, at most 4 in a
+frame; the rest of a long stall (a window dragged) is let go. Frames that
+run ahead of the display come back to it, so what is owed goes below 0 by
+3 refreshes (the most frames in flight) at the most. A display that runs
+0.1% slower than its mode says gets a refresh made up every 17 s or so (a
+tick a sixtieth of a second early, unheard), and one 0.1% faster has 0.1%
+of its misses left unmade. Running free needs none of this: the
+accumulator runs the ticks the time asks for. The headless clock is
+exactly a tick a frame and gives that as its refresh, so no proof sees a
+refresh made up.
+
+`PS2_TRACE` marks a frame's music-only ticks `music +N`. `PS2_PACE`'s
+`made up` counts every refresh made up, and its `fps` is the frames over
+the time they took. That is under the display's rate only when
+refreshes were really missed, whatever `long` says (the desktop's spell
+had `long` at 30 in 300).
+
+### The picture's slack on battery (build 194)
+
+On battery the game's light frames leave the GPU at its lowest clock and
+asleep between them, and a frame it wakes late for misses its refresh. On
+the Linux laptop `work max` stayed under 12 ms of the 16.7, and the long
+frames stayed with the CRT, HDR and fullscreen off. SDL_GPU lets 2 frames
+be in flight by default. On battery the SDL3 platform sets 3, SDL's most
+(`SDL_SetGPUAllowedFramesInFlight`), so the game draws a frame further
+ahead and a late wake still lands in time. That costs a frame (16.7 ms)
+of latency, so plugged in it stays 2. A thread of its own reads
+`SDL_GetPowerInfo` every 5 s (it can be slow, and is not thread safe),
+each frame takes what it read, and a line says each change:
+
+    display: 3 frames in flight (on battery)
+
+`PS2_FRAMES_IN_FLIGHT=1`, `2` or `3` fixes the number, to try one against
+another. `PS2_PACE`'s `in flight` says what it is: 0 for the SDL_Renderer
+placeholder, which has no such setting.
 
 ## Fullscreen (build 100)
 

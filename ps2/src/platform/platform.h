@@ -173,6 +173,17 @@ void platform_set_crt(Platform *p, const CrtSettings *s);
 double platform_now(Platform *p);      /* monotonic seconds */
 void   platform_sleep(double seconds);
 
+/* (build 194) How many frames the display may have queued: the SDL3
+ * platform's SDL_GPU chain lets 3 be in flight on battery, 2 (SDL's
+ * default) otherwise, or PS2_FRAMES_IN_FLIGHT's 1, 2 or 3. 0 where
+ * nothing sets it: the SDL_Renderer placeholder, the headless platform. */
+int platform_frames_in_flight(const Platform *p);
+
+/* (build 194) The display's refresh as it says it runs (its mode's rate,
+ * the exact fraction where there is one), in seconds; 0 when it does not
+ * say. The headless platform's is its clock's frame. */
+double platform_refresh_seconds(Platform *p);
+
 /* (build 186) The first start (docs/first_start.md). With no game files
  * beside it (assets/manifest.txt) and none packed in, the game asks for the
  * cartridge image they are made from, in a window of its own -- an image

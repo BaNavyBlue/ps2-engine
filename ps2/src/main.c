@@ -56,6 +56,54 @@ static double pace_estimate(const double *ring)
     return sum / (PACE_WINDOW - 2 * PACE_TRIM);
 }
 
+/* (build 194) The refreshes a locked frame missed. Locked, a frame is a
+ * tick, so a frame the display held for two refreshes ran one tick, and
+ * the music stood still for the other: a stumble in the tune at each miss
+ * (the Linux laptop on battery: 6 to 18 in 5 s). The Mega Drive's VBlank
+ * went on running the sound driver in the fields the game loop overran
+ * (VBlankExit, ps2.asm), so its music kept time while the game slowed.
+ * Here each refresh missed is made up before the frame's own tick: the
+ * music's tick alone (game_music_tick), or a whole tick on the screens
+ * that play in time with their music (game_plays_to_music), so they stay
+ * with it.
+ *
+ * What is owed is the time the frames took less a refresh each, in
+ * refreshes of the display's own rate (platform_refresh_seconds): every
+ * frame counts, so a long one is paid back by the short ones the
+ * swapchain lets through after it, and the clock's jitter (16.5 ms one
+ * frame and 16.9 the next, 21 then 12) comes to nothing. Not the estimate:
+ * on the Windows desktop a spell of one 32 ms frame in ten on a 60.00 Hz
+ * display had the trimmed mean at 15.4 ms (the long ones thrown away, the
+ * short ones that paid them back kept), and leaving out the frames near a
+ * refresh, as a first version did, made up 30 refreshes in 300 frames
+ * that were, by those numbers, never missed. A refresh is made up once
+ * MISSED_AT of one is owed, at
+ * most MISSED_MAX at a time: the rest of a longer stall (a window
+ * dragged) is let go. Frames ahead of the display come back to it, so
+ * what is owed goes below 0 by up to MISSED_AHEAD (the most frames in
+ * flight) and no further. The headless clock is a tick a frame, and its
+ * refresh that frame, so it owes nothing. */
+#define MISSED_AT     0.75
+#define MISSED_MAX    4
+#define MISSED_AHEAD  3
+
+static int refreshes_missed(double *owed, double dt, double refresh)
+{
+    *owed += dt / refresh - 1.0;
+    if (*owed > MISSED_MAX) {
+        *owed = MISSED_MAX;
+    }
+    if (*owed < -MISSED_AHEAD) {
+        *owed = -MISSED_AHEAD;
+    }
+    int n = 0;
+    while (*owed >= MISSED_AT) {
+        *owed -= 1.0;
+        n++;
+    }
+    return n;
+}
+
 /* Wall clock for measuring the loop's own work. platform_now cannot be
  * used for it: the headless platform's clock is virtual. */
 static double wall_seconds(void)
@@ -708,7 +756,10 @@ int main(int argc, char **argv)
 
     int    rep_locked = 0, rep_offbeat = 0, rep_long = 0;
     int    rep_paced = 0, rep_short = 0;        /* (build 169) */
+    int    rep_made_up = 0;                     /* (build 194) */
     double rep_work = 0.0, rep_dt_min = 1.0, rep_dt_max = 0.0;
+    double rep_dt_sum = 0.0;                    /* (build 194) */
+    double missed_owed = 0.0;                   /* (build 194) */
 
     while (platform_pump(plat, &input)) {
         double now = platform_now(plat);
@@ -723,7 +774,9 @@ int main(int argc, char **argv)
          * frame with none -- a 2px jump and a held frame in a
          * 1px-per-field walk. The Mega Drive ran one game loop per VBlank
          * and slowed down when it overran; locked, this does the same, so
-         * a dropped frame costs one hold and no catch-up jump.
+         * a dropped frame costs one hold and no catch-up jump. (build
+         * 194) But for the music, which the Mega Drive went on playing
+         * through the overrun: refreshes_missed.
          *
          * Anything that is not the game's rate -- 120 or 144 Hz, vsync
          * off, a machine that cannot keep up -- runs free on the
@@ -826,12 +879,37 @@ int main(int argc, char **argv)
         pending_input(&pending, &input);
 
         int ticks = 0;
+        int music_only = 0;                     /* (build 194) */
         if (locked) {
+            /* (build 194) The refreshes the display missed before this
+             * frame, made up first (refreshes_missed): by the rate the
+             * display says it runs at, when it says one near the
+             * estimate; else none, as before. */
+            double refresh = platform_refresh_seconds(plat);
+            int    missed  = 0;
+            if (refresh > 0.0
+                && fabs(refresh - estimate) / refresh <= LOCK_LEAVE) {
+                missed = refreshes_missed(&missed_owed, dt, refresh);
+            } else {
+                missed_owed = 0.0;
+            }
+            for (int i = 0; i < missed; i++) {
+                if (game_plays_to_music(&game)) {
+                    take_pending(&input, &pending);
+                    play_tick(&game, &input);
+                    ticks++;
+                } else {
+                    game_music_tick(&game);
+                    music_only++;
+                }
+            }
+            rep_made_up += missed;
             take_pending(&input, &pending);
             play_tick(&game, &input);
-            ticks = 1;
+            ticks++;
             accum = 0.0;
         } else {
+            missed_owed = 0.0;      /* (build 194) free catches up itself */
             accum += dt;
             if (accum > MAX_CATCHUP_SECONDS) {
                 accum = MAX_CATCHUP_SECONDS;
@@ -849,9 +927,14 @@ int main(int argc, char **argv)
         }
 
         if (trace) {
-            fprintf(stderr, "%6ld  dt %6.2f ms  est %6.2f  %s  ticks %d%s\n",
+            /* (build 194) "music +N": refreshes made up by the music alone. */
+            char music[24] = "";
+            if (music_only > 0) {
+                snprintf(music, sizeof music, "  music +%d", music_only);
+            }
+            fprintf(stderr, "%6ld  dt %6.2f ms  est %6.2f  %s  ticks %d%s%s\n",
                     frame_no, dt * 1000.0, estimate * 1000.0,
-                    locked ? "locked" : "free  ", ticks,
+                    locked ? "locked" : "free  ", ticks, music,
                     (ticks == 1) ? "" : "  <--");
         }
         frame_no++;
@@ -889,18 +972,29 @@ int main(int argc, char **argv)
             rep_work     = (work > rep_work) ? work : rep_work;
             rep_dt_min   = (dt < rep_dt_min) ? dt : rep_dt_min;
             rep_dt_max   = (dt > rep_dt_max) ? dt : rep_dt_max;
+            rep_dt_sum  += dt;                  /* (build 194) */
 
             if (frame_no % PACE_REPORT_FRAMES == 0) {
+                /* (build 194) "fps": the frames over the time they took
+                 * -- under the display's rate only when refreshes were
+                 * missed, whatever `long` says; "made up": refreshes
+                 * made up (refreshes_missed); "in flight": the display's
+                 * queue. */
                 fprintf(stderr, "pace: %d/%d locked  est %.2f ms  "
-                                "dt %.1f..%.1f  off-beat %d  long %d  "
-                                "work max %.2f ms\n",
+                                "dt %.1f..%.1f  %.2f fps  off-beat %d  "
+                                "long %d  made up %d  work max %.2f ms  "
+                                "in flight %d\n",
                         rep_locked, PACE_REPORT_FRAMES, estimate * 1000.0,
                         rep_dt_min * 1000.0, rep_dt_max * 1000.0,
-                        rep_offbeat, rep_long, rep_work * 1000.0);
-                rep_locked = rep_offbeat = rep_long = 0;
+                        (rep_dt_sum > 0.0)
+                            ? PACE_REPORT_FRAMES / rep_dt_sum : 0.0,
+                        rep_offbeat, rep_long, rep_made_up,
+                        rep_work * 1000.0, platform_frames_in_flight(plat));
+                rep_locked = rep_offbeat = rep_long = rep_made_up = 0;
                 rep_work = 0.0;
                 rep_dt_min = 1.0;
                 rep_dt_max = 0.0;
+                rep_dt_sum = 0.0;
             }
         }
 

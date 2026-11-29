@@ -117,6 +117,27 @@ page; this file holds the decisions, what is proved and what is next.
   checks it), so the engine's own tools need nothing but Python's own
   library; the Python extractors and their checks, in `ps2/tools/`, want
   Pillow still, as the reference the C is held to.
+* (2026-11-25, night) Release v0.2.0, at the owner's word ("tag v0.2.0"):
+  the packages without Python. The tag is on 76e19a7, after its push's run
+  (#8) had passed every job; the tag's run (#9) passed every job and
+  published Windows (6.5 MB) and Linux (5.2 MB), macOS still held back.
+  The released Windows zip, downloaded and its SHA-256 checked against the
+  release's SHA256SUMS.txt (no Python and no setup script in it), unzipped
+  fresh and its game started from another folder with the zipped image:
+  1,076 of 1,076 as proved, then the game, nothing left in the folder it
+  was started from.
+* (2026-11-29) Synced at the private tree's build 194, for the owner's
+  Linux laptop on battery, where the music lagged and the picture was
+  choppy: "lets keep music in time and give picture some slack". Each
+  refresh a locked frame missed is made up for the music (a whole tick
+  on the screens that play to it), and on battery SDL_GPU lets 3 frames be
+  in flight, 2 plugged in (`PS2_FRAMES_IN_FLIGHT` fixes it); `PS2_PACE`
+  shows `fps`, `made up` and `in flight` (`ps2/docs/engine.md`, "Frame
+  pacing"). Here after the sync: `./ps2_extract assets` 1,076 of 1,076 as
+  proved; `make -j32 all headless route_probe patches_check` with no
+  warnings; `make routes` 163 of 172, the 9 Japanese ones failing as
+  before; `rom_leak_check.py` over the changed files the same hits as
+  before the sync (docs/history.md's and game.c's quotes, kept).
 
 ## How the tree is made
 
@@ -289,13 +310,22 @@ Windows's does).
   nor the Linux package (the owner's own Linux build works).
 * The extraction on Linux or macOS: it has run only on Windows (the C
   ones' digests and refusals also on Linux, in the private tree). Since
-  the game links it (2026-11-25, later), CI compiles it with the game on
-  all three; its first run there will say. On the owner's Linux machine:
+  the game links it (2026-11-25, later), CI compiles and links it with the
+  game on all three: runs #8 and #9 passed, macOS (clang, universal)
+  included. Never run there. On the owner's Linux machine:
   the game started with no files (`./ps2/ps2 /path/to/image.bin`, or the
   window's drop and dialog), and `make ps2_extract`, `./ps2_extract
   assets IMAGE`, `python3 tools/make_assets_c_check.py IMAGE` in `ps2/`.
-* The packages without Python: the Windows one tried here; the Linux and
-  macOS ones never run.
+* The packages without Python: the Windows one tried here (v0.2.0's own
+  zip too); the Linux one (v0.2.0) and the macOS artifact never run.
+  v0.2.0's Linux package, read here (2026-11-25): its SHA-256 is the
+  release's, no Python in it, `ps2/ps2` the only file with exec bits (the
+  repo's `.sh` files are 644 in git too). The binary needs only
+  `libc.so.6`, `libm.so.6` and `ld-linux-x86-64.so.2`, but GLIBC_2.38
+  (`readelf -V`; `readelf -W --dyn-syms` names `strlcpy`/`strlcat`,
+  `fmod`/`fmodf` and the `__isoc23_strtol`/`sscanf` family): Ubuntu 23.10
+  and later, Debian 13, Fedora 39 -- not Ubuntu 22.04, Mint 21 or Debian
+  12. The README doesn't say so yet.
 * The JAPANESE language through the game's window or `./ps2_extract
   assets JP_IMAGE RETRANSLATION` (no Japanese image here; the expected
   hashes are the private tree's).
@@ -307,9 +337,11 @@ Windows's does).
 
 ## Next
 
-1. The macOS package (run #5's artifact `ps2-engine-macos`), when the
-   owner tries it on a Mac: if it plays, attach it to release v0.1.0 and
-   add macOS to the release job (see the 2026-11-24 decision).
+1. The macOS package (run #9's artifact `ps2-engine-macos`, no Python),
+   when the owner tries it on a Mac: if it plays, attach it to release
+   v0.2.0 and add macOS to the release job (see the 2026-11-24 decision).
+   And v0.2.0's Linux package on the owner's Linux machine: unpacked, the
+   game started with the image on its command line and by the window.
 2. (2026-11-24) Public, with release v0.1.0. The owner deleted run #1, the
    only public link to the replaced commit e4902a1; that commit (with the
    stripped `PSII_Disasm/`) still opens by its ID (checked: HTTP 200).
@@ -318,9 +350,13 @@ Windows's does).
    owner's call, offered and not taken up.
 3. With the Japanese image here: JAPANESE through the game's window, then
    the 9 language routes and lang_check's Japanese crawl.
-4. A release of the packages without Python (v0.1.0's still carry
-   Python and Pillow): read the push's CI run, then tag (`git tag v0.2.0
-   && git push origin v0.2.0`) when the owner says.
+4. The Linux floor (see "Not yet run or seen"): build the Linux job on
+   `ubuntu-22.04` (glibc 2.35; GCC 11 there, so the C++ for Q has to
+   build with it) and read the push's run before any tag; or keep 24.04
+   and say glibc 2.38 in the README and the release notes. The owner's
+   choice; hz-engine's Linux job is the same. (2026-11-25) Put off: the
+   owner builds from source on Arch for now ("I'll build on arch for
+   now"); the workflow stays on 24.04 until they pick.
 5. Later: other revisions of the cartridge (refused by their SHA-1;
    supporting one means a map of its own).
 
