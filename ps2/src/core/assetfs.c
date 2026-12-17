@@ -4,9 +4,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Open addressing, linear probing. The asset tree is a little over 800
- * files; the table is sized so it never gets crowded. */
-#define SLOTS 8192
+/* Open addressing, linear probing. (build 197) Grown -- doubled and
+ * filled again -- before it is half full: the tables here had fixed
+ * sizes (8192 slots, 4096 pack files, 4096 mods looked for), and build
+ * 197's monsters took the tree past 4,000 files, past the mods' table:
+ * the files listed after the 4096th were never looked for in the mods
+ * folder. None of the three has a size now. */
+#define SLOTS_FIRST 8192
 
 typedef struct {
     char  *path;
@@ -22,24 +26,21 @@ extern const u8 ps2_pack[];
 extern const u8 ps2_pack_end[];
 #endif
 
-#define PACK_MAX 4096
-
 typedef struct {
     const char *path;
     const u8   *data;
     size_t      size;
 } PackEntry;
 
-static PackEntry g_pack[PACK_MAX];
-static int       g_pack_count = -1;     /* -1: not read yet */
-static u32       g_pack_id;
+static PackEntry *g_pack;               /* (build 197) grown as read */
+static int        g_pack_count = -1;    /* -1: not read yet */
+static u32        g_pack_id;
 
 /* (build 138b) The mods folder (assetfs_set_mods). (build 138c) Every
  * build's, not only a packed one's: each asset path asked for is looked
  * for there once, and the answer kept -- the mod's bytes, or none (data
  * NULL, also once set aside). */
 #define MODS_DIR_MAX 1024
-#define MODS_MAX     4096
 
 typedef struct {
     char  *path;        /* "assets/..." */
@@ -47,11 +48,17 @@ typedef struct {
     size_t size;
 } Mod;
 
-static char g_mods_dir[MODS_DIR_MAX];
-static Mod  g_mods[MODS_MAX];
-static int  g_mod_count;
+static char  g_mods_dir[MODS_DIR_MAX];
+static Mod  *g_mods;                    /* (build 197) grown as asked */
+static int   g_mod_count;
+static int   g_mod_cap;
+/* (build 197) Each path asked for to its answer: g_mods' index + 1, 0 an
+ * empty place; open addressing, grown before it is half full. */
+static int  *g_mod_index;
+static int   g_mod_index_size;
 
-static Entry  g_slot[SLOTS];
+static Entry *g_slot;                   /* (build 197) grown, SLOTS_FIRST */
+static int    g_slot_count;             /* to start */
 static int    g_files;
 static size_t g_bytes;
 static int    g_late;
@@ -66,18 +73,50 @@ static unsigned hash_path(const char *path)
     return h;
 }
 
+/* The slot holding `path`, or the empty one where it would go; NULL with
+ * no table yet (nothing stored). */
 static Entry *find_slot(const char *path)
 {
-    unsigned at = hash_path(path) & (SLOTS - 1);
+    if (g_slot == NULL) {
+        return NULL;
+    }
+    unsigned mask = (unsigned)g_slot_count - 1;
+    unsigned at   = hash_path(path) & mask;
 
-    for (int probe = 0; probe < SLOTS; probe++) {
+    for (int probe = 0; probe < g_slot_count; probe++) {
         Entry *e = &g_slot[at];
         if (e->path == NULL || strcmp(e->path, path) == 0) {
             return e;
         }
-        at = (at + 1) & (SLOTS - 1);
+        at = (at + 1) & mask;
     }
     return NULL;
+}
+
+/* (build 197) Room for one file more: the table made (SLOTS_FIRST), or
+ * doubled and its files placed again once it would be half full. False
+ * when the memory is not there (the table as it was). */
+static bool slots_room(void)
+{
+    if (g_slot != NULL && (g_files + 1) * 2 <= g_slot_count) {
+        return true;
+    }
+    int    count = (g_slot == NULL) ? SLOTS_FIRST : g_slot_count * 2;
+    Entry *grown = calloc((size_t)count, sizeof *grown);
+    if (grown == NULL) {
+        return g_slot != NULL && g_files < g_slot_count - 1;
+    }
+    Entry *old       = g_slot;
+    int    old_count = g_slot_count;
+    g_slot       = grown;
+    g_slot_count = count;
+    for (int i = 0; i < old_count; i++) {
+        if (old[i].path != NULL) {
+            *find_slot(old[i].path) = old[i];
+        }
+    }
+    free(old);
+    return true;
 }
 
 #ifdef PS2_PACKED
@@ -109,7 +148,18 @@ static void pack_open(void)
     g_pack_id = h;
     u32 count = pack_u32(p + 4);
     p += 8;
-    for (u32 i = 0; i < count && g_pack_count < PACK_MAX; i++) {
+    /* (build 197) As many entries as the pack says it has, each checked
+     * against the pack's end below (a count past its files reads no
+     * further than the last whole one). */
+    if (count > (u32)(end - p) / 8) {
+        count = (u32)(end - p) / 8;     /* a file takes 8 bytes at least */
+    }
+    g_pack = calloc((count > 0) ? count : 1, sizeof *g_pack);
+    if (g_pack == NULL) {
+        fprintf(stderr, "assetfs: no memory for the pack's index\n");
+        return;
+    }
+    for (u32 i = 0; i < count; i++) {
         if (end - p < 2) {
             break;
         }
@@ -146,6 +196,39 @@ void assetfs_set_mods(const char *dir)
     snprintf(g_mods_dir, sizeof g_mods_dir, "%s", (dir != NULL) ? dir : "");
 }
 
+/* (build 197) Where `path` is in the mods' index: its place, holding its
+ * answer's number + 1, or the empty place (0) it would take. The index is
+ * made, or doubled and filled again, before it would be half full with
+ * one more; NULL when the memory is not there. */
+static int *mod_place(const char *path)
+{
+    if (g_mod_index == NULL || (g_mod_count + 1) * 2 > g_mod_index_size) {
+        int  size  = (g_mod_index == NULL) ? 2048 : g_mod_index_size * 2;
+        int *grown = calloc((size_t)size, sizeof *grown);
+        if (grown == NULL) {
+            return NULL;
+        }
+        free(g_mod_index);
+        g_mod_index      = grown;
+        g_mod_index_size = size;
+        unsigned mask = (unsigned)size - 1;
+        for (int i = 0; i < g_mod_count; i++) {
+            unsigned at = hash_path(g_mods[i].path) & mask;
+            while (g_mod_index[at] != 0) {
+                at = (at + 1) & mask;
+            }
+            g_mod_index[at] = i + 1;
+        }
+    }
+    unsigned mask = (unsigned)g_mod_index_size - 1;
+    unsigned at   = hash_path(path) & mask;
+    while (g_mod_index[at] != 0
+           && strcmp(g_mods[g_mod_index[at] - 1].path, path) != 0) {
+        at = (at + 1) & mask;
+    }
+    return &g_mod_index[at];
+}
+
 /* (build 138c) The mod for an asset path: the file at the same place under
  * the mods folder, read the first time the path is asked for. NULL when
  * there is none, it was set aside, or there is no mods folder. */
@@ -155,13 +238,22 @@ static const Mod *mod_find(const char *path)
         || strncmp(path, MODS_ROOT, MODS_ROOT_LEN) != 0) {
         return NULL;
     }
-    for (int i = 0; i < g_mod_count; i++) {
-        if (strcmp(g_mods[i].path, path) == 0) {
-            return (g_mods[i].data != NULL) ? &g_mods[i] : NULL;
-        }
-    }
-    if (g_mod_count >= MODS_MAX) {
+    int *place = mod_place(path);
+    if (place == NULL) {
         return NULL;
+    }
+    if (*place != 0) {
+        const Mod *known = &g_mods[*place - 1];
+        return (known->data != NULL) ? known : NULL;
+    }
+    if (g_mod_count == g_mod_cap) {
+        int  cap   = (g_mod_cap == 0) ? 1024 : g_mod_cap * 2;
+        Mod *grown = realloc(g_mods, sizeof *grown * (size_t)cap);
+        if (grown == NULL) {
+            return NULL;
+        }
+        g_mods    = grown;
+        g_mod_cap = cap;
     }
     size_t len  = strlen(path) + 1;
     char  *copy = malloc(len);
@@ -169,6 +261,7 @@ static const Mod *mod_find(const char *path)
         return NULL;
     }
     memcpy(copy, path, len);
+    *place  = g_mod_count + 1;
     Mod *m  = &g_mods[g_mod_count++];
     m->path = copy;
     m->data = NULL;
@@ -297,9 +390,9 @@ static bool read_file(const char *path, u8 **data, size_t *size)
 
 static Entry *store(const char *path)
 {
-    Entry *e = find_slot(path);
+    Entry *e = slots_room() ? find_slot(path) : NULL;
     if (e == NULL) {
-        fprintf(stderr, "assetfs: table full at %s\n", path);
+        fprintf(stderr, "assetfs: no memory for the table at %s\n", path);
         return NULL;
     }
     if (e->path != NULL) {
@@ -337,7 +430,7 @@ static Entry *store(const char *path)
 static void store_packed(int i)
 {
     const PackEntry *pe = &g_pack[i];
-    Entry *e = find_slot(pe->path);
+    Entry *e = slots_room() ? find_slot(pe->path) : NULL;
     if (e == NULL || e->path != NULL) {
         return;
     }

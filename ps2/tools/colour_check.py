@@ -90,6 +90,9 @@ def main():
 
     frames = differ = shots = shots_bad = failed = 0
     picture_pixels = picture_frames = 0
+    sprite_pixels = sprite_frames = 0      # (build 195)
+    no_set = 0                             # (build 196)
+    sprite_things = set()
     things = set()
     for name, passed, report, shot_results, _code in jobs.ordered(
             run_route, [(n, out) for n in names], args.jobs):
@@ -106,7 +109,21 @@ def main():
             picture_frames += int(m.group(2))
             if m.group(3):
                 things.update(t.strip() for t in m.group(3).split(","))
-        bad = [f"{s}: {why}" for s, why in shot_results if why is not None]
+        m = re.search(r"(\d+) pixels from sprite frames in (\d+) frames"
+                      r"(?: \(([^)]*)\))?", report.splitlines()[0])
+        if m:
+            sprite_pixels += int(m.group(1))
+            sprite_frames += int(m.group(2))
+            if m.group(3):
+                sprite_things.update(t.strip()
+                                     for t in m.group(3).split(","))
+        m = re.search(r"(\d+) sprites in no colour set",
+                      report.splitlines()[0])
+        if m:
+            no_set += int(m.group(1))
+        # (builds 199-200 counted the frames covered over tiles not their
+        # frames'; since 201 there are no tiles under a sprite's frame.)
+        bad =[f"{s}: {why}" for s, why in shot_results if why is not None]
         shots += len(shot_results)
         shots_bad += len(bad)
         if not passed:
@@ -124,7 +141,11 @@ def main():
           f"{frames} frames composed both ways, {differ} differ; "
           f"{shots} shots read back both ways, {shots_bad} differ; "
           f"{picture_pixels} pixels from pictures in {picture_frames} frames"
-          f" ({len(things)} pictures: {', '.join(sorted(things)) or 'none'})")
+          f" ({len(things)} pictures: {', '.join(sorted(things)) or 'none'});"
+          f" {sprite_pixels} pixels from sprite frames in {sprite_frames}"
+          f" frames ({len(sprite_things)} sprite things: "
+          f"{', '.join(sorted(sprite_things)) or 'none'});"
+          f" {no_set} sprites in no colour set")
     return 0 if ok else 1
 
 

@@ -138,6 +138,42 @@ page; this file holds the decisions, what is proved and what is next.
   warnings; `make routes` 163 of 172, the 9 Japanese ones failing as
   before; `rom_leak_check.py` over the changed files the same hits as
   before the sync (docs/history.md's and game.c's quotes, kept).
+* (2026-12-16) Synced at the private tree's build 204, on the owner's
+  Linux laptop (Arch, GCC 16.2.1), for its fix to the JAPANESE language:
+  made from the retranslation's GitHub zip of its main (6e1e643 that day,
+  v1.0.6; the proved text is 061e1f5's, and his text files are the same
+  at both), it had been told "its text may differ" and then "1 files
+  differ" (exit 3), because lang.json named the commit. Now its "source"
+  names his two files, and the proved commit is named only when a
+  Japanese file differs (`ps2/docs/first_start.md`). Builds 195-203 came
+  with it: the sprites', monsters' and party's frames as files, the
+  loader out, Noah's star field, the corrected ROM map. The shell scripts
+  came across executable, the private tree's mode (the syncs from
+  Windows had dropped it). After the sync: `make -j20 all headless
+  route_probe patches_check ps2_extract` with no warning (patches_check
+  once the files are made); `./ps2_extract assets` on the raw image made
+  8,173 files, each the private tree's (1,021 the same bytes, 7,150 PNGs
+  the same picture) but the engine's icon and the preload list, which
+  leaves out the 32 Japanese files; the private tree's are those and its
+  own icon source. `make routes` 164 of 173 (the 9 Japanese routes
+  failing). `make_expected.py`: 8,173 files (us), 33 (ja); then 8,173 of
+  8,173 as proved. Then `./ps2_extract assets` on the Japanese
+  cartridge's zip and the retranslation's GitHub zip, downloaded that
+  day: both told apart, no line about the commit, 8,205 of 8,205 as
+  proved, "Done.", exit 0. `make routes` 173 of 173, their 819 files byte
+  for byte the private tree's proof of build 204. `tools/lang_check.py`
+  PASS, the Japanese crawl at last. `tools/make_assets_c_check.py` (the
+  raw image, the GitHub zip, the Japanese cartridge) PASS: 35 runs, both
+  twins the same, digests 8,220 of 8,224 (the 4 unread as they should
+  be). The leak check (both cartridges, the private assets, the US and
+  Japanese script) over the 69 files new or changed: the same findings,
+  file for file, as their committed versions (src/game/npc.c, game.c,
+  battle.c, docs/languages.md, docs/history.md, docs/harness.md,
+  tools/rom_left_review.tsv); the two new files nothing. The build 194
+  sync this one follows was checked first: the private tree's build 194
+  synced again gives its ps2/ file for file (modes aside), so nothing of
+  it is lost. Not run: the first-start window (it needs a person), the
+  packages, macOS, Windows.
 
 ## How the tree is made
 
@@ -308,14 +344,13 @@ Windows's does).
   compiles and links on macOS (clang, universal), and release v0.1.0
   (Windows, Linux) is published. Nobody has run the macOS package yet,
   nor the Linux package (the owner's own Linux build works).
-* The extraction on Linux or macOS: it has run only on Windows (the C
-  ones' digests and refusals also on Linux, in the private tree). Since
-  the game links it (2026-11-25, later), CI compiles and links it with the
-  game on all three: runs #8 and #9 passed, macOS (clang, universal)
-  included. Never run there. On the owner's Linux machine:
-  the game started with no files (`./ps2/ps2 /path/to/image.bin`, or the
-  window's drop and dialog), and `make ps2_extract`, `./ps2_extract
-  assets IMAGE`, `python3 tools/make_assets_c_check.py IMAGE` in `ps2/`.
+* The extraction on macOS: since the game links it (2026-11-25, later),
+  CI compiles and links it with the game on all three: runs #8 and #9
+  passed, macOS (clang, universal) included. Never run there. On Linux,
+  `./ps2_extract assets` (both cartridges) and `make_assets_c_check.py`
+  ran on 2026-12-16 (above). On the owner's Linux machine the game
+  started with no files (`./ps2/ps2 /path/to/image.bin`, or the window's
+  drop and dialog) is still to be seen.
 * The packages without Python: the Windows one tried here (v0.2.0's own
   zip too); the Linux one (v0.2.0) and the macOS artifact never run.
   v0.2.0's Linux package, read here (2026-11-25): its SHA-256 is the
@@ -326,9 +361,9 @@ Windows's does).
   `fmod`/`fmodf` and the `__isoc23_strtol`/`sscanf` family): Ubuntu 23.10
   and later, Debian 13, Fedora 39 -- not Ubuntu 22.04, Mint 21 or Debian
   12. The README doesn't say so yet.
-* The JAPANESE language through the game's window or `./ps2_extract
-  assets JP_IMAGE RETRANSLATION` (no Japanese image here; the expected
-  hashes are the private tree's).
+* The JAPANESE language through the game's window (through
+  `./ps2_extract assets JP_IMAGE RETRANSLATION` on Linux, 2026-12-16:
+  every file as proved).
 * The packaged game played by a person: only its start-up log and the
   first-start window's pictures were read. Dropping the image on the
   window and the file dialog need a person.
@@ -348,8 +383,9 @@ Windows's does).
    Removing it for certain means GitHub Support, or deleting and
    recreating the repository (then push main and the tag again): the
    owner's call, offered and not taken up.
-3. With the Japanese image here: JAPANESE through the game's window, then
-   the 9 language routes and lang_check's Japanese crawl.
+3. JAPANESE through the game's window, by a person (the 9 language
+   routes and lang_check's Japanese crawl passed on 2026-12-16, with the
+   files made by `./ps2_extract`).
 4. The Linux floor (see "Not yet run or seen"): build the Linux job on
    `ubuntu-22.04` (glibc 2.35; GCC 11 there, so the C++ for Q has to
    build with it) and read the push's run before any tag; or keep 24.04
@@ -359,6 +395,9 @@ Windows's does).
    now"); the workflow stays on 24.04 until they pick.
 5. Later: other revisions of the cartridge (refused by their SHA-1;
    supporting one means a map of its own).
+6. (2026-12-16) The build 204 sync's push: read its CI run, the first
+   build of builds 195-204 on Windows and macOS. A release with them when
+   the owner says.
 
 ## Open
 

@@ -44,6 +44,11 @@
 #define FONT_TILES     192
 #define SHEET_TILES    16         /* ps2png.SHEET_TILES */
 
+/* lang.json's "source" (tools/import_japanese.py's JP_SOURCE). */
+#define JP_SOURCE      "ps2-retranslation's work/dialogue.json and " \
+                       "work/script.json; the Japanese cartridge, CRC32 " \
+                       "BEC8EB5A"
+
 typedef unsigned long Cp;         /* a code point */
 
 /* The JP font sheet's letters by tile (Excalibur_Z's tools/ps2text.py,
@@ -271,20 +276,6 @@ static size_t rstrip_len(const char *s, size_t n)
         }
     }
     return keep;
-}
-
-/* str.strip(). */
-static char *py_strip(Extract *x, const char *s)
-{
-    const char *p = s;
-    while (*p != '\0') {
-        const char *at = p;
-        if (!py_space(utf8_next(&p))) {
-            p = at;
-            break;
-        }
-    }
-    return ex_strndup(x, p, rstrip_len(p, strlen(p)));
 }
 
 /* repr() of one character, for the messages. */
@@ -1282,76 +1273,6 @@ static JOut *write_names(Jp *j, const ExJapanese *a, const char *assets,
     return names;
 }
 
-/* The checkout's commit, as git would name it from its .git folder: ""
- * for a copy that is not a checkout. */
-static char *read_stripped(Extract *x, const char *path)
-{
-    size_t size = 0;
-    u8 *raw = ex_read_file(x, path, &size);
-    if (raw == NULL) {
-        return NULL;
-    }
-    if (!utf8_valid(raw, size)) {
-        ex_fail(x, "%s: not UTF-8 text", path);
-    }
-    return py_strip(x, (const char *)raw);
-}
-
-static const char *commit_of(Extract *x, const char *repo)
-{
-    const char *git = ex_path(x, repo, ".git");
-    char *head = read_stripped(x, ex_path(x, git, "HEAD"));
-    if (head == NULL) {
-        return "";
-    }
-    if (!ex_starts(head, "ref: ")) {
-        return head;
-    }
-    const char *ref = head + 5;
-    char *commit = read_stripped(x, ex_path(x, git, ref));
-    if (commit != NULL) {
-        return commit;
-    }
-    size_t size = 0;
-    u8 *packed = ex_read_file(x, ex_path(x, git, "packed-refs"), &size);
-    if (packed == NULL) {
-        return "";
-    }
-    if (!utf8_valid(packed, size)) {
-        ex_fail(x, "%s: not UTF-8 text", ex_path(x, git, "packed-refs"));
-    }
-    const char *wanted = ex_fmt(x, " %s", ref);
-    size_t wn = strlen(wanted);
-    const char *p = (const char *)packed;
-    const char *end = p + size;
-    const char *line;
-    size_t len;
-    while (next_line(&p, end, &line, &len)) {
-        if (len >= wn && memcmp(line + len - wn, wanted, wn) == 0) {
-            /* line.split()[0] */
-            const char *s = line;
-            const char *e = line + len;
-            while (s < e) {
-                const char *at = s;
-                if (!py_space(utf8_next(&s))) {
-                    s = at;
-                    break;
-                }
-            }
-            const char *t = s;
-            while (t < e) {
-                const char *at = t;
-                if (py_space(utf8_next(&t))) {
-                    t = at;
-                    break;
-                }
-            }
-            return ex_strndup(x, s, (size_t)(t - s));
-        }
-    }
-    return "";
-}
-
 static void run_japanese(Extract *x, const void *arg)
 {
     const ExJapanese *a = arg;
@@ -1374,20 +1295,17 @@ static void run_japanese(Extract *x, const void *arg)
     ex_write_text(x, ex_path(x, out, "names.json"),
                   ex_fmt(x, "%s\n", jo_dump_unicode(x, names, 2, false)));
 
-    const char *commit = (a->retranslation != NULL)
-                       ? commit_of(x, a->retranslation) : "";
-    if (commit[0] == '\0' && a->commit != NULL) {
-        commit = a->commit;
-    }
     JOut *lang = jo_obj(x);
     jo_sets(x, lang, "name", "JAPANESE");
     jo_sets(x, lang, "about",
             "the Japanese cartridge's text in its own font: the script and "
             "tables from Excalibur_Z's retranslation files' `jp`, the font "
             "and character map from the cartridge (docs/languages.md)");
-    jo_sets(x, lang, "source",
-            ex_fmt(x, "ps2-retranslation %s; the Japanese cartridge, CRC32 "
-                      "BEC8EB5A", commit));
+    /* (build 204) The files the text is read from, not the commit: the
+     * same text from any commit is the same file, which the proved list
+     * holds (until 204 a newer commit, or a copy naming none, made this
+     * file differ from the proved one though the text was the same). */
+    jo_sets(x, lang, "source", JP_SOURCE);
     jo_setb(x, lang, "proportional", true);
     jo_setb(x, lang, "tall", true);
     jo_sets(x, lang, "font", "font.png");

@@ -5,6 +5,7 @@
 #
 #     tools/proofs/proof.sh NAME [JOBS]
 #     PROOF_COLOUR=1 tools/proofs/proof.sh NAME [JOBS]   # (142a) + colour_check
+#                                     # (200) + sprite_things_check
 #     python3 tools/proofs/compare.py /tmp/proofs/OLD /tmp/proofs/NAME
 #
 # From the tree's top or anywhere: the tree is found from this script's
@@ -63,6 +64,23 @@ if [ "${PROOF_COLOUR:-0}" = 1 ]; then
         > "$P/colour_check.txt"
     rm -rf "/tmp/proofs/$NAME.colour"
     stamp colour_check
+    # (build 200) Every sprite thing the game can show drawn from its
+    # frames: tools/sprite_things_check.py's own routes (a battle for each
+    # formation of a cover of the placed enemies, every weapon's and
+    # technique's effect, the doors and Hugh's walk no route shows) under
+    # the colour check, the things the routes above drew counted with
+    # theirs. sprite_things.txt is the verdict alone; the full output
+    # carries each of its routes' colour hash, as colour_check_full.txt
+    # does.
+    rm -rf "/tmp/proofs/$NAME.things"
+    python3 tools/sprite_things_check.py --jobs "$JOBS" \
+        --out "/tmp/proofs/$NAME.things" --with "$P/colour_check_full.txt" \
+        > "$P/sprite_things_full.txt" 2>&1
+    tail -1 "$P/sprite_things_full.txt" | sed -E \
+        's/^(SAME|DIFF): [0-9]+ routes \(([0-9]+) failed\), [0-9]+ frames composed both ways, ([0-9]+) differ;.* ([0-9]+) of ([0-9]+) in all.*/\1: \2 routes failed, \3 frames differ, \4 of \5 things drawn from their frames/' \
+        > "$P/sprite_things.txt"
+    rm -rf "/tmp/proofs/$NAME.things"
+    stamp sprite_things
 fi
 make crt_check 2>&1 | tail -1 > "$P/crt_check.txt"
 make crt_sim_check 2>&1 | tail -1 > "$P/crt_sim_check.txt"
@@ -105,5 +123,8 @@ echo "probe_check: $(grep -c '^ok' probe_check.txt) ok, $(tail -1 probe_check.tx
 echo "mods_check: $(grep -c '^ok' mods_check.txt) ok, $(tail -1 mods_check.txt)"
 if [ -f colour_check.txt ]; then
     echo "colour: $(cat colour_check.txt)"
+fi
+if [ -f sprite_things.txt ]; then
+    echo "sprite things: $(cat sprite_things.txt)"
 fi
 sha256sum attract.wav boss_trials_dark_force.json

@@ -637,6 +637,14 @@ void ex_step_levels(Extract *x, const ExArgs *a)
     ex_png_tiles(x, ex_path(x, tile_dir, "level_mist.png"), mist.data,
                  mist.count, &grey, 16, true, NULL, NULL);
 
+    /* (build 203) Noah's star field, loc_923C's art at tiles $F1-$F6 from
+     * NoahGroundF on (extract_levels.py says more) */
+    size_t slen = 0;
+    const u8 *ss = stream(x, "loc_39E9C", &slen);
+    ExTiles stars = ex_art(x, ss, slen);
+    ex_png_tiles(x, ex_path(x, tile_dir, "level_noah_stars.png"), stars.data,
+                 stars.count, &grey, 16, true, NULL, NULL);
+
     JOut *out = jo_arr(x);
     for (int index = 0; index < nlabels; index++) {
         Level *lv = &levels[index];

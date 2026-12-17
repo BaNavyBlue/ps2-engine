@@ -50,6 +50,10 @@ typedef struct {
     u8   prio   : 1; /* draws above sprites that lack priority */
     u8   flip_h : 1;
     u8   flip_v : 1;
+    /* (build 197) The frame the cell shows, as a sprite's `art`: the
+     * number + 1 of this frame's VideoCellArt (below) that names the
+     * picture and where the cell is in it; 0, the tile alone. */
+    u8   art;
 } Cell;
 
 typedef struct {
@@ -60,6 +64,40 @@ typedef struct {
     u8  prio   : 1;
     u8  flip_h : 1;
     u8  flip_v : 1;
+    /* (build 195) The frame the sprite shows (docs/asset_format.md, step
+     * 3): the thing's picture as the screen shows it, `art_x`, `art_y`
+     * the place in it of the sprite's top-left pixel -- the frame's anchor
+     * plus the piece's offset from the object's place. The compositor
+     * takes each pixel's colour from it, unflipped (the picture is drawn
+     * as seen), and its index from the tile as before: the palette path
+     * stays the reference, and tools/colour_check.py holds the frame to
+     * the tiles. NULL: the tiles alone. `hidden` is the reveal mask, as a
+     * VideoPicture's: bit y * 8 + x a tile's pixel [x, y] before the
+     * flip, which draws nothing (the game over's erase).
+     *
+     * (build 199) Each pixel's entry is the frame's entry map's (art.h),
+     * and `art_made` the sixteen colours the frame was made in for the
+     * line the sprite is drawn in (art.h's frame calls give it): the pixel
+     * shows its own colour while the line holds the colour it was made in
+     * at its entry, the line's colour otherwise (a palette mod, a line not
+     * loaded yet, a battle's first tick from the field), and an effect's
+     * glow where one has lit its entry. NULL: its own colour always. The
+     * colour check counted each pixel whose entry map was not its tile's
+     * (Framebuffer's `entry_strays`, through build 200).
+     *
+     * (build 201) The loader out: a sprite that names its frame is its
+     * frame alone. Its tiles are not read -- the sprite art is no longer
+     * placed in the tile pool -- so the frame says where the sprite draws
+     * (alpha) and its entry map each pixel's entry: the index plane takes
+     * line * 16 + entry, `pic` marks the pixel a frame's (FB_PIC_FRAME),
+     * and the palette path shows its colour plane's colour, as a
+     * picture's since 146a. `tile`, `w` and `h` still say the piece's size
+     * and its place in the frame; the tile number is the game's word,
+     * kept for the reveal mask's test (game over's erase). */
+    const Picture *art;
+    s16 art_x, art_y;
+    u64 hidden;
+    const Rgb8 *art_made;
 } Sprite;
 
 /* Indices FB_OVERLAY_BASE and up are the port's own overlay (the Escape
@@ -91,15 +129,22 @@ typedef struct {
  * overlay), else the number + 1 of the binding (VideoPicture, below) whose
  * picture gave it -- `pictures` says which picture each was this frame.
  * `picture_pixels` counts them: route_probe's colour check reports it, so
- * a route shows its pictures were drawn and not left to their tiles. */
+ * a route shows its pictures were drawn and not left to their tiles.
+ * (build 201) FB_PIC_FRAME: the pixel is a sprite frame's (a Sprite's or
+ * a VideoCellArt's `art`), with no tile behind it; `sprite_pixels` counts
+ * them. Any `pic` but 0 has its colour in the colour plane alone. */
+#define FB_PIC_FRAME 0xFF
+
 typedef struct {
     u8   px[SCREEN_W * SCREEN_H];   /* 0..PAL_TOTAL-1 the game's, then the
                                        overlay's 16 */
     Rgb8 rgb[SCREEN_W * SCREEN_H];  /* (build 140) the colour plane */
     Cram overlay[PAL_ENTRIES];      /* set by whoever draws overlay pixels */
-    u8   pic[SCREEN_W * SCREEN_H];  /* (build 142) the picture, by binding */
+    u8   pic[SCREEN_W * SCREEN_H];  /* (build 142) the picture, by binding;
+                                       (201) FB_PIC_FRAME a frame's */
     const Picture *pictures[VIDEO_PICTURES_MAX];
     u32  picture_pixels;
+    u32  sprite_pixels;             /* (build 195) colours from frames */
 } Framebuffer;
 
 /* (build 140) Which plane a platform or a shot draws the frame from:
@@ -123,7 +168,8 @@ FbDraw fb_draw_from_env(void);
  * 146a) A pixel a picture drew (`pic`) has no entry behind it: the palette
  * path gives the colour plane's colour there, and fb_colour_differs
  * passes it by -- the pictures have no tiles to be held to any more; the
- * frames' colours hash (route_probe) held them to the tiles' last. */
+ * frames' colours hash (route_probe) held them to the tiles' last. (build
+ * 201) A sprite frame's pixel (FB_PIC_FRAME) the same. */
 Rgb8 fb_palette_colour(const Framebuffer *fb, const Palette *pal, int i);
 int  fb_colour_differs(const Framebuffer *fb, const Palette *pal,
                        int *first);
@@ -224,6 +270,31 @@ typedef struct {
     u64  hidden;
 } VideoPicture;
 
+/* (build 197) A frame drawn as plane cells (docs/asset_format.md, step 3:
+ * a monster's nametable block, loc_572): the cells that name it (Cell's
+ * `art`) take each pixel's colour from `art` and its index from the tile,
+ * as a sprite drawn from its frame does (draw_sprite_art) -- the palette
+ * path the reference, held to the frame by tools/colour_check.py. (build
+ * 201) Its frame alone now, as a sprite's: the cell's tile is not read,
+ * the index plane takes the frame's entry map. `col`,
+ * `row` are a plane cell and `art_x`, `art_y` the place in the picture of
+ * its top-left pixel: a cell `dc` columns and `dr` rows on is at
+ * (art_x + 8 dc, art_y + 8 dr). `hidden` is the reveal mask, as a
+ * sprite's (bit y * 8 + x of a tile's pixel before the cell's flip draws
+ * nothing). Added for the frame by whoever draws the cells; cleared with
+ * the planes. */
+#define VIDEO_CELL_ARTS 255   /* (build 201; 64 before) Cell's `art` is a
+                                 u8: a cell past the cap would have no
+                                 frame, and no tiles under it */
+
+typedef struct {
+    const Picture *art;
+    s16  col, row;
+    s16  art_x, art_y;
+    u64  hidden;
+    const Rgb8 *art_made;   /* (build 199) as a Sprite's */
+} VideoCellArt;
+
 typedef struct {
     Cell  plane[LAYER_COUNT][PLANE_ROWS_MAX][PLANE_COLS];
     int   plane_rows;       /* PLANE_ROWS or PLANE_ROWS_MAX: where both
@@ -243,6 +314,9 @@ typedef struct {
 
     VideoPicture   pictures[VIDEO_PICTURES_MAX];   /* (build 142) */
     int            picture_count;
+
+    VideoCellArt   cell_art[VIDEO_CELL_ARTS];      /* (build 197) */
+    int            cell_art_count;
 } Video;
 
 void video_init(Video *v, const TileSet *ts);
@@ -261,6 +335,12 @@ void video_set_plane_rows(Video *v, int rows);
  * a binding that names no picture or no cells. */
 void video_pictures_clear(Video *v);
 bool video_picture_bind(Video *v, const VideoPicture *b);
+
+/* (build 197) A frame drawn as cells (VideoCellArt), for this frame: the
+ * number to put in each of its cells' `art`, 0 (its cells then drawn from
+ * their tiles) past VIDEO_CELL_ARTS or with no picture. Cleared by
+ * video_pictures_clear. */
+u8 video_cell_art_add(Video *v, const VideoCellArt *a);
 
 /* Cleared every frame; game code repopulates it, exactly as BuildSprites
  * did. Returns false once the cap is reached. */
@@ -305,6 +385,12 @@ void video_backdrop(Video *v, Cram c);
 
 /* True when the backdrop shows colour `c` (the colour path's own). */
 bool video_backdrop_is(const Video *v, Cram c);
+
+/* (build 196) The sixteen colours palette line `line` holds as loaded --
+ * the pictures' colours, not a fade's step or an effect's glow: what a
+ * sprite in that line is drawn in, so the frames made in those colours
+ * can be found (art.h's art_object_frame). */
+const Rgb8 *video_line_colours(const Video *v, int line);
 
 /* `*target = live`: the colours as shown become the colours a fade comes
  * back to -- the glow kept as the pictures' colours, nothing lit. */

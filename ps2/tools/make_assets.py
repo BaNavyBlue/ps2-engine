@@ -72,8 +72,9 @@ IMAGE_SUFFIXES = (".bin", ".md", ".gen", ".smd")
 JP_SIZE = 0xC0000
 JP_CRC = 0xBEC8EB5A
 
-# The retranslation's commit assets/lang/ja was made from (its lang.json's
-# "source"): another one may carry other text, and the check says so.
+# The retranslation's commit assets/lang/ja was proved with. (build 204)
+# Named only when the JAPANESE language's files differ from the proved
+# ones: the same text from any commit makes the same files.
 RETRANSLATION_PROVED = "061e1f5799d72ee88ac1b1a872215b3a96cc850e"
 RETRANSLATION_FILES = ("work/dialogue.json", "work/script.json")
 
@@ -277,7 +278,8 @@ def expected_hashes(section):
 def verify(sections):
     """Every file of SECTIONS against assets.sha256 (a later section's
     preload list replaces an earlier one's: the Japanese one names its
-    files too). True when all are the same."""
+    files too). The files not as proved, missing ones first: none when
+    all are the same."""
     want = {}
     for s in sections:
         want.update(expected_hashes(s))
@@ -295,7 +297,7 @@ def verify(sections):
         say("  MISSING  %s" % rel)
     for rel in bad[:20]:
         say("  DIFFERS  %s" % rel)
-    return len(bad) + len(missing)
+    return missing + bad
 
 
 def zip_commit(path):
@@ -410,17 +412,11 @@ def make(a, got, tmp):
         final = manifest_run(
             (GAME / "Makefile").read_text(encoding="utf-8"))
     if "ja" in got:
-        rt, commit = unpack_retranslation(Path(got["retranslation"]), tmp)
+        rt, _ = unpack_retranslation(Path(got["retranslation"]), tmp)
         argv = [str(Path(got["ja"]).resolve()), str(rt.resolve()),
                 "-o", "assets/lang/ja"]
-        if commit:
-            argv += ["--commit", commit]
         steps.append(("the Japanese language", "tools/import_japanese.py",
                       argv))
-        if commit and commit != RETRANSLATION_PROVED:
-            say("(the retranslation's commit %s; the game was proved with "
-                "%s: its text may differ)" % (commit[:12],
-                                              RETRANSLATION_PROVED[:12]))
     steps.append(final)
 
     failed = []
@@ -442,9 +438,13 @@ def make(a, got, tmp):
         if (GAME / "assets" / "lang" / "ja" / "lang.json").is_file():
             sections.append("ja")
         differ = verify(sections)
+        if any(rel.startswith("assets/lang/ja/") for rel in differ):
+            say("(the retranslation given differs from the commit the game "
+                "was proved with, %s)" % RETRANSLATION_PROVED[:12])
         if differ:
             say("%d files differ from the ones the game was proved with. It "
-                "may still play; %s has the whole output." % (differ, LOG))
+                "may still play; %s has the whole output."
+                % (len(differ), LOG))
             return 3
     else:
         say("(no tools/assets.sha256 here: the files are not checked)")

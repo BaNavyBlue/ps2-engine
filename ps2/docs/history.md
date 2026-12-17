@@ -16069,3 +16069,996 @@ and `fps`, and whether the music and the picture are smooth. Not
 compiled: macOS; GCC 16 and SDL3 on Linux linked. COMPUTER PLAYS's frames
 are left as they were: its own loop paces the music (build 169).
 `make ps2`.
+
+## Build 195: the map's sprites as pictures (2026-12-14)
+
+docs/asset_format.md's step 3, its first part. The owner, on finding
+it not begun: "It should never have been waiting on me it was only
+waiting for high res assets which NEVER halted the engine sprites to
+pictures." From build 157d to 194 the notes parked step 3 behind his HD
+art: build 158's docs/hd_art.md had called the HD compose (the notes'
+old step 3) "asset_format.md, step 3", which is the sprites, and 157d's
+and 183's "Next" read it so. Corrected in hd_art.md, asset_format.md and
+NOTES' "Next": only the HD art and each step's HD check wait for him.
+Herzog Zwei made its sprites pictures first (its session 89, 730e889:
+the units and the mech, each sprite naming its frame); this follows it.
+
+* The pictures (tools/extract_pictures.py's `sprite_pictures`, its C
+  twin in src/extract/ex_pictures.c): the sprites the map draws in the
+  field's two lines (PalettePtrs 2, field_common), a picture a frame as
+  the screen shows it -- every piece of the game's frame where it goes,
+  flipped as it is, the first piece in front, in the thing's line. A
+  thing's frames share one rectangle, `size`, and its `anchor` is the
+  pixel its place puts on the screen. 37 things, 350 frames:
+  - `assets/art/party/<character>/`: the eight, CharWalkArt's 72 tiles a
+    look, frames 0-11 as the game numbers them (up, down, left, right,
+    three steps; right the left mirrored), anchor (8, 32);
+  - `assets/art/objects/gaira_ring/`: the ring the party wears on Gaira
+    (loc_12B36; art list 13's loc_5D12C), frame line * 2 + flipped, its
+    back row over its front;
+  - `assets/art/people/<kind>/`: the twelve townspeople, Motavians,
+    Roron's Mota, the Dezolian, the musk cat -- one set a type, the
+    colour variants each their own, as the monsters will be;
+  - `assets/art/objects/<thing>/`: the two chests (frames 2 and 3 a
+    chest's other look) and the fourteen scene objects in lines 0 and 1
+    (Darum, Teim, Neifirst, the Esper and the moving one, the earthman
+    leader, the burst and the random explosion, the dead body, the jet
+    scooter, Mother Brain's image and the energy arcs, the mansion's
+    B1 piece and its open door);
+  - `assets/art/sprites.json`: the party by character, the ring, and
+    each object's thing by ObjID_.
+  Each object's art is its type's art list: the list of the first level
+  that places the object (level_sprites.json), or the code's own for the
+  five no level places (art_export.py's EXTRA: the second young man,
+  the explosions, Mother Brain's image and its arcs). No piece names a
+  tile its list leaves empty. The scene objects drawn in lines 2 and 3
+  -- the doors, the pump, the mansion's movers and its shut door, the
+  monitor's explosion, the spaceship, the ending's UFO -- are in the
+  level's or a scene's palette: step 3's second part, a picture set a
+  colour set.
+* Each sprite names its frame (video.h's Sprite: `art`, `art_x`,
+  `art_y`, the place in the frame of the sprite's top-left pixel -- the
+  anchor plus the piece's offset). No picture is bound over tile numbers.
+  npc.c's push_piece takes the frame from art_object_frame (ObjID_,
+  frame; a chest's other look its 2 and 3); game.c's render_walker the
+  party's from art_party_frame, and the ring's from art_ring_frame. art.c
+  loads them all at startup (art_sprites_load); a sprite's description
+  has `anchor` in place of `at`.
+* Drawing (video.c, `draw_sprite_art`): a pixel's colour from the frame
+  where the frame draws, its index from the tile where the tile draws, so
+  where they disagree on drawing the planes disagree and the colour check
+  says so; an entry an effect has lit shows its glow. The index plane is
+  what it was, so every shot and route file stays byte for byte; the
+  palette path (`PS2_DRAW=palette`) still draws the tiles. Framebuffer's
+  `sprite_pixels` counts the frames' pixels; route_probe's colour report
+  and colour_check.py's total say how many ("pixels from sprite frames").
+* The party's tiles: the level loop sends each slot its walk frame, and
+  nothing else does (GameOverScreen sends only the palette and the
+  sprite table). So a slot shows the frame last sent (`g_slot_shows`):
+  on the map this frame's, under the game over's erase the pose the party
+  was in; `vram_clear`, every clear of the tile pool, forgets them.
+* The game over's erase (loc_6C54, tiles 0-$5BF, a byte a frame): it
+  takes the same two places from every tile, so the sprites drawn from
+  frames lose them too -- `g_erase_hidden`, the erase as a reveal mask,
+  on every sprite with a frame below $5C0 (`erase_sprites`, Sprite's
+  `hidden`, as the plane pictures' since build 151).
+
+Proofs: b195a against b195base (build 194's files, this machine, 8 jobs,
+PROOF_COLOUR=1; b195base the same as r194b), every file the same -- 172
+routes PASS, 815 route files, every route's colour hash, the attract
+WAV, the Dark Force trial, crt 27, crt_sim 40, patches 14, probe 8,
+mods 16 (as run by proof.sh, before this build's cases). The colour
+check over every route: 286,312 frames, 0 differ, 431 shots read back, 0
+differ; 86,673,778 pixels from sprite frames in 68,658 frames. A frame
+painted wrong is caught: the Dezolian's frames with red inverted,
+dezolis_people DIFF, all 663 frames and the 4 shots. tools/mods_check.py
+18 of 18 (16 before): a frame of another size refused and the thing's
+folder set aside; Rolf's twelve frames painted (inverted), taken, on the
+map -- PS2_LEVEL Paseo, 240 frames, beside a run with no mods -- the
+last frame changed in Rolf's 16x30 alone, the sound the same (the crawl
+the other cases run shows no sprite at its last frame).
+tools/extract_c_check.py PASS: 21 steps in C, 1,429 files the Python's
+(1,041 and the 388 new). The pictures step written into the tree by
+`make extract-pictures`: the portraits and scenes byte for byte as
+committed. tools/make_assets_c_check.py (no RETRANSLATION: 20 runs) PASS,
+19,395 files compared, digests 1,512 of 1,516 the Python's, the 4 left
+unread that should be. On the server (glibc, GCC 13.3,
+`-Werror=implicit-function-declaration`): `make -k Q=0 headless
+route_probe ps2_extract` clean.
+
+Not looked at: the window at the machine (the colour plane is what the
+proofs hash, so the map should look exactly as before). Not compiled:
+macOS; GCC 16 and SDL3 on Linux. `make ps2`.
+
+## Build 196: the scene objects in their palettes, a thing a colour set (2026-12-14)
+
+docs/asset_format.md's step 3, its second part (NOTES' "Next", item 1).
+The scene objects the map and the scenes draw in palette lines 2 and 3
+take their colours from the level's palette or a scene's, so one object
+is drawn in several colourings: the openable door in six levels'
+palettes, the destroyable door in two. Each colouring is a thing of its
+own, named after its palette where there are several, and a sprite shows
+the thing whose colours its line holds.
+
+* The pictures (tools/extract_pictures.py's `coloured_things`, its C twin
+  in src/extract/ex_pictures.c): 17 things, 76 frames, 93 files, under
+  `assets/art/objects/`:
+  - the openable door (ObjID_OpenableDoor, $3B), one for each level that
+    places it, in its level's palette, line 2:
+    `openable_door_{tubes,yellow_dam,red_dam,blue_dam,green_dam,
+    control_tower}`;
+  - the destroyable door ($3C): `destroyable_door_shure_nido` and
+    `destroyable_door_biosystems_lab` (the lab's ground floor and second
+    floor share a palette, so one thing; the extractor checks that every
+    art list under one palette draws the same frames, and says so if
+    not);
+  - the pump ($3D, Motavia's palette, line 2): `pump`;
+  - the Esper mansion's B1 pieces ($23-$26, line 3 of the mansion's
+    palette): `mansion_b1_23` to `mansion_b1_26`, and its shut door
+    ($31): `mansion_door` (the names their ObjID_ in snake case, as
+    build 195's `mansion_b1_27`);
+  - three no level places, from the art the code loads and the palette
+    it draws them under (`COLOURED`): the explosion in Tyler's monitor
+    ($07: tyler_spaceship_art, line 3 of PalettePtrs $2A, loaded before
+    the explosion's step), the flight's spaceship ($44: SpaceshipArt,
+    line 2 of $3C, PALETTE_FLIGHT_SPACESHIP), the ending's UFO ($08:
+    EndingStarfieldUfoArt, line 2 of $4B, which the final days' page
+    copies to lines 2 and 3 before the credits).
+  A thing's colours are its line's (palette_for_line), written in its
+  description as `palette`, sixteen `"#rrggbb"` after `frames`; its
+  `source` names the art list, the levels and the palette.
+  `assets/art/sprites.json` gives such an object a list of things, one a
+  colouring. The C step writes the Python's files (extract_c_check).
+* Chosen by value (art.c, `art_object_frame(object, frame, line)`): the
+  colours the sprite's line holds as loaded (video.c's new
+  `video_line_colours`: the pictures' colours, before glow and fades),
+  entries 1-15, against each thing's `palette`; the first that matches
+  is shown, and a thing with no `palette` (the field's, build 195) in any
+  colours. By value, not by the palette's name: the ending fills its
+  lines by copies and patches, not palette loads, and a fade's target is
+  the line before it lands. Under a palette mod no thing matches, and the
+  sprite is drawn from its tiles in the mod's colours, as before this
+  build (`art_colour_misses` counts them).
+* Each sprite names its frame where it is pushed: npc.c's three calls
+  (the chests, the scene objects, the people) give their line's colours;
+  game.c's monitor explosion (render_tyler) and spaceship (render_flight)
+  and ending.c's UFO (ufo_render) name their frames, drawn from the tiles
+  alone until now.
+* art.c: up to 16 things an object (ART_COLOUR_SETS), 128 in all
+  (ART_THING_MAX; 64 until now, 54 used). A `palette` that is not
+  sixteen colours is refused and the thing's folder set aside
+  (assetfs_mods_refused_under), as a frame of the wrong size is.
+* route_probe's colour report names the things its sprites were drawn
+  from, in brackets after `M frames`, and adds `K sprites in no colour
+  set`; colour_check.py totals both (docs/harness.md).
+
+Proofs: b196a against b196base (build 195's files, this machine, 4 jobs,
+PROOF_COLOUR=1; b196base the same as b195a but for mods_check, which
+b195a ran before 195's cases), every file the same but mods_check's new
+cases -- 172 routes PASS, 815 route files, every route's colour hash,
+the attract WAV, the Dark Force trial, crt 27, crt_sim 40, patches 14,
+probe 8, no build warning. The colour check over every route: 286,312
+frames, 0 differ, 431 shots read back, 0 differ; 100,036,508 pixels from
+sprite frames in 70,991 frames (86,673,778 in 68,658 before), 48 of the
+54 sprite things seen, 13 of the 17 new. The 6 sprites in no colour set
+are the Esper mansion's objects on the tick a mansion level is entered
+(esper_b1_lutz the four B1 pieces once, esper_lutz_nei the shut door
+twice): pushed before the level's palette arrives, line 3 all black, so
+drawn from their tiles, in black, as the screen has them (seen with a
+print on each miss, taken out). The four new things no route shows --
+the yellow, blue and green dams' doors and the Biosystems Lab's -- by a
+scratch route warping beside each (jet_scooter's save; levels 36, 43,
+48, 51) under the colour check: 458 frames and 4 shots, 0 differ, all
+four drawn from their frames, 0 in no colour set. A frame painted wrong
+is caught: Shure and Nido's door's four frames with red inverted,
+nido_door DIFF, 143 of its 144 frames and all 3 shots.
+tools/mods_check.py 21 of 21 (18 before): a description's `palette` cut
+to fifteen colours refused and the pump's folder set aside; the Tubes'
+locked door's four frames painted (inverted), taken, in the Tubes
+(PS2_LEVEL 15,9,17, 240 frames, beside a run with no mods), the last
+frame changed and the sound the same; and the Tubes' palette inverted,
+taken, the door drawn from its tiles in the edited colours -- the last
+frame the same as the palette path's (PS2_DRAW=palette). (The pump
+shows only once Nei is gone, which a level's start does not set, so the
+door stands in for it.) tools/extract_c_check.py PASS: 21 steps in C,
+1,522 files the Python's (1,429 and the 93 new).
+tools/make_assets_c_check.py (no RETRANSLATION: 20 runs) PASS, 20,604
+files compared, digests 1,605 of 1,609 the Python's, the 4 left unread
+that should be. On the server (glibc, GCC 13.3,
+`-Werror=implicit-function-declaration`): `make -k Q=0 headless
+route_probe ps2_extract` clean.
+
+Not looked at: the window at the machine (the colour plane is what the
+proofs hash, so every screen should look exactly as before). Not
+compiled: macOS; GCC 16 and SDL3 on Linux. `make ps2`.
+
+## Build 197: the monsters as pictures, a frame of the map a picture (2026-12-14)
+
+docs/asset_format.md's step 3, the battle's first part (NOTES' "Next",
+item 1). Every enemy is a picture set of its own, a picture a frame of
+its map: its body's frames and its overlays' (the attack's and the
+technique's pieces beside the body, the enemy's objects $10/$11, and the
+hits they spawn, $12/$13, all drawn with the enemy's map and tile word)
+alike, so an overlay is painted apart from the body and nothing is baked
+together (asset_format.md's open item 2, as proposed).
+
+* The pictures (tools/extract_pictures.py's `monster_pictures`, its C
+  twin in src/extract/ex_pictures.c): 126 things, one an enemy (the
+  seven no formation places among them, for completeness), 2,535
+  frames, 2,661 files, `assets/art/monsters/<enemy>/<enemy>_<n>.png`,
+  n the map's frame number the frame scripts use. A frame is what the
+  map draws for it whole: a nametable block (loc_572: its cells snapped
+  to the 8-pixel grid from the object's place, the zero cells left out)
+  or sprite pieces (loc_526), the enemy's art at tile 1 in its fifteen
+  colours in line 2 of the battle's palette (PalettePtrs $2F). Each is
+  cut to its own drawn pixels, so a frame has its own `size` and
+  `anchor` (the pixel of the object's place); the description's are the
+  rectangle all frames fit in at their anchors. One rectangle for all
+  would have been mostly empty for the enemies whose overlays reach far
+  from the body (the Locusta's arm), and a frame's picture is what an
+  artist paints. art.c's picture_read_frame takes a frame's own `size`
+  and `anchor` over the description's, each checked. `palette` is the
+  line's sixteen colours; Mother Brain's frames 1-34, whose pieces carry
+  $2000 (the next line: the star field's, which her lights chase), add
+  `palette_next`, that line's colours. `sprites.json` gains `monsters`,
+  enemy number to folder. The C step writes the Python's files
+  (extract_c_check).
+* A block names its frame cell by cell (video.h): a Cell gains `art`,
+  the number of a VideoCellArt (a picture, the plane cell of a block's
+  top-left, that cell's pixel in the picture, the reveal mask), added
+  per block and line each frame (video_cell_art_add; cleared with the
+  pictures). VideoPicture bindings could not serve: they change the
+  index plane, and two groups' overlapping blocks of the same tiles are
+  not told apart by tile number. sizeof(Cell) stays 4. The compositor's
+  plane pass draws such a cell as a sprite's frame is drawn (the
+  shared frame_pixel: the index from the tile, the colour from the
+  frame, the glow where the entry is lit), its place in the picture by
+  the cell's offset in the block, through the mask by the tile's place.
+* battle.c: an object draws with an enemy's frames when its tile word is
+  a group's ($4000 the first, line 2; $6100 the second, line 3) and that
+  group's enemy draws from the object's map (object_enemy) -- the body,
+  the overlays and the hits alike; the party's and the effects' objects
+  stay with their tiles until the next build. draw_block zeroes its Cell
+  first (it was the one Cell in the tree filled field by field without:
+  with the new field it would have carried stack garbage). The frame is
+  shown where the line it is drawn in holds the colours it was made for
+  (art_monster_frame: `palette` for the object's own line,
+  `palette_next` for the next), else the tiles, so an edit to an enemy's
+  colours in battle.json still recolours it; both through b->art_hidden,
+  the enemy art's reveal mask (the dissolve in, game over's erase). An
+  enemy's thing is read the first time a battle asks for it (all 126 at
+  start would decode about 25 MB the game may never show); ART_THING_MAX
+  256 (128).
+* assetfs (src/core/assetfs.c): its three tables had fixed sizes -- 8192
+  cache slots, 4096 pack files, 4096 mods looked for -- and the
+  monsters took the manifest to 4,244 files. mods_check found it: every
+  file listed after the 4,096th was never looked for in the mods folder
+  (three cases' mods ignored: the title's copyright tiles, Amy's
+  portrait window). `make dist`'s pack would have lost the same files.
+  All three grow now: the cache and a new index of the mods looked for
+  are hashed and doubled before half full (the mods' lookup was a
+  linear search, quadratic over a preload of 4,244), the pack's index
+  as long as the pack says, held to its end.
+* art.c found a sprite thing by its name alone (sprite_thing_load; its
+  comment said by path), so the battle's Neifirst, `monsters/neifirst`,
+  was given the map's `objects/neifirst`, which has no colours: every
+  frame of hers missed and was drawn from her tiles (the colour check's
+  first run over every route counted 19,965 sprites in no colour set,
+  nearly all hers). A SpriteThing keeps its kind now and is found by
+  kind and name. No other two kinds' sprite things share a name (the
+  portraits share the party's names, in a table of their own).
+* route_probe's colour report counts the blocks' pixels with the
+  sprites' and names their enemies among the things seen (by name:
+  `neifirst` stands for both). tools/mods_check.py takes PS2_BATTLE for
+  its new cases.
+
+Proofs: b197b against b197base (build 196's files, this machine, 4
+jobs, PROOF_COLOUR=1), every file the same but mods_check's new cases --
+172 routes PASS, 815 route files, every route's colour hash, the attract
+WAV, the Dark Force trial, crt 27, crt_sim 40, patches 14, probe 8, no
+build warning. The colour check over every route: 286,312 frames, 0
+differ, 431 shots read back, 0 differ; 343,641,629 pixels from sprite
+frames in 150,348 frames (100,036,508 in 70,991 before), 62 sprite
+things seen (48), the 15 monsters the committed routes fight among
+them. K, the sprites in no colour set, is 10: build 196's 6 and four
+battle-exit ticks, each the battle's last frame drawn after the level's
+palette is back -- the tick after a run succeeds (fuzz_battle 2) and the
+tick Nei's fight with Neifirst ends (climatrol_nei_dies 1, nei_pictures
+1), drawn from their tiles in the level's colours, as the screen has
+them (seen with a print on each miss and the battle's state, taken out).
+(b197a, the same run before the Neifirst fix, had every file the same
+too, with K 19,965.) Every placed enemy: 116 scratch routes, one for
+each formation that first places one of the 119 (`start battle F`,
+`party 4 12`, FIGHT, 700 ticks: the dissolve in, the idle, the attacks
+with their overlays and hits, a game over's erase where the party
+fell), under the colour check -- 93,808 frames, 0 differ, 232 shots, 0
+differ, 240,643,792 pixels from sprite frames, all 119 drawn from their
+frames, 0 in no colour set; the routes then deleted. A frame painted
+wrong is caught: the Fire Ant's 18 frames with red inverted, fight DIFF,
+2,082 of its 2,363 frames and both battle shots. tools/mods_check.py 24
+of 24 (21 before), the three new in a battle of three Fire Ants
+(PS2_BATTLE 1, 240 frames, beside a run with no mods): a frame of
+another size refused and the ant's folder set aside, the battle the
+same; the ant's 18 frames painted, taken, the last frame changed and the
+sound the same; the ant's colours inverted in data/battle.json, taken,
+the ants drawn from their tiles, the last frame the same as the palette
+path's. Its first run with the monsters in the manifest is what found
+assetfs's cap (three old cases' mods ignored). The packed game (`make
+dist_headless`, 4,320 files in the pack) in an empty folder, the same
+battle: frame and sound byte for byte the tree game's; with the ant's
+frames painted in its mods folder, 18 in use, the frame changed.
+tools/extract_c_check.py PASS: 21 steps in C, 4,183 files the Python's
+(1,522 and the 2,661 new). tools/make_assets_c_check.py (no
+RETRANSLATION: 20 runs) PASS, 55,197 files compared, digests 4,266 of
+4,270 the Python's, the 4 left unread that should be. On the server
+(glibc, GCC 13.3, `-Werror=implicit-function-declaration`): `make -k
+Q=0 headless route_probe ps2_extract` clean.
+
+Not looked at: the window at the machine (the colour plane is what the
+proofs hash, so every screen should look exactly as before). Not
+compiled: macOS; GCC 16 and SDL3 on Linux. `make ps2` builds here with
+no warning (not run); `make dist`'s zip not made (its pack was, by
+dist_headless). The assets grow by 2,661 files, 9 MB on disk,
+8.1 MB the manifest's whole (the game holds them in RAM from the start,
+and decodes an enemy's frames at its first battle).
+
+## Build 198: the party's battle poses and the effects as pictures (2026-12-14)
+
+docs/asset_format.md's step 3, the battle's rest (NOTES' "Next", item
+1). The party's battle poses and the weapons' and techniques' effects
+are pictures the way build 197 made the monsters: a picture a frame of
+the map, cut to its own pixels with its own `size` and `anchor`, each
+object naming its frame where battle.c draws it, the index plane as it
+was, so every route stays byte for byte.
+
+* The pictures (tools/extract_pictures.py's `battle_party_pictures` and
+  `effect_pictures`, their C twins in src/extract/ex_pictures.c), 39
+  things, 477 frames, 516 files:
+  - `assets/art/battle_party/<character>/`, one for each of the eight:
+    every frame of the character's battle map (battle.json's
+    `char_sprites`: Map_RolfBattle and the rest, 7 or 8 frames, 58 in
+    all) over the character's battle art at a party position's tile
+    ($200 + $80 n, where loc_796 puts it), in the character's line of
+    the battle palette (PalettePtrs $2F, lines 0 and 1). Amy and Shir
+    share their art, as Hugh and Kain do; each is a folder of their own.
+  - `assets/art/effects/<thing>/`, one for each effect map in each line
+    it is drawn in: a weapon's or technique's properties name a map, an
+    art set (WeaponTechArtPtrs: the art at tiles $400 and $480 for the
+    action) and a palette bit, and the extractor draws each map over
+    every art set that is drawn with it, the step failing on a problem
+    if two draw it otherwise (none does) -- so a map and its line are
+    what the screen shows. 30 maps, 31 things, 419 frames: the Slasher's attack
+    is drawn in line 0 and, for the AC and Nei Slashers, line 1
+    (`slasher_attack_line_0`, `slasher_attack_line_1`). Each is named
+    for its map less `Map_` and a leading `Tech`, `Weapon` or `Wpn`
+    (`foi`, `zan_cast`, `shift_cast` -- the one Res, Shift, Fanbi, Deban
+    and Sak cast with), five by hand (`steel_bar`, `pulse_cannon`,
+    `bowgun`, `laco_sword`, `laser_sword`).
+  `sprites.json` gains `battle_party`, the eight folders by character,
+  and `effects`, each map's things by its key in data/battle.json. The
+  monsters' drawing is now shared (draw_map_frame over a pool of tiles
+  by number, draw_map_thing, write_map_thing; monster_pictures writes
+  the same bytes as before). The party's and the effects' art is placed
+  by its own tile count, not the sheet's padded one (disasm_art.py's
+  art_count, ExSheet's `tiles`), so no frame draws a padding tile as art.
+* battle.c: an object draws a character's poses when its map is a
+  character's (Battle_CharObjectPtrs, CharSprite's `set` found once) and
+  its tile word names a party position's art (object_character: the
+  character's object and the $12 its script spawns alike), and an
+  effect's when its map is one of battle.json's `effect_maps` and its
+  tile word names tile $400 (object_effect: the child $B-$D and what it
+  spawns). A FrameSource (enemy, character or effect) is worked out once
+  per object and handed to draw_block and draw_pieces in place of 197's
+  enemy number; object_frame asks art.c for the frame. The reveal mask
+  is the enemy art's for an enemy only (source_hidden): the dissolve
+  never touches the party's or the effects' art, and game over's erase
+  reaches them through erase_sprites (game.c), as before.
+* art.c: art_battle_party_frame and art_effect_frame, the frame shown
+  while the line it is drawn in holds the colours it was made in (else
+  NULL and the tiles, counted as a miss), each thing read the first time
+  a battle shows it, as the monsters are. An effect map's things are
+  tried in turn and the one whose colours the line holds is shown.
+  ART_THING_MAX 256 holds the 219 things. A Picture keeps its kind
+  (`battle_party`, `effects`, ...), so route_probe's colour report names
+  the things seen by kind and thing (`battle_party/rolf`,
+  `effects/knife`) -- the monsters' and the map's Neifirst count apart
+  now.
+* tools/mods_check.py: three new cases in build 197's battle of three
+  Fire Ants (PS2_BATTLE 1, 240 frames): a frame of Rolf's poses of
+  another size refused and his folder set aside, the battle the same;
+  his seven frames painted, taken, the last frame changed and the sound
+  the same; the battle palette edited (inverted), taken, the party drawn
+  from its tiles, the last frame the same as the palette path's. (The
+  effects show only once a fight begins, past those 240 frames; a
+  painted effect is caught by the colour check, below.)
+
+Proofs: b198a against b198base (build 197's files, this machine, 4
+jobs, PROOF_COLOUR=1), every file the same -- 172 routes PASS, 815
+route files, every route's colour hash, the attract WAV, the Dark Force
+trial, crt 27, crt_sim 40, patches 14, probe 8, mods_check's 24 (the
+new cases came after), no build warning. The colour check over every
+route: 286,312 frames, 0 differ, 431 shots read back, 0 differ;
+439,256,596 pixels from sprite frames in 164,188 frames (343,641,629 in
+150,348 before), 83 sprite things seen (62): six of the eight
+characters' poses and 14 of the 31 effects. K, the sprites in no colour
+set, is 237: build 197's 10 and 227 pose pieces, each on a battle's
+first tick when the battle comes from the field -- dam_escapipe 174
+(six of its 19 battles), jet_scooter_dam 23, scooter_music 23,
+fuzz_battle 7 (its second fight) -- where line 0 still holds the
+field's party colours (PalettePtrs 2, field_common), which differ from
+the battle's line 0 in entry 6 alone ($888 where the battle has $444),
+so the party is drawn from its tiles in the field's colours, as the
+screen has them; a battle a route starts (`start battle`) has nothing
+before it (seen with a print on each miss, taken out). The effects never
+miss. Every pose and effect in play: 44 scratch routes in the proof's
+copy, under the colour check -- 20 that hand every weapon to someone
+(four to a party, from story_dark_force's save) and let the fuzz play
+30,000 ticks, 8 more with the AC and Nei Slashers and Hugh, Anna, Kain
+and Shir, 12 battles of formations 205, 257 and 259 with Rolf, Amy,
+Hugh and Kain at level 50, and 4 that cast Megid, Deban, Gen and Gaj by
+hand (the fuzz picks a technique too seldom to find them) --
+1,018,988 frames, 0 differ, 12 shots, 0 differ, 2,708,730,369 pixels
+from sprite frames, all 8 characters and all 31 effects drawn from
+their frames; K 2,030, every miss in the ten routes looked at with the
+print (four of those, six scratch ones) on a battle's first tick from
+the field (line 1's entry 7 too, $ACCEFF for the battle's $905700, for
+the characters drawn in it), none an effect's; the routes then deleted.
+A frame painted wrong is caught: Rolf's seven poses and the knife's four
+frames with red inverted, fight DIFF, 736 of its 2,363 frames and 2 of
+4 shots; the knife's alone, 98 frames. tools/mods_check.py 27 of 27 (24
+before). tools/extract_c_check.py PASS: 21 steps in C, 4,699 files the
+Python's (4,183 and the 516 new). tools/make_assets_c_check.py (no
+RETRANSLATION: 20 runs) PASS, 61,905 files compared, digests 4,782 of
+4,786 the Python's, the 4 left unread that should be. The packed game
+(`make dist_headless`, 4,836 files in the pack) in an empty folder, the
+battle of three Fire Ants (PS2_BATTLE 1, 240 frames): frame and sound
+byte for byte the tree game's; with Rolf's seven poses painted in its
+mods folder, 7 in use, the frame changed, the sound the same. On the
+server (glibc, GCC
+13.3, `-Werror=implicit-function-declaration`): `make -k Q=0 headless
+route_probe ps2_extract` clean.
+
+Not looked at: the window at the machine (the colour plane is what the
+proofs hash, so every screen should look exactly as before). Not
+compiled: macOS; GCC 16 and SDL3 on Linux. `make ps2` builds here with
+no warning (not run); `make dist`'s zip not made (its pack was, by
+dist_headless). The assets grow by
+516 files, 238 KB (8.4 MB the manifest's whole, 4,760 files; the game
+holds them in RAM from the start and decodes a character's or an
+effect's frames at its first battle).
+
+## Build 199: an entry map for every sprite frame (2026-12-15)
+
+docs/asset_format.md's step 3, the loader out's first half (NOTES'
+"Next", item 1). With the tiles gone a sprite pixel needs its palette
+entry from somewhere else: for the glow (an effect lighting an entry),
+and for a frame drawn while its line holds other colours than it was
+made in -- a palette mod, an enemy's colours edited in battle.json, a
+battle's first tick from the field, a mansion level's objects before
+its palette (until this build those were drawn from their tiles: the
+K of builds 196-198). Herzog Zwei's rule (its sessions 88-89) takes the
+entry from the tile; the colour by value cannot give it, since 56 of
+the 219 sprite things' palettes give one colour to several entries
+(mostly black; Mother Brain's line is black in all fifteen as loaded,
+her lights all glow). So each frame carries its entries.
+
+* The pictures (tools/extract_pictures.py, its C twin
+  src/extract/ex_pictures.c): beside every sprite frame its entry map,
+  `<thing>_<n>_entries.png` (the frame's `entries`), an indexed PNG of
+  the frame's size with each drawn pixel's entry and 0 elsewhere, a
+  grey ramp as the slot maps -- 3,438 files, one for each frame of the
+  219 things; and every thing's description its `palette` (the field's
+  things too, the colours of the line they were made in, from build
+  195's PalettePtrs 2; the Gaira ring's line-1 frames give their own,
+  the first frame's colours being the thing's). Every frame PNG byte for
+  byte as before; 219 descriptions changed. coloured_things' and
+  effect_pictures' checks that two arts draw a thing alike compare the
+  entry maps too.
+* art.c: a Picture keeps its `entries` (read and refused as a slot map
+  is: index_map_load, the two now one) and the colours it was made in
+  (`palette`, `palette_next`, its own or its thing's). The frame calls
+  (art_object_frame and the five others) always give the frame now, and
+  through a new `made` the colours it was made in for the line it is
+  drawn in; where the line holds none of a thing's colours, the first
+  thing's frame (every colouring of an object has the same entries),
+  counted with art_colour_misses as before.
+* video.c's frame_pixel: the pixel's entry is the frame's map's (the
+  tile's index for a frame without one, while the tiles are drawn); the
+  glow where an effect has lit it; the line's colour as loaded where it
+  is not the colour the frame was made in there (Sprite's and
+  VideoCellArt's new `art_made`); else the frame's own. The index plane
+  is the tile's as before -- the reference -- and each frame pixel whose
+  map is not the tile's index is counted (Framebuffer's
+  `entry_strays`). video_covered: a whole-frame effect showing one
+  colour everywhere.
+* The colour check (tools/route_probe.c): a tick with entry strays fails
+  as a colour difference does, but under a cover, where nothing drawn
+  shows -- the game pushes some sprites before their art is loaded (a
+  battle's first tick from the field, a mansion level's first tick: the
+  tile pool still holds the field's art, every pixel of theirs a stray,
+  found by this check's first run with a print, taken out) -- counted
+  in the report, `N frames covered over tiles not their frames'`, and
+  totalled by colour_check.py. Every such tick was covered.
+* tools/mods_check.py: `sprite_entries_size` -- Rolf's walk frame 4's
+  entry map 8 x 8, refused and his folder set aside, the game as with
+  no mods. The palette cases (the Tubes' palette, the Fire Ant's
+  colours, the battle palette) now draw the sprites from their frames
+  through the entry maps, and still give the palette path's last frame.
+
+Proofs: b199a against b199base (build 198's files from `git archive
+HEAD`, this machine, 4 jobs, PROOF_COLOUR=1), every file the same but
+mods_check's new case -- 172 routes PASS, 815 route files, every route's
+colour hash, the attract WAV, the Dark Force trial, crt 27, crt_sim 40,
+patches 14, probe 8, no build warning. The colour check over every
+route: 286,312 frames, 0 differ, 431 shots read back, 0 differ, no entry
+stray on an uncovered tick; 54 covered ticks over tiles not their
+frames' (dam_escapipe 10, shir_steal 9, 35 in 27 more routes);
+439,294,927 pixels from sprite frames in 164,196 frames (439,256,596 in
+164,188 before: the sprites once drawn from their tiles), 83 things seen
+as before. K, the sprites whose line held none of their things'
+colours, 4,473 over every route (237 before): the field's things count
+now, where a level's lines 0 and 1 hold other colours than the ones
+they were made in (most in the Esper mansion's routes, 3,411, Skure's,
+682, and the Noah's, 134), every one drawn in the tiles' colours. mods_check 28
+of 28. tools/extract_c_check.py PASS: 21 steps in C, 8,137 files the
+Python's (4,699 and the 3,438 entry maps). tools/make_assets_c_check.py
+(no RETRANSLATION: 20 runs) PASS, 106,599 files compared, digests 8,220
+of 8,224 the Python's, the 4 left unread that should be. On the server
+(glibc, GCC 13.3, `-Werror=implicit-function-declaration`): `make -k
+Q=0 headless route_probe ps2_extract` clean.
+
+The check shown to catch a wrong entry map (in a scratch copy of the
+tree): Rolf's twelve walk frames' maps each with one drawn pixel's
+entry changed (2 to 1), paseo_shop under the colour check -- DIFF, 127
+of 320 frames and 2 of 4 shots (those Rolf is in), the first at tick 1,
+one pixel a frame; the colour hash the same as the clean run's, the
+line holding the colours the frames were made in, so the colour plane
+alone would not have seen it. The clean copy: SAME, 0 of 320.
+
+Not looked at: the window at the machine (the colour plane is what the
+proofs hash, and every route's hash is build 198's). Not compiled:
+macOS; GCC 16 and SDL3 on Linux. `make ps2` builds here with no
+warning (not run). The assets grow by 3,438 files, 1.9 MB (the manifest 8,198
+files, 10.4 MB).
+
+## Build 200: every sprite thing the game can show drawn by a check (2026-12-15)
+
+docs/asset_format.md's step 3, the loader out's second half, its first
+step (NOTES' "Next", item 1a): before the sprites' tiles stop being
+loaded, every thing must be shown by a committed check while they are
+still the reference, so that each frame drawn is held to the tiles under
+it. The committed routes draw 83 of the 219 things; builds 196-198 drew
+the rest with scratch routes, deleted after. Now a check does it, from
+the game's own tables, and the proofs run it.
+
+* tools/sprite_things_check.py (new; docs/harness.md, "(build 200)"):
+  writes routes into a scratch folder and runs them through route_probe
+  (`-o`) under PS2_COLOUR_CHECK, the tree's route_out untouched --
+  - `monsters_F`, 84: `start battle F`, `party 4 12`, FIGHT, 700 ticks
+    (build 197's), for a greedy cover of the formations (the one placing
+    the most enemies not yet placed, the lowest number among equals;
+    build 197 fought 116, each the first formation to place one enemy),
+    every enemy a formation places fought: 119 of the 126;
+  - `weapons_N`, 7: four members at level 50, a weapon each by `outfit`
+    (a two-hander in both hands), formation 1 with `enemy-hp 30000`,
+    FIGHT, 900 ticks: one weapon for each way weapon_props draws an
+    attack (its maps, lines and art sets: 21), held by a character its
+    equip mask allows; all eight characters among the fights, for the
+    poses;
+  - `techs_CHARACTER_N`, 9: one member at level 50 against formation 1,
+    a technique a round by the menus -- STGY, ORDR, the member, TECH,
+    NEXT to its page, down to its row, C; a C on the party's triangle for
+    the one-member techniques; FIGHT, 300 ticks, C to end the repeats,
+    `expect command tech` -- one technique for each way tech_props draws
+    a cast (21: Foi, Zan, Nazan, Gra, Nagra, Tsu, Res, Megid, Sak, Deban,
+    Gen, Shift, Fanbi, Eijia, Brose, Gaj, Gigaj, Nagaj, Sag, Gisag,
+    Nasag), cast by the first character whose battle list has it, four to
+    a route. Which techniques ask for a target was found by running them:
+    with one enemy group the game asks none for an enemy technique (the C
+    meant for it pressed FIGHT, and the round's repeats never let the
+    route's `wait idle` through), and Deban ($14) heals the whole party;
+    only Shu, Res and Sak ($11, $19) ask, on the party's triangle, even
+    with one member;
+  - `field`: routes/saves/jet_scooter.json, `members Hugh Rolf`, a warp
+    beside the yellow, blue and green dams' doors and the Biosystems
+    Lab's (levels 36, 43, 48, 51; level_sprites.json's places), a few
+    seconds at each -- build 196's scratch route, with Hugh's walk.
+  It passes when every route passes, no frame differs and every thing it
+  is to show was drawn (163: the placed monsters, the eight poses, the 31
+  effects, the four doors, Hugh's walk). With `--with`, colour_check.py's
+  output over the committed routes: every thing the game can show must
+  be drawn by the two together, and a thing it never shows by neither --
+  the seven enemies no formation places (from battle.json: h, k, s, s2,
+  s3, s4, vanleadr) and `people/motavian_young_man_2`: object $1D
+  (Obj_MotaYoungMan2), which no table places -- the towns' third young
+  man, $1E, runs its code (PtrObj_MotaYoungMan3 branches to it) and is
+  drawn from his own folder, the same frames byte for byte. The "second
+  young man" NOTES listed as not shown is that one.
+* tools/proofs/proof.sh runs it under PROOF_COLOUR=1 after colour_check,
+  `--with` its output: `sprite_things.txt` the verdict alone,
+  `sprite_things_full.txt` every route's line with its colour hash.
+  tools/proofs/compare.py compares the verdict and those hashes (the
+  loader out's proof: every hash the same).
+
+The check: SAME, 101 routes, 87,496 frames composed both ways, 0 differ,
+343,815,887 pixels from sprite frames, 0 in no colour set, 0 covered
+ticks (a battle a route starts has no field before it), 163 of its 163
+things, 211 of the 219 with build 199's proof's colour_check (b199a); 46
+s at 4 jobs; the same output at 3 jobs. Shown to catch (a scratch copy of
+the tree, never its assets): every entry map of the Locusta (only this
+check fights it) and of Hugh's walk with its first drawn pixel's entry
+changed, and the Fire Staff's four frames with red inverted --
+monsters_029 DIFF in 786 of 809 frames, field in 488 of 549, weapons_1 in
+14 of 1,009, the 98 other routes SAME; and with the blue dam's door
+dropped from the field route, `not drawn from its frames:
+objects/openable_door_blue_dam`, DIFF.
+
+Proofs: b200a against b199a (build 199's proof, this machine, 4 jobs,
+PROOF_COLOUR=1), every file the same -- 172 routes PASS, 815 route
+files, every route's colour hash, the attract WAV, the Dark Force trial,
+crt 27, crt_sim 40, patches 14, probe 8, mods_check 28, colour_check
+SAME, no build warning -- and the new `sprite_things.txt`, b200a's
+alone: `SAME: 0 routes failed, 0 frames differ, 211 of 219 things drawn
+from their frames`; its full output byte for byte the check's runs
+above. The proof's time 469 s, the new stage 45 s of it.
+
+Nothing under src/ changed: no make target to run for the game. The
+check needs route_probe (`make route_probe`).
+
+## Build 201: the loader out (2026-12-15)
+
+docs/asset_format.md's step 3, its last part (NOTES' "Next", item 1b):
+the sprite art is no longer placed in the tile pool. Since build 199
+every sprite with a frame was drawn from it, its colours through its
+entry map, but the tiles were still loaded beneath it and gave the index
+plane its index; build 200 had every thing the game can show drawn by a
+committed check while they were the reference. Now nothing under a
+sprite is loaded: the frame alone says where it draws, its entry map
+each pixel's entry.
+
+* The compositor (src/core/video.c, video.h). frame_pixel takes the
+  index from the frame's entry map -- line * 16 + entry -- and no more
+  from the tile under the sprite, and marks the pixel a frame's in the
+  picture plane (`FB_PIC_FRAME`, 0xFF in `pic`; a picture's number
+  otherwise, as since 146a). The palette path shows such a pixel's
+  colour plane colour, as a picture's, and fb_colour_differs passes it
+  by. A frame with no entry map (a mod's; every one of the game's has
+  one) shows its own colours always, at entry 0 of its line (docs/
+  mods.md promised this in build 199). draw_sprite_art reads no tile;
+  a cell of plane A named by a frame (VideoCellArt) is drawn from the
+  frame before the tile path is tried. The entry-stray count
+  (Framebuffer's `entry_strays`) and video_covered are gone with the
+  tiles they compared with. VIDEO_CELL_ARTS 64 to 255 (Cell's `art` is
+  a byte): a cell past the table would now have neither a frame nor
+  tiles.
+* The loaders out (src/game/):
+  - npc.c: the levels' art lists (level_sprites.json's `art_lists`, the
+    people art LoadLevelData decompresses) are not read; npc_spawn takes
+    no tile pool; a piece with no frame is not drawn.
+  - game.c: CharWalkArt (the walk), SpaceshipArt (the flight's ship) and
+    tyler_spaceship_art (the monitor view, its dissolve's reveal and the
+    monitor's explosion) not loaded; render_walker copies no tiles, the
+    slot keeping the frame the ROM would have sent. The walkers' slots
+    were the party's four (`PARTY_SLOTS`); the Earthmen's last step
+    stands its cast in slots 1-6, and slots 4-6 had been drawn from the
+    tiles copied there all along -- the ending's colour hashes found it
+    (ending, mother_brain_won, lang_ending DIFF until the slots were
+    seven, `WALKER_SLOTS`, with a static assert on ENDING_CAST).
+  - battle.c, battle_obj.c, battle.h: the enemy art (b->enemy_art, its
+    reveal through FadeArtTiles: the frames' mask, `art_hidden`, since
+    197), the party's battle art at $200 + $80 n (CharSprite's art and
+    tiles), the effects' art (battle_effect_art_load, place_group_art,
+    start_action's first art) not loaded; draw_block skips a cell no
+    frame names, draw_pieces a piece with none.
+  - ending.c: EndingStarfieldUfoArt not loaded: the star field is its
+    picture (149), the UFO its frames.
+  - tileset.c: tileset_reveal_pixel, the dissolve's last tile user, gone.
+  The tile pool keeps the map's art, the font, the copyright line, the
+  mist, the tile animations and the credits' letters (steps 4 and 5).
+  The sprites' sheets in assets/tiles are read by nothing in the game
+  now; the extractors take the art from the cartridge (185), so they
+  stay until a build takes them out, as 156 took the portraits'.
+* The checks. route_probe's colour check drops the entry strays (on a
+  tick and in the shots) and the report's `N frames covered over tiles
+  not their frames'`; colour_pictures_seen passes frame pixels by; a
+  shot with a sprite in it is an RGB PNG, as one with a picture is
+  (write_png: `picture_pixels` or `sprite_pixels`). probe.c's `expect
+  picture X Y frame` names a frame's pixel. colour_check.py and
+  sprite_things_check.py read the report without the covered count.
+  tools/mods_check.py's `door_no_entries` (new): the Tubes' door's
+  description with every frame's `entries` taken out, under the Tubes'
+  palette inverted -- taken (no mod set aside), and the last frame not
+  `door_palette_edited`'s: the door in its own colours.
+
+The 8 things the game never shows (seven enemies no formation places,
+`people/motavian_young_man_2`) keep the extractor alone as their tiles'
+record: no check ever drew them over their tiles, and none can now.
+
+The proof, in two stages:
+
+* A, the compositor and the checks alone, every loader still in:
+  b201a against b200a (build 200's proof, this machine, 4 jobs,
+  PROOF_COLOUR=1). 172 routes PASS, every one of the 172 colour hashes
+  and the 101 sprite_things_check routes' the same; the attract WAV, the
+  Dark Force trial, crt 27, crt_sim 40, patches 14, audio, probe 8,
+  colour_check SAME (0 frames differ, 0 shots differ), sprite_things
+  SAME, 211 of 219, no build warning -- every file the same but
+  mods_check (a case since changed: that build refused a frame with no
+  entry map, before docs/mods.md's promise was found) and 193 route
+  files in 78 routes, every one a shot: RGB now. Build 200's tree (`git
+  archive HEAD`, its own route_probe) ran the 78 routes again: their 245
+  other files the same bytes, and the 193 shots the same colours pixel
+  for pixel, indexed there and RGB here.
+* B, the loaders out: b201b against b201a, every file the same -- the
+  815 route files byte for byte (shots and logs), every colour hash and
+  sprite_things_check's, the WAV, the trial, crt, sim, patches, audio,
+  probe, colour_check, sprite_things, no build warning -- but
+  mods_check, where the refusal case gave way to `door_no_entries`
+  (taken, the door in its own colours): 29 of 29. Before the proof,
+  eight routes chosen for the loaders (paseo_shop, dam_escapipe,
+  roof_yes, gaira_dead_member, intro_dreams, esper_b1, army_eye_capture,
+  ending) under the colour check against build 200's hashes found the
+  ending's cast (above); with it, ending, mother_brain_won and
+  lang_ending the same. The colour report's totals show the cast: 822,564
+  more pixels from sprite frames over the routes (440,117,491) and
+  party/hugh among the things seen, 84 now -- slots 4-6, drawn from the
+  tiles until now, the colour hashes the same.
+
+The proofs' times were two to three times build 200's (colour_check
+399 s against 130; mods_check 583 s and 439 s against 124): the machine
+was loaded besides (explorer, the file indexer and three terminals busy),
+and quick checks of mine ran beside stage A's later stages. The game
+alone is not slower: the attract run 8 s against 7.
+
+tools/art_dump records the battle objects' index plane, which a frame
+pixel gives as the tile did (line * 16 + entry, the entry the tile's
+index): its whole plan (tools/art_dump_plan.py, 207 jobs: every enemy,
+weapon and technique) gives build 200's 480 animations byte for byte.
+
+The window: `make all` builds with no warning; not looked at. glibc:
+`make -k Q=0 headless route_probe ps2_extract` on the server (GCC
+13.3, `-Werror=implicit-function-declaration`) clean. Not compiled:
+macOS; GCC 16 and SDL3 on Linux.
+
+## Build 202: lory90's disassembly corrected (2026-12-16)
+
+The owner asked whether the error found in lory90's disassembly had a
+corrected version written. It had none: `PSII_Disasm/` was lory90's
+release as committed in 69fe423, untouched, and the two errors the port
+had found were notes in the tree -- the level constant in
+tools/extract_flag_names.py (build 185), the Neisword comment in Build
+92's section above. His answer, asked whether to correct them in place:
+"I was thinking of re-releasing the fixed version for the community with
+full credit to lory90". This build makes the corrections, and the
+record a re-release needs of every change from lory90's files. The
+release itself waits on him (NOTES' "Next").
+
+**Three corrections** (PSII_Disasm/CHANGES.txt, new, says each to a
+hacker; every one in place, no line moved):
+
+* **The source builds on today's AS.** As released, ps2.asm assembled
+  with AS 1.42 Bld 306 (MSYS2's /usr/local/bin/asl here) gives a wrong
+  ROM, SHA-1 412b9543..., everything from PCMDrums on 160 bytes early:
+  80 operands of the sound driver (ps2.asm 90953-92239) name RAM with
+  no size (`move.b $FFD01C, d0`, `lea music_tracks, a3`), which today's
+  AS on a 68000 codes absolute short and the original assembler coded
+  long. tools/make_rom_map.sh had worked round it since build 185 by
+  assembling a copy with `cpu 68020`. Found by comparing the two
+  listings source line by source line: exactly 80 lines differ in
+  length, 2 bytes each. Each is written `(X).l` now (a one-off script
+  in scratch, which refused any line without exactly one bare absolute
+  operand). The source as it stands, `cpu 68000`, assembles to the
+  cartridge: SHA-1 0711080e..., cmp byte for byte.
+* **LevelID_GuaronF3** (ps2.constants.asm:193) was `id(Level_GuaronF4)`,
+  $57, F4's value, against its own `; $56`; now `id(Level_GuaronF3)`.
+  Nothing in ps2.asm uses either constant, so the ROM is the same.
+* **The Neisword comment** (ps2.asm:2673, the cursed member's turn,
+  loc_1C1C), read again in full: "if the random number is 0, the Nei
+  Sword will cure Dark Force's status anomalies" now says "1 in 16: the
+  Neisword's light lifts every member's curse (no one's items or
+  equipment are checked)" -- as battle_obj.c's char_act has had it since
+  build 92. CHANGES.txt says when the roll happens without claiming
+  every turn: char_act's toggle (command word 0: every other turn of a
+  paralysed or cursed member skipped) comes first.
+
+**What follows in the tree:**
+
+* tools/rom_map.json, made again by tools/make_rom_map.sh from the
+  corrected disassembly: one value changed, `LevelID_GuaronF3` 87 to 86.
+  Before the edit the script on lory90's files gave the committed map
+  byte for byte (the baseline). make_rom_map.sh assembles the
+  disassembly as it stands now, the `cpu 68020` swap gone, so it fails
+  if the disassembly stops building on today's AS; make_rom_map.py's
+  note follows.
+* tools/extract_flag_names.py's level_names: the note on the slip says
+  it was corrected; the rule (a value two LevelID_ constants share is
+  left out) stays. No flag is named in Guaron F3 or F4, so the Python's
+  and the C's (`ps2_extract flag_names`) flag_names.json are the
+  committed file byte for byte from the new map. src/game/rom_ids.h
+  takes its level ids from the constants' comments, which said $56 all
+  along: unchanged.
+* tools/rom_left_review.tsv: rom_left.py had exited 1 since build 201,
+  on lory90's files as on the corrected ones (`NOT IN THE REVIEW:
+  loc_5F74`): build 201 took out battle_effect_art_load, src/'s one
+  citation of loc_5F74, the VBlank's unpacking of the effect art
+  loc_608A queues (loc_608A is the only writer of its pointer,
+  $FFFFF7C0). loc_5F74 has its line now (REPLACED, art.c
+  art_effect_frame), and loc_6018's line, which still named
+  battle_effect_art_load, names what draws the effect now. Exit 0;
+  route_out/rom_left/ is the run's (the counts move by loc_5F74's 50
+  instructions from cited to not cited). The run on lory90's original
+  source and on the corrected one wrote the same files.
+
+**Checked** (this machine): the corrected disassembly assembled as it
+stands, the cartridge's SHA-1; make_rom_map.sh PASS and the one value;
+`tools/roundtrip.py` on the image with the corrected disassembly (every
+extractor again into a scratch tree against assets/, each converted file
+packed back to the ROM's bytes): PASS, 0 failures, 82 s;
+`tools/extract_c_check.py`: 21 steps in C, 8,137 files the Python's, the
+whole extraction 0 differ, 35 s; rom_left.py exit 0. Nothing under src/
+changed; the game, the routes and the proofs read neither the
+disassembly nor the map (the first start's extraction reads the map:
+extract_c_check ran it), so no route was run.
+
+## Build 203: Noah's star field (2026-12-16)
+
+Found while surveying for docs/asset_format.md's step 4 (the world maps
+as block sheets, NOTES' "Next"): what each level's blocks draw. A block
+sheet is the blocks drawn from the tile pool the game has while the
+level shows, so the survey asked, for each tileset, which tiles its
+blocks name past the tileset's own art. Three answers: the mist at
+$181-$197 (tilesets 1, 3 and 6; build 141b); $10E-$11D, tileset 3's
+block 100, which only the underwater passage's map uses and its tile
+animation fills (loc_118F4); and $F1-$F6, tileset 6's blocks 69 and 70,
+which nothing in the port placed. Those two blocks are the whole of
+Noah's plane B backdrop (63_NoahGroundF_B.tmx, 64_NoahF1_B.tmx: 70 and
+71 in every cell).
+
+**The ROM.** LoadLevelData, read again from the mist's step to the map
+patches (ps2.asm:13374-13392): after loc_9222's mist,
+
+    loc_923C:
+        cmpi.w  #LevelID_NoahGroundF, (level_index).w
+        bcs.s   loc_9258
+        move.l  #$5E200000, (vdp_control_port).l
+        lea     (loc_39E9C).l, a0
+        bsr.w   DecompressArt
+
+-- on every level from NoahGroundF on ($63 and $64, the last two),
+whatever the tileset, loc_39E9C's art to VRAM $1E20: tiles $F1-$F6. It
+decodes to six tiles (42 bytes, all of them consumed), all in entries
+3, 8, 10 and 15: a star field, drawn in line 3 (the blocks' words are
+$60F1-$60F6). Line 3's entries 3, 8 and 10 are $33, $38 and $3A, the
+three loc_64E8 (game.c's cycle_glow) twinkles on Noah, and the backdrop
+drifts up a line a frame (LevelScreenLoop; level_walk_rest). The port
+had the cycle and the drift and nothing drawn with them: the space
+round the station was the backdrop's black.
+
+**The change.** tools/extract_levels.py writes loc_39E9C as
+`assets/tiles/level_noah_stars.png`, as it writes the mist's sheet, and
+its C twin (src/extract/ex_levels.c) the same file; game.c's
+level_noah_stars places the six tiles at $F1 for a level from
+LEVEL_NOAH_GROUND_F on, after level_mist at both its calls (the load and
+the opening's level, which is Motavia's and never reaches it). The
+manifest takes the file. A new route, `noah_stars`: Noah F1 beside the
+Earthmen's hall with the space west of it on screen, a star in entry 3
+as loaded ($888) at the first idle, and 16 ticks on a star in entry 8
+as the cycle lights it ($ECC). On build 202's code (`git archive HEAD`,
+its own route_probe) it fails at the first expect: index 0, $000.
+
+**Proof** (b203 against b201b, this machine, 4 jobs, PROOF_COLOUR=1;
+build 202 changed nothing under src/, so build 201's proof is the
+baseline): 173 routes PASS (172 and the new one),
+819 files: b201b's 815 byte for byte but ten shots, all in the routes that
+walk Noah F1 to Mother Brain (mother_brain_battle 1, mother_brain_no 4,
+mother_brain_return 1, mother_brain_won 4), and noah_stars' own four.
+Build 202's tree ran those four routes again: in each of the ten shots
+10 to 15 pixels differ, every one black before and a star's colour now
+(the cycle's $888, $ECC and the rest), nothing else. The colour hashes:
+164 of the 172 routes' the same; the eight that changed are the routes
+that show Noah's space (the four above, mother_brain_white,
+emulator_mother_brain_white, and ending and lang_ending, which take
+mother_brain_won's way), and noah_box, earthman_leader and the one-shot
+routes on Noah are the same (plane A covers their screens). colour_check
+SAME (286,349 frames composed both ways, 0 differ; 433 shots, 0 differ);
+sprite_things SAME, 211 of 219, its 101 routes' colour hashes the same;
+the attract WAV, the Dark Force trial, crt 27, crt_sim 40, patches 14,
+audio, probe 8, mods_check 29, no build warning -- each b201b's. 615 s.
+`tools/extract_c_check.py`: 21 steps, 8,138 files the Python's (8,137 and
+the new sheet), the whole extraction 0 differ. `make roundtrip`: PASS,
+8,138 of 8,138 files the same, tile sheets 122 of 122 packed back to the
+cartridge's bytes (the new one among them). rom_left.py exit 0, its
+files unchanged.
+
+Not found by tools/rom_left.py, which counts a cited routine as ported
+(LoadLevelData is cited), nor by its sample: docs/rom_left.md says so
+under "What is left". docs/engine.md has the step beside the mist's.
+
+glibc: `make -k Q=0 headless route_probe ps2_extract` on the server (GCC
+13.3, `-Werror=implicit-function-declaration`) clean. Not compiled:
+macOS; GCC 16 and SDL3 on Linux. The window not looked at: Noah in the
+window is a check for the owner (NOTES). `make` (game.c), `make
+ps2_extract` (ex_levels.c).
+
+## Build 204: the retranslation's newer commits make the proved JAPANESE files (2026-12-16)
+
+The owner: "pull the ~/GIT/ps2-retranslation and incorporate any
+updates into my ps2 I think he found a couple of spots where the
+dialogue is truncated." Then: "if there's anything relevant to my work
+from his ps2 retranslation bring it in otherwise forget it, other than
+the import error message".
+
+**His repository, 061e1f5 to 6e1e643 (v1.0.3 to v1.0.6).** Nine commits,
+none in the files the port reads (work/dialogue.json, work/script.json,
+LICENSE, tools/vwfmixed.py, tools/diafont.py, tools/ps2text.py). His two
+"cut off text" fixes are his engine's: v1.0.4 (7d1fdbb), a window's runs
+finding no entry in his 48-entry table, which closed windows' runs had
+filled (enemy names missing at a manual target in a fight of two groups,
+the Equip screen's arrows), and v1.0.5 (889f4d1), his window tile ranges
+lost from battle to battle and by NEXT (the Macro window's letters). The
+port keeps a window's runs with its entry and draws them every frame into
+a pool emptied each frame (docs/languages.md, "How the face is drawn"),
+so neither can happen here. The rest is his left hand's mirrored strikes
+and Huey's and Kainz's streak (`left_hand_attacks`, `swing_streak_fix`):
+battle drawing, outside "text and font only". Brought in: nothing.
+`tools/import_retranslation.py` at 6e1e643: every file the tree's but
+lang.json's commit; `--check` 26 of 26 banks. `tools/import_japanese.py`
+at 6e1e643: every file assets/lang/ja's but lang.json's commit.
+
+The dialogue truncated at the end of the game, with the humans, was his
+*Phantasy Star III* retranslation's (6cffd23, 2026-11-30: his extractor
+read 40 of the Japanese ending's 42 lines, so Aron's transmission lost
+"...This is the Earth Federation / London Communications Center...").
+Checked here anyway: a scratch route through Lutz's warning, the ship's
+people and the Earthmen's whole speech ($1831, $1832, $1819-$181C, $1833,
+$1834 on to $1821) in the retranslation, a shot of each of its 22 pages
+and PS2_TEXT_CHECK on: every page whole, no line cut, the check silent.
+Not kept: the routes ending and lang_ending walk the same way.
+
+**The import message.** A JAPANESE language made from any retranslation
+but 061e1f5 -- GitHub's "Download ZIP" of his main today, 6e1e643, a
+checkout of it, or the zip unpacked (no commit at all) -- was told before
+the steps "(the retranslation's commit 6e1e64338466; the game was proved
+with 061e1f5799d7: its text may differ)", and after them the list said
+assets/lang/ja/lang.json DIFFERS and "1 files differ from the ones the
+game was proved with" (exit 3): lang.json's "source" named the commit
+(build 186's `--commit`), so it was never the proved file unless the
+commit was 061e1f5, whatever the text.
+
+Now (src/extract/ex_japanese.c, exmake.c, tools/ps2_extract.c,
+tools/import_japanese.py, make_assets.py, both twins alike): lang.json's
+"source" names the files the text is read from, "ps2-retranslation's
+work/dialogue.json and work/script.json; the Japanese cartridge, CRC32
+BEC8EB5A" (JP_SOURCE), so the same text from any commit is the same file
+and the list finds every file as proved. The importers' `--commit` and
+the commit readers went (japanese_c_check.py keeps its own, for its
+line). Nothing is said before the steps; when a file of assets/lang/ja
+differs, after the list: "(the retranslation given differs from the
+commit the game was proved with, 061e1f5799d7)". assets/lang/ja/lang.json
+is import_japanese.py's at 6e1e643, its other 31 files byte for byte the
+tree's (the C's PNGs the same pictures).
+
+**Checks.** tools/make_assets_c_check.py has two new runs after "the
+list with JAPANESE": the list again with the zip of another commit, and
+with the folder, which names none, each wanted to finish (exit 0). On
+build 203's code both fail in both twins, exit 3; now PASS, 35 runs,
+188,742 files compared, digests 8,221 of 8,225 (the 4 unread as they
+should be). tools/japanese_c_check.py holds the files to assets/lang/ja at
+any commit now: a difference fails at the proved commit, and at another
+is said (his text changed) and is no failure. With the cartridge raw:
+PASS for his checkout at 6e1e643, its GitHub-style zip (`git archive`,
+the commit in the comment) and that zip unpacked (commit unknown) -- 32
+files the Python's, 32 the same as assets/lang/ja's each time. Given the
+cartridge's zip (ps2jp.zip) it fails "the image in a zip", which zips
+what it is given again: a zip in a zip, refused by both. That is the
+check's, as before; give it the raw image.
+
+**Proof** (b204 against b203base, build 203's files from `git archive
+HEAD`, this machine, 16 jobs, PROOF_COLOUR=1): 173 PASS, 819 files, every
+one b203base's; colour hashes 173 of 173, sprite things' 101 of 101, the
+attract WAV, the Dark Force trial, crt 27, crt_sim 40, patches 14, audio,
+probe 8, mods_check 29, colour and sprite_things SAME, no build warning --
+compare.py exit 0. Compiled on Linux (GCC 16.2.1, glibc) only: not on
+Windows or macOS. Not run: the first-start window with these files (its
+lines are ex_make's, held above), extract_c_check (no step changed).
+`make ps2_extract` (and `make`, which links it).

@@ -43,6 +43,7 @@ class DisasmArt:
         self.rom = rom if isinstance(rom, RomMap) else RomMap(rom)
         self._index = None
         self._sheets = {}
+        self._counts = {}
 
     def index(self):
         """{sheet name: ("bin", stem) or ("inline", label)}, as the two
@@ -82,9 +83,16 @@ class DisasmArt:
             across = max(1, min(across, len(tiles) or 1))
             rows = (len(tiles) + across - 1) // across
             px = [ps2png.tile_indices(t) for t in tiles]
+            self._counts[name] = len(px)
             px += [[0] * 64] * (across * rows - len(px))
             self._sheets[name] = (px, across, rows)
         return self._sheets[name]
+
+    def art_count(self, name):
+        """(build 198) The art's own tiles, before the grid's padding:
+        what the game puts in VRAM."""
+        self.sheet(name)
+        return self._counts[name]
 
     def tiles(self, name):
         """The sheet's tiles as 8 rows of 8 indices each."""

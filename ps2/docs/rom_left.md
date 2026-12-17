@@ -179,6 +179,18 @@ of the scene with and without the extra copy would say how much it
 changes. Whether to reproduce it is the owner's call: the port keeps
 ROM quirks elsewhere (the music pause's, for one).
 
+**Missing until build 203: Noah's star field.** (Ported in build 203:
+game.c's level_noah_stars, route noah_stars.) LoadLevelData is cited,
+and every step of it was ported but one: loc_923C (ps2.asm:13383),
+which on every level from NoahGroundF on decompresses loc_39E9C to
+tiles $F1-$F6, the six tiles of the two blocks Noah's plane B backdrop
+is drawn from. The port drew that backdrop empty -- black round the
+station, no stars -- while its colour cycle twinkled entries nothing
+was drawn in. Not found by this count, which takes a cited routine as
+ported, nor by the sample: found by step 4's survey of the tiles every
+level's blocks draw (docs/asset_format.md, "World maps";
+docs/engine.md).
+
 **Different by design, not counted as left.**
 - A battle effect's art is placed at once. The ROM streams it, 16 tiles
   a frame from the next VBlank.
@@ -210,6 +222,8 @@ ROM quirks elsewhere (the music pause's, for one).
 ## What the count cannot see
 
 - **Routines ported in part.** The sample above is the estimate.
+  (build 203) LoadLevelData was one, without its Noah step ("What is
+  left", Noah's star field).
 - **The split by file order.** A stretch after an `rts` that another
   routine branches into is counted in the routine above it. The sample met
   two (the object table after loc_526's code, loc_650E after loc_64E8),

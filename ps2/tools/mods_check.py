@@ -24,6 +24,7 @@ the game at its start ("game_init" fails; exit 1).
 import argparse
 import hashlib
 import io
+import json
 import os
 import re
 import shutil
@@ -115,9 +116,9 @@ def level_no_plane_a():
         'name="planeA"', 'name="planeX"').encode()
 
 
-def palette_inverted():
+def palette_inverted(rel="palettes/level_motavia_outside.png"):
     """The control: a palette the loaders take, its colours inverted."""
-    src = Image.open(TREE / "assets/palettes/level_motavia_outside.png")
+    src = Image.open(TREE / "assets" / rel)
     pal = src.getpalette()
     src.putpalette([255 - v for v in pal])
     return png_bytes(src)
@@ -143,6 +144,13 @@ CASES = [
      "script"),
     ("credits_no_end", {"script/ending_credits.txt": None}, "credits"),
     ("level_no_plane_a", {"levels/00_MotaviaOutside.tmx": None}, "level"),
+    # (build 195) A sprite's frame another size than its description's.
+    ("sprite_png_size", {"art/party/rolf/rolf_4.png": None}, "art"),
+    # (build 196) A coloured thing's "palette" not sixteen colours.
+    ("sprite_palette_short", {"art/objects/pump/pump.json": None}, "art"),
+    # (build 199) A sprite frame's entry map another size than the frame.
+    ("sprite_entries_size", {"art/party/rolf/rolf_4_entries.png": None},
+     "art"),
 ]
 MAKE = {
     "tile_sheet_grid": lambda: indexed_png(7, 7),
@@ -157,10 +165,110 @@ MAKE = {
                                           0x80000000),
     "picture_size": picture_size_wrong,
     "picture_png_size": lambda: rgba_png(8, 8),
+    "sprite_png_size": lambda: rgba_png(16, 16),
+    "sprite_palette_short": lambda: palette_short("art/objects/pump/pump.json"),
+    "sprite_entries_size": lambda: indexed_png(8, 8),
     "credits_no_end": credits_no_end,
     "level_no_plane_a": level_no_plane_a,
 }
 CONTROL = ("palette_edited", {"palettes/level_motavia_outside.png": None})
+# (build 195) And a sprite's frames painted: Rolf's, each colour inverted,
+# taken and drawn. The crawl shows no sprite, so this one and a run with no
+# mods start on the map (PS2_LEVEL: Paseo, Rolf at cell 24,24, a
+# townsperson beside him) for SPRITE_FRAMES frames.
+SPRITE_CONTROL = ("sprite_painted",
+                  {f"art/party/rolf/rolf_{n}.png": None for n in range(12)})
+SPRITE_LEVEL = "4,24,24"
+SPRITE_FRAMES = 240
+
+
+# (build 196) A coloured thing (a scene object in lines 2 and 3, a thing
+# a colour set): the Tubes' locked door's frames painted, in the Tubes in
+# front of it, taken and drawn; and the Tubes' palette edited (inverted),
+# where no door frame is in the colours its line holds, so the door is
+# drawn in the edited colours -- the last frame the same drawn the
+# palette's way (PS2_DRAW=palette), where with its frames' own colours
+# shown it would not be. (Until build 199 drawn from its tiles; since,
+# from its frames through their entry maps.) (The pump, whose description
+# the refused case cuts, shows only once Nei is gone, which a level's
+# start has not set.)
+DOOR_CONTROL = ("door_painted",
+                {f"art/objects/openable_door_tubes/openable_door_tubes_{n}.png":
+                 None for n in range(4)})
+DOOR_PALETTE = "palettes/level_tubes.png"
+DOOR_LEVEL = "15,9,17"
+# (build 201) The door's description naming no entry maps, under the same
+# edited palette: taken, and the door drawn in its frames' own colours
+# (there are no tiles under it to give an entry), so the last frame is
+# not door_palette_edited's, where the door follows the palette.
+DOOR_DESCRIPTION = "art/objects/openable_door_tubes/openable_door_tubes.json"
+
+# (build 197) A monster (docs/asset_format.md, step 3; a picture set an
+# enemy, loaded when a battle first asks for it), so these run a battle:
+# PS2_BATTLE 1, three Fire Ants from a new game, for MONSTER_FRAMES
+# frames (the fade from white, the dissolve, the ants' idle). A frame of
+# another size than its own "size", refused and the ant's folder set
+# aside -- the battle drawn and played as with no mods; the ant's frames
+# painted (inverted), taken and drawn; and the ant's colours edited in
+# data/battle.json (each CRAM word's channels inverted), where none of
+# its frames is in the colours its line holds, so the ants are drawn in
+# the edited colours (from their tiles until build 199; since, from their
+# frames through their entry maps) -- the last frame the same drawn the
+# palette's way.
+MONSTER_BATTLE = "1"
+MONSTER_FRAMES = 240
+MONSTER_FRAME = "art/monsters/fire_ant/fire_ant_0.png"
+MONSTER_CONTROL = ("monster_painted",
+                   {f"art/monsters/fire_ant/fire_ant_{n}.png": None
+                    for n in range(18)})
+MONSTER_COLOURS = "data/battle.json"
+
+
+# (build 198) The party's battle poses (a picture set a character, loaded
+# when a battle first asks for it), in the same battle: a frame of Rolf's
+# of another size refused and his folder set aside, the battle as with no
+# mods; his seven frames painted (inverted), taken and drawn; and the
+# battle palette edited (inverted), so no line holds the colours his
+# frames were made in and he is drawn in the edited colours (from his
+# tiles until build 199; since, from his frames through their entry
+# maps) -- the last frame the same drawn the palette's way. (The
+# effects' frames show only in a fight, which these runs never reach; a
+# route under the colour check catches one painted, docs/history.md.)
+POSE_FRAME = "art/battle_party/rolf/rolf_0.png"
+POSE_CONTROL = ("battle_pose_painted",
+                {f"art/battle_party/rolf/rolf_{n}.png": None
+                 for n in range(7)})
+POSE_PALETTE = "palettes/battle.png"
+
+
+def monster_colours_edited():
+    """battle.json with the Fire Ant's fifteen colours inverted."""
+    data = json.loads(own(MONSTER_COLOURS))
+    ant = next(e for e in data["enemies"] if e["label"] == "Enemy_FireAnt")
+    ant["palette"] = ["%04X" % (int(c, 16) ^ 0x0EEE) for c in ant["palette"]]
+    return (json.dumps(data, indent=2) + "\n").encode()
+
+
+def palette_short(rel):
+    """A coloured thing's description with fifteen colours."""
+    desc = json.loads(own(rel))
+    desc["palette"] = desc["palette"][:15]
+    return (json.dumps(desc, indent=2) + "\n").encode()
+
+
+def entries_dropped(rel):
+    """(build 201) A sprite thing's description whose frames name no
+    entry map."""
+    desc = json.loads(own(rel))
+    for frame in desc["frames"].values():
+        frame.pop("entries", None)
+    return (json.dumps(desc, indent=2) + "\n").encode()
+
+
+def sprite_inverted(rel):
+    r, g, b, a = Image.open(io.BytesIO(own(rel))).convert("RGBA").split()
+    inverted = [ch.point(lambda v: 255 - v) for ch in (r, g, b)]
+    return png_bytes(Image.merge("RGBA", (*inverted, a)))
 
 
 def link_tree(dst):
@@ -173,7 +281,7 @@ def link_tree(dst):
     shutil.copytree(TREE / "assets", dst / "assets", copy_function=link)
 
 
-def run(game, frames, name, mods, keep):
+def run(game, frames, name, mods, keep, level=None, draw=None, battle=None):
     scratch = Path(tempfile.mkdtemp(prefix=f"mods_{name}_",
                                     dir=keep if keep else None))
     try:
@@ -188,6 +296,12 @@ def run(game, frames, name, mods, keep):
                    PS2_WAV=str(scratch / "out.wav"),
                    PS2_OUT=str(scratch / "out.ppm"),
                    PS2_MODS=str(modsdir))
+        if level is not None:
+            env["PS2_LEVEL"] = level
+        if draw is not None:
+            env["PS2_DRAW"] = draw
+        if battle is not None:
+            env["PS2_BATTLE"] = battle
         p = subprocess.run([game], cwd=scratch, env=env, capture_output=True,
                            text=True, timeout=900)
         if keep:
@@ -221,13 +335,58 @@ def main():
                 for rel, data in files.items()}
         cases.append((name, mods, kind))
     control_mods = {rel: palette_inverted() for rel in CONTROL[1]}
+    sprite_mods = {rel: sprite_inverted(rel) for rel in SPRITE_CONTROL[1]}
+    door_mods = {rel: sprite_inverted(rel) for rel in DOOR_CONTROL[1]}
+    tubes_mods = {DOOR_PALETTE: palette_inverted(DOOR_PALETTE)}
+    door_no_entries = dict(tubes_mods)
+    door_no_entries[DOOR_DESCRIPTION] = entries_dropped(DOOR_DESCRIPTION)
+    monster_size = {MONSTER_FRAME: rgba_png(8, 8)}
+    monster_mods = {rel: sprite_inverted(rel) for rel in MONSTER_CONTROL[1]}
+    ant_colours = {MONSTER_COLOURS: monster_colours_edited()}
+    pose_size = {POSE_FRAME: rgba_png(8, 8)}
+    pose_mods = {rel: sprite_inverted(rel) for rel in POSE_CONTROL[1]}
+    battle_palette = {POSE_PALETTE: palette_inverted(POSE_PALETTE)}
 
-    jobs = [("none", {})] + [(n, m) for n, m, _ in cases] \
-        + [(CONTROL[0], control_mods)]
+    jobs = [("none", {}, a.frames, None, None, None)] \
+        + [(n, m, a.frames, None, None, None) for n, m, _ in cases] \
+        + [(CONTROL[0], control_mods, a.frames, None, None, None),
+           ("none_on_the_map", {}, SPRITE_FRAMES, SPRITE_LEVEL, None, None),
+           (SPRITE_CONTROL[0], sprite_mods, SPRITE_FRAMES, SPRITE_LEVEL,
+            None, None),
+           ("none_by_the_door", {}, SPRITE_FRAMES, DOOR_LEVEL, None, None),
+           (DOOR_CONTROL[0], door_mods, SPRITE_FRAMES, DOOR_LEVEL, None,
+            None),
+           ("door_palette_edited", tubes_mods, SPRITE_FRAMES, DOOR_LEVEL,
+            None, None),
+           ("door_palette_edited_drawn_by_palette", tubes_mods,
+            SPRITE_FRAMES, DOOR_LEVEL, "palette", None),
+           ("door_no_entries", door_no_entries, SPRITE_FRAMES, DOOR_LEVEL,
+            None, None),
+           # (build 197) the monsters, in a battle
+           ("none_in_battle", {}, MONSTER_FRAMES, None, None,
+            MONSTER_BATTLE),
+           ("monster_png_size", monster_size, MONSTER_FRAMES, None, None,
+            MONSTER_BATTLE),
+           (MONSTER_CONTROL[0], monster_mods, MONSTER_FRAMES, None, None,
+            MONSTER_BATTLE),
+           ("monster_colours_edited", ant_colours, MONSTER_FRAMES, None,
+            None, MONSTER_BATTLE),
+           ("monster_colours_edited_drawn_by_palette", ant_colours,
+            MONSTER_FRAMES, None, "palette", MONSTER_BATTLE),
+           # (build 198) the party's battle poses, in the same battle
+           ("battle_pose_png_size", pose_size, MONSTER_FRAMES, None, None,
+            MONSTER_BATTLE),
+           (POSE_CONTROL[0], pose_mods, MONSTER_FRAMES, None, None,
+            MONSTER_BATTLE),
+           ("battle_palette_edited", battle_palette, MONSTER_FRAMES, None,
+            None, MONSTER_BATTLE),
+           ("battle_palette_edited_drawn_by_palette", battle_palette,
+            MONSTER_FRAMES, None, "palette", MONSTER_BATTLE)]
     with ThreadPoolExecutor(a.jobs) as ex:
-        results = dict(zip([n for n, _ in jobs],
-                           ex.map(lambda j: run(game, a.frames, j[0], j[1],
-                                                a.keep), jobs)))
+        results = dict(zip([j[0] for j in jobs],
+                           ex.map(lambda j: run(game, j[2], j[0], j[1],
+                                                a.keep, j[3], j[4], j[5]),
+                                  jobs)))
 
     rc0, err0, base = results["none"]
     good = rc0 == 0 and base["out.wav"] is not None
@@ -255,6 +414,136 @@ def main():
     good = good and ok
     print(f"{'ok  ' if ok else 'FAIL'} {CONTROL[0]} (taken): {rel} in use, "
           f"the last frame {'changed' if dig['out.ppm'] != base['out.ppm'] else 'the same'}")
+    rc_map, _, on_map = results["none_on_the_map"]
+    rc, err, dig = results[SPRITE_CONTROL[0]]
+    used = sum(f"{r} in place of the game's own" in err.replace("\\", "/")
+               for r in SPRITE_CONTROL[1])
+    aside = "set aside" in err
+    changed = dig["out.ppm"] != on_map["out.ppm"]
+    same_wav = dig["out.wav"] == on_map["out.wav"]
+    ok = (rc == 0 and rc_map == 0 and used == len(SPRITE_CONTROL[1])
+          and not aside and changed and same_wav)
+    good = good and ok
+    print(f"{'ok  ' if ok else 'FAIL'} {SPRITE_CONTROL[0]} (taken): "
+          f"{used} of {len(SPRITE_CONTROL[1])} frames in use, the last frame "
+          f"{'changed' if changed else 'the same'}, the sound "
+          f"{'the same' if same_wav else 'changed'}")
+    # (build 196) The door's frames painted, taken; the palette edited,
+    # the door in its colours.
+    rc_door, _, by_door = results["none_by_the_door"]
+    rc, err, dig = results[DOOR_CONTROL[0]]
+    used = sum(f"{r} in place of the game's own" in err.replace("\\", "/")
+               for r in DOOR_CONTROL[1])
+    aside = "set aside" in err
+    changed = dig["out.ppm"] != by_door["out.ppm"]
+    same_wav = dig["out.wav"] == by_door["out.wav"]
+    ok = (rc == 0 and rc_door == 0 and used == len(DOOR_CONTROL[1])
+          and not aside and changed and same_wav)
+    good = good and ok
+    print(f"{'ok  ' if ok else 'FAIL'} {DOOR_CONTROL[0]} (taken): "
+          f"{used} of {len(DOOR_CONTROL[1])} frames in use, the last frame "
+          f"{'changed' if changed else 'the same'}, the sound "
+          f"{'the same' if same_wav else 'changed'}")
+    rc, err, dig = results["door_palette_edited"]
+    rc_p, _, by_palette = results["door_palette_edited_drawn_by_palette"]
+    rel = DOOR_PALETTE
+    in_use = f"{rel} in place of the game's own" in err.replace("\\", "/")
+    aside = "set aside" in err
+    changed = dig["out.ppm"] != by_door["out.ppm"]
+    same = dig["out.ppm"] == by_palette["out.ppm"]
+    ok = rc == 0 and rc_p == 0 and in_use and not aside and changed and same
+    good = good and ok
+    print(f"{'ok  ' if ok else 'FAIL'} door_palette_edited (taken): {rel} in "
+          f"use, the last frame {'changed' if changed else 'the same'}, "
+          f"{'the same' if same else 'not the same'} drawn the palette's way")
+    # (build 201) No entry maps: the door keeps its own colours.
+    rc, err, dig_n = results["door_no_entries"]
+    in_use = all(f"{r} in place of the game's own" in err.replace("\\", "/")
+                 for r in door_no_entries)
+    aside = "set aside" in err
+    own_colours = dig_n["out.ppm"] != dig["out.ppm"]
+    ok = rc == 0 and in_use and not aside and own_colours
+    good = good and ok
+    print(f"{'ok  ' if ok else 'FAIL'} door_no_entries (taken): "
+          f"{DOOR_DESCRIPTION} with no entry maps in use, the door "
+          f"{'in its own colours' if own_colours else 'as the palette has it'}")
+    # (build 197) The monsters: a frame refused, the ant painted, its
+    # colours edited.
+    rc_b, _, in_battle = results["none_in_battle"]
+    rc, err, dig = results["monster_png_size"]
+    aside = f"{MONSTER_FRAME} set aside" in err.replace("\\", "/")
+    said = "refused (above)" in err
+    same = dig == in_battle
+    ok = rc == 0 and rc_b == 0 and aside and said and same
+    good = good and ok
+    print(f"{'ok  ' if ok else 'FAIL'} monster_png_size (art): "
+          f"{MONSTER_FRAME}" + ("" if ok else
+                                f" -- exit {rc}, set aside {aside}, "
+                                f"said {said}, the same {same}"))
+    rc, err, dig = results[MONSTER_CONTROL[0]]
+    used = sum(f"{r} in place of the game's own" in err.replace("\\", "/")
+               for r in MONSTER_CONTROL[1])
+    aside = "set aside" in err
+    changed = dig["out.ppm"] != in_battle["out.ppm"]
+    same_wav = dig["out.wav"] == in_battle["out.wav"]
+    ok = (rc == 0 and rc_b == 0 and used == len(MONSTER_CONTROL[1])
+          and not aside and changed and same_wav)
+    good = good and ok
+    print(f"{'ok  ' if ok else 'FAIL'} {MONSTER_CONTROL[0]} (taken): "
+          f"{used} of {len(MONSTER_CONTROL[1])} frames in use, the last "
+          f"frame {'changed' if changed else 'the same'}, the sound "
+          f"{'the same' if same_wav else 'changed'}")
+    rc, err, dig = results["monster_colours_edited"]
+    rc_p, _, by_palette = results["monster_colours_edited_drawn_by_palette"]
+    in_use = (f"{MONSTER_COLOURS} in place of the game's own"
+              in err.replace("\\", "/"))
+    aside = "set aside" in err
+    changed = dig["out.ppm"] != in_battle["out.ppm"]
+    same = dig["out.ppm"] == by_palette["out.ppm"]
+    ok = rc == 0 and rc_p == 0 and in_use and not aside and changed and same
+    good = good and ok
+    print(f"{'ok  ' if ok else 'FAIL'} monster_colours_edited (taken): "
+          f"{MONSTER_COLOURS} in use, the last frame "
+          f"{'changed' if changed else 'the same'}, "
+          f"{'the same' if same else 'not the same'} drawn the palette's way")
+    # (build 198) The party's battle poses: a frame refused, Rolf painted,
+    # the battle palette edited.
+    rc, err, dig = results["battle_pose_png_size"]
+    aside = f"{POSE_FRAME} set aside" in err.replace("\\", "/")
+    said = "refused (above)" in err
+    same = dig == in_battle
+    ok = rc == 0 and rc_b == 0 and aside and said and same
+    good = good and ok
+    print(f"{'ok  ' if ok else 'FAIL'} battle_pose_png_size (art): "
+          f"{POSE_FRAME}" + ("" if ok else
+                             f" -- exit {rc}, set aside {aside}, "
+                             f"said {said}, the same {same}"))
+    rc, err, dig = results[POSE_CONTROL[0]]
+    used = sum(f"{r} in place of the game's own" in err.replace("\\", "/")
+               for r in POSE_CONTROL[1])
+    aside = "set aside" in err
+    changed = dig["out.ppm"] != in_battle["out.ppm"]
+    same_wav = dig["out.wav"] == in_battle["out.wav"]
+    ok = (rc == 0 and rc_b == 0 and used == len(POSE_CONTROL[1])
+          and not aside and changed and same_wav)
+    good = good and ok
+    print(f"{'ok  ' if ok else 'FAIL'} {POSE_CONTROL[0]} (taken): "
+          f"{used} of {len(POSE_CONTROL[1])} frames in use, the last "
+          f"frame {'changed' if changed else 'the same'}, the sound "
+          f"{'the same' if same_wav else 'changed'}")
+    rc, err, dig = results["battle_palette_edited"]
+    rc_p, _, by_palette = results["battle_palette_edited_drawn_by_palette"]
+    in_use = (f"{POSE_PALETTE} in place of the game's own"
+              in err.replace("\\", "/"))
+    aside = "set aside" in err
+    changed = dig["out.ppm"] != in_battle["out.ppm"]
+    same = dig["out.ppm"] == by_palette["out.ppm"]
+    ok = rc == 0 and rc_p == 0 and in_use and not aside and changed and same
+    good = good and ok
+    print(f"{'ok  ' if ok else 'FAIL'} battle_palette_edited (taken): "
+          f"{POSE_PALETTE} in use, the last frame "
+          f"{'changed' if changed else 'the same'}, "
+          f"{'the same' if same else 'not the same'} drawn the palette's way")
     print("PASS" if good else "FAIL")
     return 0 if good else 1
 

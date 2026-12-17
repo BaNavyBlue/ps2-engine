@@ -40,8 +40,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The retranslation's commit assets/lang/ja was made from (its lang.json's
- * "source"): another may carry other text, and the player is told so. */
+/* The retranslation's commit assets/lang/ja was proved with. (build 204)
+ * Named only when the JAPANESE language's files differ from the proved
+ * ones: the same text from any commit makes the same files. */
 #define RETRANSLATION_PROVED "061e1f5799d72ee88ac1b1a872215b3a96cc850e"
 
 static const char *const RETRANSLATION_FILES[2] = {
@@ -108,7 +109,6 @@ struct ExMake {
     size_t      dialogue_size;
     const u8   *script;
     size_t      script_size;
-    const char *commit;          /* the zip's, or NULL */
 
     Step       *steps;
     int         nsteps;
@@ -603,25 +603,6 @@ static Kind identify(ExMake *m, const char *given, const char **refusal)
     return KINDS;
 }
 
-/* The commit a GitHub "Download ZIP" was made from: its comment, when
- * that is one; NULL otherwise. */
-static const char *zip_commit(Extract *x, const ExZip *z)
-{
-    size_t from;
-    size_t to;
-    stripped((const u8 *)z->comment, z->comment_len, &from, &to);
-    if (to - from != 40) {
-        return NULL;
-    }
-    for (size_t i = from; i < to; i++) {
-        char c = z->comment[i];
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
-            return NULL;
-        }
-    }
-    return ex_strndup(x, z->comment + from, 40);
-}
-
 typedef struct {
     ExMake            *m;
     const ExMakeArgs  *a;
@@ -714,18 +695,11 @@ static void plan(Extract *x, void *arg)
                                       &m->dialogue_size);
             m->script = ex_zip_read(x, &m->rt_zip, m->rt_entry[1],
                                     &m->script_size);
-            m->commit = zip_commit(x, &m->rt_zip);
         }
         Step *s = &m->steps[m->nsteps++];
         s->kind = STEP_JAPANESE;
         s->name = "the Japanese language";
         s->out = game_path(m, "assets/lang/ja");
-        if (m->commit != NULL
-            && strcmp(m->commit, RETRANSLATION_PROVED) != 0) {
-            sayf(m, "(the retranslation's commit %.12s; the game was proved "
-                    "with %.12s: its text may differ)", m->commit,
-                 RETRANSLATION_PROVED);
-        }
     }
     Step *s = &m->steps[m->nsteps++];
     s->kind = STEP_MANIFEST;
@@ -953,7 +927,6 @@ bool ex_make_step(ExMake *m, int k)
         j.retranslation = m->rt_dir;
         j.out = s->out;
         j.assets = m->assets;
-        j.commit = m->commit;
         j.dialogue = m->dialogue;
         j.dialogue_size = m->dialogue_size;
         j.script = m->script;
@@ -1004,6 +977,7 @@ typedef struct {
     const char *list;
     bool        ja;
     int         differ;
+    bool        ja_differ;   /* (build 204) a file of assets/lang/ja's */
 } Verify;
 
 /* A line's words, as str.split(): the first, and the rest past the
@@ -1123,6 +1097,16 @@ static void verify(Extract *x, const void *arg)
         sayf(m, "  DIFFERS  %s", bad[i]);
     }
     v->differ = nbad + nmissing;
+    for (int i = 0; i < nmissing; i++) {
+        if (ex_starts(missing[i], "assets/lang/ja/")) {
+            v->ja_differ = true;
+        }
+    }
+    for (int i = 0; i < nbad; i++) {
+        if (ex_starts(bad[i], "assets/lang/ja/")) {
+            v->ja_differ = true;
+        }
+    }
 }
 
 int ex_make_finish(ExMake *m)
@@ -1146,6 +1130,10 @@ int ex_make_finish(ExMake *m)
         if (!ex_call(&m->run, verify, &v)) {
             say_text(m, m->run.error);
             return EX_MAKE_FAILED;
+        }
+        if (v.ja_differ) {
+            sayf(m, "(the retranslation given differs from the commit the "
+                    "game was proved with, %.12s)", RETRANSLATION_PROVED);
         }
         if (v.differ > 0) {
             sayf(m, "%d files differ from the ones the game was proved with. "

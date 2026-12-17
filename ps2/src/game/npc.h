@@ -25,9 +25,6 @@
 #define NPC_TYPES_MAX  16
 #define NPC_FRAMES     20     /* loc_5A394, the musk cat's */
 #define NPC_TYPE_PIECES 2     /* loc_59EBA: a Dezolian is two pieces */
-#define NPC_ART_MAX    32
-#define NPC_LISTS_MAX  16
-#define NPC_LIST_ART   8
 #define NPC_LEVELS_MAX 128
 
 #define NPC_INTERACT_EVENT   0
@@ -267,11 +264,11 @@ typedef bool (*NpcMapTest)(void *ctx, int x, int y);
 
 bool npc_load_tables(void);
 
-/* LoadSpritesInLevel, and the art LoadLevelData decompresses for it.
- * `c700` is GameData.c700: the chests' flags, and the three LoadSpritesInLevel
- * spawns only while a flag is clear. */
-void npc_spawn(NpcSet *set, int level_index, int level_type, const u8 *c700,
-               TileSet *vram);
+/* LoadSpritesInLevel. `c700` is GameData.c700: the chests' flags, and the
+ * three LoadSpritesInLevel spawns only while a flag is clear. (build 201)
+ * The people art LoadLevelData decompresses for it is not placed: the
+ * sprites are drawn from their frames (art.h). */
+void npc_spawn(NpcSet *set, int level_index, int level_type, const u8 *c700);
 
 /* One frame for everyone. party_x/party_y are the party's positions, the
  * leader first; people do not walk into them. */

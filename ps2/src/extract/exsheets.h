@@ -29,6 +29,7 @@ int ex_guess_width(const char *stem, int tiles);
 typedef struct {
     u8  *px;        /* count tiles of 64 indices, row by row */
     int  count;     /* the grid's tiles, padding included */
+    int  tiles;     /* (build 198) the art's own, before the padding */
     int  across;
     int  rows;
 } ExSheet;

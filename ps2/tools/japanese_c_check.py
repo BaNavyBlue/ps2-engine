@@ -18,8 +18,11 @@ into a scratch folder of its own, from the same files, and then:
     and said the same lines;
   * both take the image in a zip (deflated), and both refuse a zip
     holding two images, and the US cartridge in the Japanese one's place;
-  * with the retranslation's proved commit (make_assets.py's
-    RETRANSLATION_PROVED), every file is the one assets/lang/ja holds.
+  * every file is the one assets/lang/ja holds: with the retranslation's
+    proved commit (make_assets.py's RETRANSLATION_PROVED) a difference
+    fails the check; (build 204) with another commit it is said -- his
+    text has changed since -- and is no failure, and the same files say
+    his text is the proved one's.
 
 --stand-in, for a machine without the Japanese cartridge: an image made
 for the check from the US cartridge -- its own font art where the Japanese
@@ -190,21 +193,38 @@ def run(argv, log):
     return proc.returncode, proc.stdout.splitlines()
 
 
-def both(image, rt, commit, scratch, tag, c_tool, log):
+def commit_of(repo):
+    """A checkout's commit, from its .git folder: "" for a copy that is
+    not one. (Until build 204 the importers' own, for lang.json.)"""
+    head = repo / ".git" / "HEAD"
+    if not head.exists():
+        return ""
+    ref = head.read_text().strip()
+    if not ref.startswith("ref: "):
+        return ref
+    path = repo / ".git" / ref[5:]
+    if path.exists():
+        return path.read_text().strip()
+    packed = repo / ".git" / "packed-refs"
+    for line in packed.read_text().splitlines() if packed.exists() else []:
+        if line.endswith(" " + ref[5:]):
+            return line.split()[0]
+    return ""
+
+
+def both(image, rt, scratch, tag, c_tool, log):
     """The Python and the C on IMAGE into scratch/TAG_py, scratch/TAG_c:
     (status, lines, files) of each."""
     out = {}
     for who in ("py", "c"):
         dest = scratch / ("%s_%s" % (tag, who))
-        extra = ["--commit", commit] if commit else []
         if who == "py":
             argv = [sys.executable, "-X", "utf8",
                     str(HERE / "import_japanese.py"), str(image), str(rt),
-                    "-o", str(dest), *extra]
+                    "-o", str(dest)]
         else:
             argv = [str(c_tool), "japanese", str(image), str(rt),
-                    "-o", str(dest), "--assets", str(GAME / "assets"),
-                    *extra]
+                    "-o", str(dest), "--assets", str(GAME / "assets")]
         status, lines = run(argv, log)
         out[who] = (status, lines, snapshot(dest) if dest.exists() else {})
     return out
@@ -266,7 +286,7 @@ def main():
             a.retranslation.resolve(), scratch)
         if a.commit is not None:
             commit = a.commit
-        effective = commit or ij.commit_of(rt)
+        effective = commit or commit_of(rt)
 
         if a.ja is not None:
             image = a.ja.resolve()
@@ -275,14 +295,14 @@ def main():
             stand_in(a.stand_in.resolve(), image)
 
         with open(scratch / "log.txt", "w", encoding="utf-8") as log:
-            res = both(image, rt, commit, scratch, "main", c_tool, log)
+            res = both(image, rt, scratch, "main", c_tool, log)
             files, pictures = compare(res, failures, "the import")
 
             # the image in a zip, deflated
             zipped = scratch / "image.zip"
             with zipfile.ZipFile(zipped, "w", zipfile.ZIP_DEFLATED) as z:
                 z.writestr("Kaerazaru.md", image.read_bytes())
-            compare(both(zipped, rt, commit, scratch, "zip", c_tool, log),
+            compare(both(zipped, rt, scratch, "zip", c_tool, log),
                     failures, "the image in a zip")
 
             # refusals: a zip of two images; the US cartridge
@@ -294,7 +314,7 @@ def main():
             if a.stand_in is not None:
                 wrong.append((a.stand_in.resolve(), "the US cartridge"))
             for path, what in wrong:
-                r = both(path, rt, commit, scratch, "refused", c_tool, log)
+                r = both(path, rt, scratch, "refused", c_tool, log)
                 if r["py"][0] == 0 or r["c"][0] == 0:
                     failures.append("%s: taken (exit %d Python, %d C)"
                                     % (what, r["py"][0], r["c"][0]))
@@ -306,27 +326,38 @@ def main():
         if not STOCK.is_dir():
             against = ("this tree has not made the JAPANESE language: not "
                        "held to assets/lang/ja")
-        elif effective == make_assets.RETRANSLATION_PROVED:
+        else:
             mine = res["c"][2]
             stock = snapshot(STOCK)
             left_out = FACE if a.stand_in is not None else ()
+            proved = effective == make_assets.RETRANSLATION_PROVED
+            differ = []
             for rel in sorted(set(stock) | set(mine)):
                 if rel in left_out:
                     continue
                 if rel not in stock or rel not in mine:
-                    failures.append("assets/lang/ja: %s %s" % (
+                    differ.append("assets/lang/ja: %s %s" % (
                         rel, "not made" if rel in stock else "not there"))
                     continue
                 stock_checked += 1
                 if same_file(stock[rel], mine[rel]) is None:
-                    failures.append("assets/lang/ja/%s differs" % rel)
-            against = ("%d files the same as assets/lang/ja's%s"
-                       % (stock_checked, " (the face left out)"
-                          if left_out else ""))
-        else:
-            against = ("the retranslation's commit %s is not the proved "
-                       "one: not held to assets/lang/ja"
-                       % ((effective or "(unknown)")[:12]))
+                    differ.append("assets/lang/ja/%s differs" % rel)
+            commit_said = "commit %s" % ((effective or "unknown")[:12])
+            face = " (the face left out)" if left_out else ""
+            if not differ:
+                against = ("%d files the same as assets/lang/ja's%s (the "
+                           "retranslation's %s)"
+                           % (stock_checked, face, commit_said))
+            elif proved:
+                failures.extend(differ)
+                against = ("%d files not assets/lang/ja's at the proved "
+                           "commit" % len(differ))
+            else:
+                against = ("%d of %d files not assets/lang/ja's: the "
+                           "retranslation's %s is not the proved one, and "
+                           "its text has changed (first: %s)"
+                           % (len(differ), stock_checked, commit_said,
+                              differ[0]))
 
         print("japanese_c: %s; %d files the Python's (%d PNGs the same "
               "picture, %d the same bytes), the same lines; %s"

@@ -40,10 +40,9 @@ void tileset_clear(TileSet *ts);
 void tileset_place_clearing(TileSet *dst, const TileSet *src, int first_index,
                             u8 clear);
 
-/* Copies one pixel position of every tile in a range from src into dst.
- * Stepping through FadeEffectArray's 64 positions reveals the art the way
- * FadeArtTiles does, a fraction at a time. */
-void tileset_reveal_pixel(TileSet *dst, const TileSet *src, int first_index,
-                          int count, int pixel);
+/* (build 201) tileset_reveal_pixel, FadeArtTiles' one pixel position of
+ * every tile in a range, went with its last users (the battle's enemy art
+ * and Tyler's monitor view): every dissolve is a reveal mask now
+ * (video.h's `hidden`). */
 
 #endif /* PS2_TILESET_H */

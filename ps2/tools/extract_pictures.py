@@ -42,6 +42,32 @@ cut to the cells that draw something. Writes
   scenes/<thing>/<thing>.json      the description; "at" is the cell of
                                    the table its top left is in
   scenes/<thing>/<thing>.png       the native picture, RGBA
+
+(builds 195-197) The sprites, a picture a frame: the map's party, people
+and objects, then the monsters (asset_format.md, "Each kind"), listed in
+sprites.json. (build 198) And the battle's rest, each frame of a map
+drawn over the art the game puts under it and cut to its own size and
+anchor (draw_map_thing, as the monsters'):
+  battle_party/<character>/        the character's battle map over its
+                                   battle art at the party position's
+                                   tile, in its line of the battle palette
+  effects/<thing>/                 an effect map in one palette line, over
+                                   every art set a weapon or technique
+                                   draws it with (all alike, or a problem)
+sprites.json's "battle_party" lists the eight by character, its
+"effects" each map's things by the map's key in data/battle.json.
+
+(build 199) Every sprite frame has its entry map beside it,
+<thing>_<n>_entries.png (the frame's "entries"): an indexed PNG of the
+frame's size whose index at a pixel is the palette entry (1-15, in the
+line the frame is drawn in) the tile draws there, 0 where nothing is
+drawn; a grey ramp so it can be looked at, as the slot maps. And every
+sprite thing gives the sixteen colours it was made in ("palette"), a
+frame made in another line's colours its own (the Gaira ring's line-1
+frames). The game shows a pixel's own colour while its line holds the
+colour it was made in at its entry, the line's colour otherwise, and an
+effect's where one lights its entry (docs/asset_format.md, "The entry
+maps").
 """
 
 import argparse
@@ -54,6 +80,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
 from disasm_art import DisasmArt  # noqa: E402
+from ps2png import cram_to_rgb  # noqa: E402
 
 PORTRAIT_LINE = 2          # WIN_BASE_PORTRAIT $C400: line 2
 
@@ -519,6 +546,733 @@ def scene_picture(a, da, out, thing, spec, ptrs, problems):
     return True
 
 
+# ---- (build 195) The sprites as pictures: asset_format.md's step 3, its
+# first part -- the party, the townspeople, the chests and the scene
+# objects the map draws in its two lines of PALETTE_FIELD_COMMON. A frame
+# is the thing as the screen shows it: every piece of the game's frame
+# drawn where it goes, flipped as it is, the first piece in front (the
+# sprite list draws the earlier entry over the later), in the line the
+# thing is drawn in. Each thing's frames share one rectangle, `size`, and
+# `anchor` is the pixel in it that the object's place puts on the screen.
+# (build 196) The scene objects drawn in lines 2 and 3 take the level's or
+# a scene's palette: step 3's second part, below (COLOURED).
+
+FIELD_COMMON = 0x02        # PalettePtrs: lines 0 and 1 on every map
+
+# The party: CharWalkArt, 72 tiles a look, a 16x32 frame each step
+# (RenderCharSprites, game.c's render_walker), placed at the character's
+# place less (8, 32). The frames are the game's 0-11: up, down, left,
+# then right (the left frames mirrored), three steps each.
+PARTY = [("rolf", 0, 0), ("nei", 1, 1), ("rudo", 4, 0), ("amy", 2, 0),
+         ("hugh", 5, 1), ("anna", 3, 0), ("kain", 5, 0), ("shir", 2, 1)]
+WALK_TILES = [0x18, 0x20, 0x28, 0x00, 0x08, 0x10, 0x30, 0x38, 0x40,
+              0x30, 0x38, 0x40]
+WALK_ART_TILES = 72
+WALK_FLIPPED_FROM = 9      # FACE_RIGHT
+
+# The ring the party wears on Gaira (loc_12B36): art list 13 puts its art
+# (loc_5D12C) $20 tiles on from each party slot's frame -- two tiles
+# behind the character at y-24, two in front at y-16 -- in the
+# character's line, flipped as the character is. Frame line * 2 + flip:
+# both rows, the back above the front.
+RING_LIST = 13
+RING_TILE = 0x320
+
+# The objects whose art no level's list places (art_export.py's EXTRA):
+# the code loads their list itself.
+OBJECT_LISTS = {0x1D: 0, 0x2B: 4, 0x2D: 4, 0x2C: 12, 0x45: 12}
+
+# The townspeople's and the chests' friendly names (their art's); a scene
+# object's is its ObjID_ name in snake case.
+SPRITE_THINGS = {
+    "MotaYoungMan": "motavian_young_man",
+    "MotaYoungWoman": "motavian_young_woman",
+    "MotaOldMan": "motavian_old_man",
+    "MotaChild": "motavian_child",
+    "MotaYoungMan2": "motavian_young_man_2",
+    "MotaYoungMan3": "motavian_young_man_3",
+    "MotaYoungWoman2": "motavian_young_woman_2",
+    "MotaOldMan2": "motavian_old_man_2",
+    "MotaChild2": "motavian_child_2",
+    "MotaRoron": "roron_mota",
+    "Dezolian": "dezolian",
+    "MuskCat": "musk_cat",
+    "DezoTreasureChest": "dezolis_chest",
+    "MotaTreasureChest": "motavia_chest",
+}
+
+# (build 196) The scene objects drawn in lines 2 and 3 -- the doors, the
+# pump, the mansion's movers and its shut door, the monitor's explosion,
+# the spaceship, the ending's UFO. Their line holds the level's palette or
+# a scene's, so each is a picture set a colour set: one thing for each
+# palette it is drawn under, named after that palette where there are
+# several (openable_door_tubes; a level's palette by its name less
+# "level_"), each description giving the line's sixteen colours as it was
+# made in them ("palette"), so the game shows the thing whose colours the
+# line holds. A level's object is drawn under the level's palette, in its
+# art list; COLOURED names the art and the palette of those the code
+# places, which no level's list does:
+#   MonitorExplosion  Tyler's spaceship (loc_CE20, ObjETS_Init):
+#        Map_PalmExplosion over TylerSpaceshipArt, which the monitor's
+#        dissolve put at tile 1, in line 3 of PalettePtrs $2A -- loc_CD50
+#        loads it for lines 2 and 3 as the monitor comes in, before the
+#        explosion's step.
+#   Spaceship  the roof's flight (loc_C58A): SpaceshipArt (loc_71702) at
+#        tile $400 in PalettePtrs $3C, line 2.
+#   EndingUfo  the credits (Obj_EndingUFO): loc_B6E30 at tile $480, the
+#        UFO's 45 tiles after the starfield's 50, in line 2 of PalettePtrs
+#        $4B, the final days page's two lines (the page routine's copy).
+COLOURED = {
+    0x07: ("tyler_spaceship_art", 1, 0x2A),
+    0x44: ("SpaceshipArt", 0x400, 0x3C),
+    0x08: ("EndingStarfieldUfoArt", 0x480, 0x4B),
+}
+
+
+def snake(name):
+    """CamelCase to snake_case, runs of _ one (ex_pictures.c's
+    snake_name)."""
+    return re.sub(r"_+", "_", re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower())
+
+
+def art_tiles(da, label):
+    """The tiles of the art at `label`, 64 indices each (as extract_npcs.py
+    decompresses them for the sprite sheets)."""
+    from ps2art import decompress
+    from ps2png import tile_indices
+    tiles, _ = decompress(da.rom.rom, da.rom.addr(label))
+    return [tile_indices(t) for t in tiles]
+
+
+def place_list(da, entries, cache):
+    """{tile: 64 indices} for an art list, each art at its tile."""
+    pool = {}
+    for e in entries:
+        if e["source"] not in cache:
+            cache[e["source"]] = art_tiles(da, e["source"])
+        for i, t in enumerate(cache[e["source"]]):
+            pool[e["tile"] + i] = t
+    return pool
+
+
+def write_entries(path, w, h, entries):
+    """(build 199) A frame's entry map: indices, a grey ramp of 16 for a
+    palette, as make_picture's slot maps (ex_pictures.c's write_slots)."""
+    em = Image.frombytes("P", (w, h), bytes(entries))
+    em.putpalette([v for i in range(16) for v in (i * 17,) * 3])
+    em.save(path, optimize=True)
+
+
+def hex_colours(colours):
+    return ["#%02x%02x%02x" % tuple(c) for c in colours]
+
+
+def draw_frame(pieces, pool, base, colours, ox, oy, w, h):
+    """One frame, RGBA w x h: the pieces drawn last first, each at its
+    place plus (ox, oy), its tiles column by column from `base`; colour 0
+    and a tile no art covers draw nothing. Returns the pixels, (build 199)
+    the entry map (each pixel's entry, 0 where nothing is drawn) and the
+    count of pieces' tiles no art covered."""
+    rgba = bytearray(w * h * 4)
+    entries = bytearray(w * h)
+    missing = 0
+    for p in reversed(pieces):
+        pw, ph = p["w"] * 8, p["h"] * 8
+        for tx in range(p["w"]):
+            for ty in range(p["h"]):
+                if base + p["tile"] + tx * p["h"] + ty not in pool:
+                    missing += 1
+        for dy in range(ph):
+            for dx in range(pw):
+                sx = pw - 1 - dx if p["flip_h"] else dx
+                sy = ph - 1 - dy if p["flip_v"] else dy
+                tile = pool.get(base + p["tile"] + (sx // 8) * p["h"]
+                                + sy // 8)
+                if tile is None:
+                    continue
+                k = tile[(sy % 8) * 8 + sx % 8]
+                if k == 0:
+                    continue
+                o = (oy + p["y"] + dy) * w + ox + p["x"] + dx
+                rgba[o * 4:o * 4 + 4] = bytes(colours[k]) + b"\xff"
+                entries[o] = k
+    return (bytes(rgba), bytes(entries)), missing
+
+
+def render_thing(frames, pool, base):
+    """A thing's frames -- {number: (pieces, colours)} -- drawn in the
+    rectangle all of them fit in: (w, h, x0, y0, {number: (RGBA, entry
+    map)}, the count of pieces' tiles no art covered)."""
+    boxes = [(p["x"], p["y"], p["x"] + p["w"] * 8, p["y"] + p["h"] * 8)
+             for pieces, _ in frames.values() for p in pieces]
+    x0 = min(b[0] for b in boxes)
+    y0 = min(b[1] for b in boxes)
+    w = max(b[2] for b in boxes) - x0
+    h = max(b[3] for b in boxes) - y0
+    drawn = {}
+    missing = 0
+    for number, (pieces, colours) in frames.items():
+        drawn[number], miss = draw_frame(pieces, pool, base, colours, -x0,
+                                         -y0, w, h)
+        missing += miss
+    return w, h, x0, y0, drawn, missing
+
+
+def write_sprite_thing(out, kind_dir, kind, thing, frames, pool, base,
+                       source):
+    """A thing's frames -- {number: (pieces, colours)} -- as RGBA PNGs,
+    (build 199) each with its entry map, and its description, every frame
+    in the rectangle all of them fit in; the sixteen colours of the line
+    the thing was made in (the first frame's: build 196 gave them for the
+    coloured things alone) as its `palette`, and a frame made in other
+    colours with its own. Returns the count of pieces' tiles no art
+    covered."""
+    w, h, x0, y0, drawn, missing = render_thing(frames, pool, base)
+    folder = out / kind_dir / thing
+    folder.mkdir(parents=True, exist_ok=True)
+    palette = frames[min(frames)][1]
+    desc_frames = {}
+    for number, (rgba, entries) in drawn.items():
+        file = f"{thing}_{number}.png"
+        Image.frombytes("RGBA", (w, h), rgba).save(folder / file)
+        efile = f"{thing}_{number}_entries.png"
+        write_entries(folder / efile, w, h, entries)
+        desc_frames[str(number)] = {"file": file, "entries": efile}
+        if list(frames[number][1]) != list(palette):
+            desc_frames[str(number)]["palette"] = \
+                hex_colours(frames[number][1])
+    desc = {"thing": thing, "kind": kind, "size": [w, h],
+            "anchor": [-x0, -y0], "frames": desc_frames,
+            "palette": hex_colours(palette)}
+    desc["source"] = source
+    write_json(folder / f"{thing}.json", desc)
+    return missing
+
+
+def coloured_things(a, da, out, t, kind_dir, kind, sprites, level_pal,
+                    ptrs, cache, problems):
+    """(build 196) A scene object drawn in line 2 or 3: a thing for each
+    palette it is drawn under -- a level's in the level's art list, or
+    COLOURED's -- in the order they come (the first level's first), named
+    after the palette where there are several. Levels under one palette
+    whose art lists draw it otherwise are a problem. Returns, a thing
+    each, its name and the count of pieces' tiles no art covers."""
+    obj, line, name = t["object"], t["palette_line"], t["name"]
+    pieces = list(t["frames"]) + list(t.get("alt_frames", []))
+    sets = []                   # (palette, [pools], where)
+    if obj in COLOURED:
+        art, at, pal = COLOURED[obj]
+        pool = {at + i: sum(tile, []) for i, tile in
+                enumerate(da.tiles(art))}
+        sets.append((pal, [pool], f"{art} at tile {at:#x}"))
+    else:
+        by_pal = {}
+        for lv in sprites["levels"]:
+            if all(o["object"] != obj for o in lv["objects"]):
+                continue
+            pal = level_pal.get(lv["level"])
+            if pal is None:
+                problems.append(f"{name}: level {lv['level']} has no "
+                                f"palette")
+                continue
+            s = by_pal.setdefault(pal, ([], []))
+            if lv["art_list"] not in s[0]:
+                s[0].append(lv["art_list"])
+            s[1].append(lv["name"])
+        for pal, (lsts, names) in by_pal.items():
+            pools = [place_list(da, sprites["art_lists"][lst], cache)
+                     for lst in lsts]
+            sets.append((pal, pools,
+                         f"art list {lsts[0]} ({', '.join(names)})"))
+    if not sets:
+        problems.append(f"{name}: no level and no COLOURED entry places it")
+        return []
+
+    base = SPRITE_THINGS.get(name, snake(name))
+    made = []
+    for pal, pools, where in sets:
+        colours, entry = palette_for_line(a, pal, ptrs, line)
+        if None in colours:
+            problems.append(f"{name}: PalettePtrs {pal} does not fill "
+                            f"line {line}")
+            continue
+        frames = {f: (p, colours) for f, p in enumerate(pieces)}
+        first = render_thing(frames, pools[0], t["tile"])
+        for other in pools[1:]:
+            if render_thing(frames, other, t["tile"])[4] != first[4]:
+                problems.append(f"{name}: the levels under PalettePtrs "
+                                f"{pal} draw it from other art")
+        thing = base
+        if len(sets) > 1:
+            thing = f"{base}_{entry['name'].removeprefix('level_')}"
+        missing = write_sprite_thing(
+            out, kind_dir, kind, thing, frames, pools[0], t["tile"],
+            f"ObjID_{name} ({obj:#x}), {where} from tile {t['tile']:#x}, "
+            f"line {line} of PalettePtrs {pal} ({entry['name']})")
+        made.append((thing, missing))
+    return made
+
+
+# ---- (build 197) The monsters: asset_format.md's step 3, the battle's
+# first part. One picture set an enemy (126, as decided after build 138:
+# a Fire Ant and an Armorant are two folders, though one shape), a
+# picture a frame of its map (Battle_*Map), keyed by the frame's number
+# there, the one the scripts in battle.json show. Everything an enemy
+# draws is a frame of its map: its body, its overlays ($10/$11, which take
+# its map, art and tile word) and the hits it spawns ($12/$13, the same),
+# so each overlay frame is a picture of its own, never baked into the
+# body's (asset_format.md's "Open for the owner" 2, the proposal).
+#
+# A frame is a nametable block (cells on plane A, loc_572) or sprite
+# pieces (loc_526); either is drawn whole, each cell or piece where it
+# goes, flipped as it is, the first piece in front, and cut to the cells
+# and pieces it has -- a block's cells that name no tile are left out (the
+# game skips them), and one that names a blank tile counts (it covers what
+# was there). Each frame has its own `size` and `anchor` (the pixel the
+# object's place puts on the screen); the description's `size` and
+# `anchor` are the rectangle every frame fits in. A block is drawn on the
+# plane's cells: its top left in the cell that holds the place plus the
+# block's offset, so its anchor is exact for a place on the cell grid
+# (every enemy's is: y $F8, EnemyXPosArray's columns), and an overlay at
+# another place snaps as the game snaps it.
+#
+# Colours: the enemy's fifteen (EnemyData's first 15 words) in entries
+# 1-15 of its line -- 2 for the first group, 3 for the second, the same
+# colours -- entry 0 the battle palette's (PalettePtrs $2F, line 2), in
+# the description's `palette`. Mother Brain's map draws most of its frames
+# one line on (tile words with $2000: line 3, the star field's, which her
+# chase lights), so her description also gives that line's colours as
+# her battle loads them (PalettePtrs $2F's line 3; no second group),
+# `palette_next`. The game draws a cell or a piece from its frame while
+# its line holds the colours the frame was made in, else from its tiles.
+
+BATTLE_PALETTE = 0x2F      # PalettePtrs: the battle's four lines
+ENEMY_LINE = 2             # the first group's line; its art at tile 1
+ENEMY_TILE = 0x4000        # the first group's tile word (line 2, tile 0)
+ENEMY_ART_AT = 1           # loc_796: the art decompressed to tile 1
+MONSTER_THINGS = {"DarkFrce": "dark_force", "Mombrain": "mother_brain"}
+
+
+def monster_thing(label):
+    """An enemy's thing: its label less Enemy_, in snake case; the two
+    last bosses by their names."""
+    name = label.removeprefix("Enemy_")
+    return MONSTER_THINGS.get(name, snake(name))
+
+
+def map_frame_pieces(frame):
+    """A map frame's cells or pieces, each a piece: x, y, w, h (tiles),
+    tile (the map's word, flips and line bits included), in the frame's
+    order. A block's cells are 1x1 pieces at its offset, the zero ones
+    left out."""
+    if "cells" in frame:
+        return [{"x": frame["x"] + c * 8, "y": frame["y"] + r * 8,
+                 "w": 1, "h": 1, "tile": word}
+                for r, row in enumerate(frame["cells"])
+                for c, word in enumerate(row) if word != 0]
+    return [{"x": p["x"], "y": p["y"], "w": ((p["size"] >> 2) & 3) + 1,
+             "h": (p["size"] & 3) + 1, "tile": p["tile"]}
+            for p in frame["pieces"]]
+
+
+def draw_map_frame(pieces, pool, lines, word_base):
+    """One frame cut to its pieces: (w, h, anchor x, anchor y, RGBA, the
+    count of tiles no art covers, the lines it draws in). Each piece's
+    tile word is the map's plus the object's (`word_base`: the first
+    group's $4000 for an enemy): its line `lines` gives the colours of,
+    its tile the one `pool` ({tile: 64 indices}) holds at that number.
+    (build 198) A pool in place of the enemy's art list, so the party's
+    and the effects' art is placed where the game places it."""
+    x0 = min(p["x"] for p in pieces)
+    y0 = min(p["y"] for p in pieces)
+    w = max(p["x"] + p["w"] * 8 for p in pieces) - x0
+    h = max(p["y"] + p["h"] * 8 for p in pieces) - y0
+    rgba = bytearray(w * h * 4)
+    entries = bytearray(w * h)
+    missing = 0
+    used = set()
+    for p in reversed(pieces):
+        word = (p["tile"] + word_base) & 0xFFFF
+        line = (word >> 13) & 3
+        used.add(line)
+        colours = lines.get(line)
+        flip_h, flip_v = (word >> 11) & 1, (word >> 12) & 1
+        first = word & 0x7FF
+        pw, ph = p["w"] * 8, p["h"] * 8
+        for tx in range(p["w"]):
+            for ty in range(p["h"]):
+                if first + tx * p["h"] + ty not in pool:
+                    missing += 1
+        if colours is None:
+            continue
+        for dy in range(ph):
+            for dx in range(pw):
+                sx = pw - 1 - dx if flip_h else dx
+                sy = ph - 1 - dy if flip_v else dy
+                tile = pool.get(first + (sx // 8) * p["h"] + sy // 8)
+                if tile is None:
+                    continue
+                k = tile[(sy % 8) * 8 + sx % 8]
+                if k == 0:
+                    continue
+                o = (p["y"] - y0 + dy) * w + p["x"] - x0 + dx
+                rgba[o * 4:o * 4 + 4] = bytes(colours[k]) + b"\xff"
+                entries[o] = k
+    return w, h, -x0, -y0, (bytes(rgba), bytes(entries)), missing, used
+
+
+def monster_pictures(a, da, out, ptrs, problems):
+    """Every enemy's picture set, assets/art/monsters/<thing>/. Returns
+    the index (enemy id -> "monsters/<thing>") and a line for each thing
+    some of whose frames name tiles no art covers."""
+    battle = json.loads((a / "data/battle.json").read_text())
+    line2, entry = palette_for_line(a, BATTLE_PALETTE, ptrs, ENEMY_LINE)
+    line3, _ = palette_for_line(a, BATTLE_PALETTE, ptrs, ENEMY_LINE + 1)
+    pal_name = f"PalettePtrs {BATTLE_PALETTE:#x} ({entry['name']})"
+    index = {}
+    notes = []
+    names = set()
+    for e in battle["enemies"]:
+        thing = monster_thing(e["label"])
+        if thing in names:
+            problems.append(f"{e['label']}: a second enemy named {thing}")
+            continue
+        names.add(thing)
+        colours = [line2[0]] + [cram_to_rgb(int(c, 16))
+                                for c in e["palette"]]
+        lines = {ENEMY_LINE: colours, ENEMY_LINE + 1: line3}
+        pool = {ENEMY_ART_AT + i: sum(t, [])
+                for i, t in enumerate(da.tiles(e["art_file"]))}
+        drawn, missing, used = draw_map_thing(
+            thing, battle["maps"][e["map"]], pool, lines, ENEMY_TILE,
+            problems)
+        if used - set(lines):
+            problems.append(f"{thing}: a frame in line "
+                            f"{sorted(used - set(lines))}")
+        extra = {}
+        if ENEMY_LINE + 1 in used:
+            extra["palette_next"] = ["#%02x%02x%02x" % c for c in line3]
+        write_map_thing(out / "monsters" / thing, thing, "monster", drawn,
+                        colours, extra,
+                        f"{e['label']} ({e['id']}): {e['map']} over "
+                        f"{e['art']} at tile {ENEMY_ART_AT}, its fifteen "
+                        f"colours in line {ENEMY_LINE} of {pal_name}"
+                        + (f", the frames with $2000 in line "
+                           f"{ENEMY_LINE + 1}" if ENEMY_LINE + 1 in used
+                           else ""))
+        if missing:
+            notes.append(f"{thing}: {missing} tiles no art covers")
+        index[str(e["id"])] = f"monsters/{thing}"
+    return index, notes
+
+
+def draw_map_thing(thing, frames, pool, lines, word_base, problems):
+    """(build 198; build 197's monster_pictures until then) A map's frames,
+    each drawn with draw_map_frame: ({number: (w, h, ax, ay, RGBA)}, the
+    count of tiles no art covers, the lines drawn in). A frame that draws
+    nothing is a problem."""
+    drawn = {}
+    missing = 0
+    used = set()
+    for number, frame in enumerate(frames):
+        pieces = map_frame_pieces(frame)
+        if not pieces:
+            problems.append(f"{thing}: frame {number} draws nothing")
+            continue
+        w, h, ax, ay, rgba, miss, lns = draw_map_frame(pieces, pool, lines,
+                                                       word_base)
+        missing += miss
+        used |= lns
+        drawn[number] = (w, h, ax, ay, rgba)
+    return drawn, missing, used
+
+
+def write_map_thing(folder, thing, kind, drawn, colours, extra, source):
+    """(build 198; build 197's monster_pictures until then) A thing of
+    frames each cut to its own rectangle -- `drawn`, draw_map_thing's --
+    as PNGs and its description: `size` and `anchor` the rectangle every
+    frame fits in at its anchor, `palette` the sixteen colours they were
+    made in, `extra`'s keys after it, then `source`."""
+    folder.mkdir(parents=True, exist_ok=True)
+    desc_frames = {}
+    boxes = []
+    for number, (w, h, ax, ay, (rgba, entries)) in drawn.items():
+        file = f"{thing}_{number}.png"
+        Image.frombytes("RGBA", (w, h), rgba).save(folder / file)
+        efile = f"{thing}_{number}_entries.png"     # (build 199)
+        write_entries(folder / efile, w, h, entries)
+        desc_frames[str(number)] = {"file": file, "entries": efile,
+                                    "size": [w, h], "anchor": [ax, ay]}
+        boxes.append((-ax, -ay, w - ax, h - ay))
+    x0 = min(b[0] for b in boxes)
+    y0 = min(b[1] for b in boxes)
+    desc = {"thing": thing, "kind": kind,
+            "size": [max(b[2] for b in boxes) - x0,
+                     max(b[3] for b in boxes) - y0],
+            "anchor": [-x0, -y0], "frames": desc_frames,
+            "palette": ["#%02x%02x%02x" % c for c in colours]}
+    desc.update(extra)
+    desc["source"] = source
+    write_json(folder / f"{thing}.json", desc)
+
+
+# ---- (build 198) The party's battle poses and the weapons' and
+# techniques' effects: asset_format.md's step 3, the battle's rest
+# (docs/asset_format.md, "Each kind": "whole frames per object, as
+# monsters") -- a picture a frame of the object's map, each cut to its own
+# rectangle with its own anchor, as build 197's monsters.
+#
+# The party (battle_party/<character>/): each character's map
+# (battle.json's char_sprites, Battle_CharObjectPtrs: Map_RolfBattle and
+# the rest), every frame its sprite pieces over the character's art
+# (Battle_RolfArt ...: loc_796 puts the art of the character in party
+# position n at tile $200 + $80 n, and the tile word carries the
+# character's line, 8(a4)), in its line of the battle palette (PalettePtrs
+# $2F; lines 0 and 1 hold the party's colours). Amy and Shir share their
+# art, as Hugh and Kain do, each with a map of their own; a character is a
+# thing whatever position it stands in.
+#
+# The effects (effects/<thing>/): the objects $B-$D a weapon or a
+# technique launches (and the $B and $12 they spawn over the target) draw
+# with tile word $0400 or $2400 -- line 0 or 1, by the properties' palette
+# bit -- one of battle.json's effect_maps, over the art WeaponTechArtPtrs
+# put at tile $400 ($8000) and $480 ($9000) for the action (loc_608A). A
+# thing is a map in one line: each map is drawn over the same tiles by
+# every weapon and technique that names it (checked: a map over two arts
+# that draw it otherwise is a problem), so the map and its line are what
+# the screen shows; the Slasher's attack is drawn in both lines (the AC and
+# Nei Slashers in line 1), so it is two things, named by line. The map's
+# key in battle.json indexes them in sprites.json's "effects", a list each.
+
+LINE_SHIFT = 13            # a tile word's line, bits 13-14
+EFFECT_TILE = 0x400        # $8000: the effects' art, and their tile word
+EFFECT_THINGS = {"WeaponBar": "steel_bar", "WeaponPulse": "pulse_cannon",
+                 "WpnBowGun": "bowgun", "WpnLacSword": "laco_sword",
+                 "WpnLaserSwd": "laser_sword"}
+
+
+def effect_thing(label):
+    """An effect's thing: its map's label less Map_ and a Tech, Weapon or
+    Wpn in front, in snake case; five by EFFECT_THINGS."""
+    name = label.removeprefix("Map_")
+    if name in EFFECT_THINGS:
+        return EFFECT_THINGS[name]
+    for front in ("Tech", "Weapon", "Wpn"):
+        if name.startswith(front):
+            name = name[len(front):]
+            break
+    return snake(name)
+
+
+def art_pool(da, name, at, pool):
+    """`pool` with sheet `name`'s own tiles (not the grid's padding: past
+    them the tiles hold what was there) placed from tile `at`."""
+    tiles = da.tiles(name)
+    for i in range(da.art_count(name)):
+        pool[at + i] = sum(tiles[i], [])
+    return pool
+
+
+def battle_party_pictures(a, da, out, ptrs, problems):
+    """The party's battle poses, assets/art/battle_party/<character>/.
+    Returns the index (character id -> "battle_party/<character>") and a
+    line for each thing some of whose frames name tiles no art covers."""
+    battle = json.loads((a / "data/battle.json").read_text())
+    index = []
+    notes = []
+    for c, cs in enumerate(battle["char_sprites"]):
+        name = PARTY[c][0]
+        line = cs["palette_line"]
+        colours, entry = palette_for_line(a, BATTLE_PALETTE, ptrs, line)
+        pal_name = f"PalettePtrs {BATTLE_PALETTE:#x} ({entry['name']})"
+        pool = art_pool(da, snake(cs["art"]), 0, {})
+        frames = [{"pieces": f} for f in battle["sprites"][cs["map"]]]
+        drawn, missing, used = draw_map_thing(
+            name, frames, pool, {line: colours}, line << LINE_SHIFT,
+            problems)
+        if used - {line}:
+            problems.append(f"{name}: a frame in line "
+                            f"{sorted(used - {line})}")
+        write_map_thing(out / "battle_party" / name, name, "battle_party",
+                        drawn, colours, {},
+                        f"{cs['map']} over {cs['art']} at the party "
+                        f"position's tile ($200 + $80 n), line {line} of "
+                        f"{pal_name}")
+        if missing:
+            notes.append(f"{name}: {missing} tiles no art covers")
+        index.append(f"battle_party/{name}")
+    return index, notes
+
+
+def effect_pictures(a, da, out, ptrs, problems):
+    """The weapons' and techniques' effects, assets/art/effects/<thing>/.
+    Returns the index (effect map -> ["effects/<thing>", ...], a thing a
+    line it is drawn in) and a line for each thing some of whose frames
+    name tiles no art covers."""
+    battle = json.loads((a / "data/battle.json").read_text())
+    arts = battle["effect_art"]
+    uses = {}                  # map -> {line: [art index, ...]}
+    for kind in ("weapon_props", "tech_props"):
+        for p in battle[kind]:
+            for key, pal in (("map", "pal"), ("map2", "pal2")):
+                if p[key] is None:
+                    continue
+                lines = uses.setdefault(p[key], {})
+                at = lines.setdefault(p[pal], [])
+                if p["art"] not in at:
+                    at.append(p["art"])
+    index = {}
+    notes = []
+    names = set()
+    for label, frames in battle["effect_maps"].items():
+        if label not in uses:
+            problems.append(f"{label}: no weapon or technique draws it")
+            continue
+        base = effect_thing(label)
+        made = []
+        for line in sorted(uses[label]):
+            colours, entry = palette_for_line(a, BATTLE_PALETTE, ptrs, line)
+            pal_name = f"PalettePtrs {BATTLE_PALETTE:#x} ({entry['name']})"
+            thing = base if len(uses[label]) == 1 else f"{base}_line_{line}"
+            if thing in names:
+                problems.append(f"{label}: a second effect named {thing}")
+                continue
+            names.add(thing)
+            first = None
+            for n in uses[label][line]:
+                pool = {}
+                for part in arts[n]["parts"]:
+                    art_pool(da, part["file"], part["vram"] // 0x20, pool)
+                drawn = draw_map_thing(thing, frames, pool, {line: colours},
+                                       EFFECT_TILE + (line << LINE_SHIFT),
+                                       problems)
+                if first is None:
+                    first = drawn
+                elif drawn[0] != first[0]:
+                    problems.append(f"{thing}: {arts[n]['label']} draws it "
+                                    f"otherwise than "
+                                    f"{arts[uses[label][line][0]]['label']}")
+            drawn, missing, used = first
+            if used - {line}:
+                problems.append(f"{thing}: a frame in line "
+                                f"{sorted(used - {line})}")
+            over = ", ".join(arts[n]["label"] for n in uses[label][line])
+            write_map_thing(out / "effects" / thing, thing, "effect", drawn,
+                            colours, {},
+                            f"{label} over {over} (WeaponTechArtPtrs: the art "
+                            f"at tiles $400 and $480), line {line} of "
+                            f"{pal_name}")
+            if missing:
+                notes.append(f"{thing}: {missing} tiles no art covers")
+            made.append(f"effects/{thing}")
+        index[label] = made
+    return index, notes
+
+
+def sprite_pictures(a, da, out, ptrs, problems, battle=None):
+    """The party, the Gaira ring, the townspeople, the chests and the scene
+    objects in lines 0 and 1, and their index, assets/art/sprites.json
+    ((build 197) with the enemies' index under "monsters"; (build 198) the
+    party's battle poses' under "battle_party" and the effects' under
+    "effects": `battle`, those keys' indexes, in that order).
+    Returns how many things, and a line for each thing some of whose
+    pieces name tiles no art covers (frames the game never shows)."""
+    common = [palette_for_line(a, FIELD_COMMON, ptrs, line)[0]
+              for line in (0, 1)]
+    field = f"PalettePtrs {FIELD_COMMON} (field_common)"
+    notes = []
+
+    walk = {i: sum(t, []) for i, t in enumerate(da.tiles("CharWalkArt"))}
+    party = []
+    for name, art, line in PARTY:
+        frames = {f: ([{"x": -8, "y": -32, "w": 2, "h": 4,
+                        "tile": art * WALK_ART_TILES + tiles,
+                        "flip_h": f >= WALK_FLIPPED_FROM, "flip_v": False}],
+                      common[line])
+                  for f, tiles in enumerate(WALK_TILES)}
+        if write_sprite_thing(out, "party", "party", name, frames, walk, 0,
+                              f"CharWalkArt tiles {art * WALK_ART_TILES:#x}"
+                              f"+{WALK_ART_TILES}, line {line} of {field}"):
+            problems.append(f"{name}: tiles past CharWalkArt")
+        party.append(name)
+
+    sprites = json.loads((a / "data/level_sprites.json").read_text())
+    lists = sprites["art_lists"]
+    first_list = {}
+    for lv in sprites["levels"]:
+        for o in lv["objects"]:
+            first_list.setdefault(o["object"], lv["art_list"])
+    cache = {}
+
+    ring = {}
+    for line in (0, 1):
+        for flip in (False, True):
+            ring[line * 2 + int(flip)] = (
+                [{"x": -8, "y": -24, "w": 2, "h": 1, "tile": 0,
+                  "flip_h": flip, "flip_v": False},
+                 {"x": -8, "y": -16, "w": 2, "h": 1, "tile": 2,
+                  "flip_h": flip, "flip_v": False}], common[line])
+    if write_sprite_thing(out, "objects", "object", "gaira_ring", ring,
+                          place_list(da, lists[RING_LIST], cache), RING_TILE,
+                          f"art list {RING_LIST} at tile {RING_TILE:#x}, "
+                          f"lines 0 and 1 of {field}: frame line * 2 + "
+                          f"flipped"):
+        problems.append("gaira_ring: tiles no art covers")
+
+    index = {}
+    things = len(party) + 1
+    groups = [("people", "person",
+               json.loads((a / "data/npc_types.json").read_text())),
+              ("objects", "object",
+               json.loads((a / "data/chests.json").read_text())["types"]),
+              ("objects", "object",
+               json.loads((a / "data/scene_objects.json").read_text()))]
+    level_pal = {lv["index"]: lv["palette"] for lv in json.loads(
+        (a / "levels/levels.json").read_text())["levels"]}
+    for kind_dir, kind, types in groups:
+        for t in types:
+            line = t["palette_line"]
+            obj = t["object"]
+            if line > 1:
+                # (build 196) a thing a colour set, listed in their order
+                made = coloured_things(a, da, out, t, kind_dir, kind,
+                                       sprites, level_pal, ptrs, cache,
+                                       problems)
+                for thing, missing in made:
+                    if missing:
+                        notes.append(f"{thing}: {missing} tiles no art "
+                                     f"covers")
+                if made:
+                    index[str(obj)] = [f"{kind_dir}/{thing}"
+                                       for thing, _ in made]
+                things += len(made)
+                continue
+            lst = first_list.get(obj, OBJECT_LISTS.get(obj))
+            if lst is None:
+                problems.append(f"{t['name']}: no art list places its art")
+                continue
+            thing = SPRITE_THINGS.get(t["name"], snake(t["name"]))
+            frames = {f: (pieces, common[line])
+                      for f, pieces in enumerate(t["frames"])}
+            for f, pieces in enumerate(t.get("alt_frames", [])):
+                frames[len(t["frames"]) + f] = (pieces, common[line])
+            missing = write_sprite_thing(
+                out, kind_dir, kind, thing, frames,
+                place_list(da, lists[lst], cache), t["tile"],
+                f"ObjID_{t['name']} ({obj:#x}), art list {lst} from tile "
+                f"{t['tile']:#x}, line {line} of {field}")
+            if missing:
+                notes.append(f"{thing}: {missing} tiles no art covers")
+            index[str(obj)] = f"{kind_dir}/{thing}"
+            things += 1
+
+    doc = {"party": party, "gaira_ring": "objects/gaira_ring",
+           "objects": index}
+    doc.update(battle or {})
+    write_json(out / "sprites.json", doc)
+    return things, notes
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("rom", type=Path, help="the cartridge image")
@@ -560,6 +1314,31 @@ def main():
     scenes = [t for t, spec in SCENES.items()
               if scene_picture(a, da, args.out, t, spec, ptrs, problems)]
     print(f"scenes: {len(scenes)} pictures -> {args.out / 'scenes'}")
+    monsters, monster_notes = monster_pictures(a, da, args.out, ptrs,
+                                               problems)
+    poses, pose_notes = battle_party_pictures(a, da, args.out, ptrs,
+                                              problems)
+    effects, effect_notes = effect_pictures(a, da, args.out, ptrs, problems)
+    things, notes = sprite_pictures(a, da, args.out, ptrs, problems,
+                                    {"monsters": monsters,
+                                     "battle_party": poses,
+                                     "effects": effects})
+    print(f"sprites: {things} things -> {args.out} (party, people, "
+          f"objects)")
+    for n in notes:
+        print("  " + n)
+    print(f"monsters: {len(monsters)} things -> "
+          f"{args.out / 'monsters'}")
+    for n in monster_notes:
+        print("  " + n)
+    print(f"battle poses: {len(poses)} things -> "
+          f"{args.out / 'battle_party'}")
+    for n in pose_notes:
+        print("  " + n)
+    print(f"effects: {sum(len(t) for t in effects.values())} things -> "
+          f"{args.out / 'effects'}")
+    for n in effect_notes:
+        print("  " + n)
     for p in problems:
         print("  " + p, file=sys.stderr)
     return 1 if problems else 0

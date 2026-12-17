@@ -67,7 +67,8 @@ JoypadRead	REPLACED	platform_sdl3.c platform_pump	the three-button pad: held and
 VDPSetupGame	REPLACED	video.c video_init	the VDP's registers, CRAM, scroll and VRAM cleared at power-on
 LoadPCMDrums	REPLACED	tools/extract_drums.py, drums.c drums_load	the drum program and samples into the Z80's RAM
 DecompressArt2	REPLACED	tools/ps2art.py (extraction), tileset.c tileset_load	the art format unpacked into RAM
-loc_6018	REPLACED	battle.c battle_effect_art_load	a battle effect's art streamed to VRAM, 16 tiles a frame (the port places it at once)
+loc_5F74	REPLACED	art.c art_effect_frame (build 201)	the VBlank's unpacking of the battle effect's art loc_608A queued, 16 tiles a frame into the decompression buffer for loc_6018; the port draws the effect from its frames
+loc_6018	REPLACED	art.c art_effect_frame (build 201)	a battle effect's art streamed to VRAM, 16 tiles a frame; the port draws the effect from its frames (until build 201 battle.c's battle_effect_art_load placed it at once)
 NemDec	REPLACED	tools/nemesis.py	the Nemesis decompressor's entry (the level tiles)
 NemDec_Run	REPLACED	tools/nemesis.py	Nemesis: codes and runs into rows
 NemDec_WriteAndStay	REPLACED	tools/nemesis.py	Nemesis: a row to the VDP

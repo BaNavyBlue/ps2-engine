@@ -9,6 +9,7 @@
  * table below is; they were written in from it by a script. */
 
 #include "excommon.h"
+#include "exart.h"
 #include "exsheets.h"
 #include "../core/png.h"
 #include "../core/pngwrite.h"
@@ -909,7 +910,1397 @@ static bool scene_picture(Ctx *c, const Scene *sp)
     return true;
 }
 
+/* ---- (build 195) the sprites as pictures: extract_pictures.py's
+ * sprite_pictures, which says what each table is -- the party, the Gaira
+ * ring, the townspeople, the chests and the scene objects the map draws
+ * in PALETTE_FIELD_COMMON's two lines, a picture a frame as the screen
+ * shows it, every frame of a thing in one rectangle with its anchor. */
+
+#define FIELD_COMMON      0x02
+#define WALK_ART_TILES    72
+#define WALK_FLIPPED_FROM 9
+#define RING_LIST         13
+#define RING_TILE         0x320
+#define POOL_TILES        0x800     /* a tile number past any art list's */
+#define OBJECTS_MAX       256       /* past any ObjID_ */
+
+typedef struct {
+    const char *name;
+    int         art;
+    int         line;
+} PartyMember;
+
+static const PartyMember PARTY[] = {
+    { "rolf", 0, 0 }, { "nei", 1, 1 }, { "rudo", 4, 0 }, { "amy", 2, 0 },
+    { "hugh", 5, 1 }, { "anna", 3, 0 }, { "kain", 5, 0 }, { "shir", 2, 1 },
+};
+
+static const int WALK_TILES[] = {
+    0x18, 0x20, 0x28, 0x00, 0x08, 0x10, 0x30, 0x38, 0x40, 0x30, 0x38, 0x40,
+};
+
+/* OBJECT_LISTS: an object's art list where no level's places it */
+static const int OBJECT_LISTS[][2] = {
+    { 0x1D, 0 }, { 0x2B, 4 }, { 0x2D, 4 }, { 0x2C, 12 }, { 0x45, 12 },
+};
+
+/* SPRITE_THINGS */
+static const char *const SPRITE_THINGS[][2] = {
+    { "MotaYoungMan", "motavian_young_man" },
+    { "MotaYoungWoman", "motavian_young_woman" },
+    { "MotaOldMan", "motavian_old_man" },
+    { "MotaChild", "motavian_child" },
+    { "MotaYoungMan2", "motavian_young_man_2" },
+    { "MotaYoungMan3", "motavian_young_man_3" },
+    { "MotaYoungWoman2", "motavian_young_woman_2" },
+    { "MotaOldMan2", "motavian_old_man_2" },
+    { "MotaChild2", "motavian_child_2" },
+    { "MotaRoron", "roron_mota" },
+    { "Dezolian", "dezolian" },
+    { "MuskCat", "musk_cat" },
+    { "DezoTreasureChest", "dezolis_chest" },
+    { "MotaTreasureChest", "motavia_chest" },
+};
+
+typedef struct {
+    int  x, y, w, h, tile;
+    bool flip_h, flip_v;
+} Piece;
+
+typedef struct {
+    const Piece *pieces;
+    int          count;
+    const Line  *colours;
+} SprFrame;
+
+/* {tile: 64 indices}: NULL where no art is placed */
+typedef struct {
+    const u8 *px[POOL_TILES];
+} Pool;
+
+/* art_tiles, each label's art unpacked once */
+typedef struct {
+    const char *label;
+    u8         *px;
+    int         count;
+} ArtCache;
+
+typedef struct {
+    ArtCache *art;
+    int       count;
+    int       cap;
+} ArtCaches;
+
+static const ArtCache *art_tiles(Extract *x, ArtCaches *ac, const char *label)
+{
+    for (int i = 0; i < ac->count; i++) {
+        if (strcmp(ac->art[i].label, label) == 0) {
+            return &ac->art[i];
+        }
+    }
+    if (ac->count == ac->cap) {
+        int cap = (ac->cap > 0) ? ac->cap * 2 : 16;
+        ArtCache *more = ex_alloc(x, sizeof *more * (size_t)cap);
+        if (ac->count > 0) {
+            memcpy(more, ac->art, sizeof *more * (size_t)ac->count);
+        }
+        ac->art = more;
+        ac->cap = cap;
+    }
+    long long at = ex_addr(x, label);
+    ExTiles tiles = ex_art(x, x->map.rom + at, x->map.size - (size_t)at);
+    ArtCache *a = &ac->art[ac->count++];
+    a->label = label;
+    a->count = tiles.count;
+    a->px    = ex_alloc(x, (size_t)tiles.count * 64 + 1);
+    for (int t = 0; t < tiles.count; t++) {
+        for (int b = 0; b < 32; b++) {
+            u8 v = tiles.data[t * 32 + b];
+            a->px[t * 64 + b * 2]     = (u8)(v >> 4);
+            a->px[t * 64 + b * 2 + 1] = (u8)(v & 0x0F);
+        }
+    }
+    return a;
+}
+
+/* place_list */
+static void place_list(Extract *x, ArtCaches *ac, const JsonValue *entries,
+                       Pool *pool)
+{
+    memset(pool, 0, sizeof *pool);
+    for (const JsonValue *e = (entries != NULL) ? entries->child : NULL;
+         e != NULL; e = e->next) {
+        const ArtCache *a = art_tiles(x, ac, json_str(e, "source", ""));
+        long long tile = num(x, e, "tile");
+        for (int i = 0; i < a->count; i++) {
+            if (tile + i >= 0 && tile + i < POOL_TILES) {
+                pool->px[tile + i] = a->px + i * 64;
+            }
+        }
+    }
+}
+
+/* draw_frame: the pieces last first, (build 199) each pixel's entry into
+ * `entries`; the count of tiles no art covers */
+static int draw_frame(const SprFrame *f, const Pool *pool, int base, int ox,
+                      int oy, int w, int h, u8 *rgba, u8 *entries)
+{
+    memset(rgba, 0, (size_t)w * (size_t)h * 4);
+    memset(entries, 0, (size_t)w * (size_t)h);
+    int missing = 0;
+    for (int i = f->count - 1; i >= 0; i--) {
+        const Piece *p = &f->pieces[i];
+        int pw = p->w * 8;
+        int ph = p->h * 8;
+        for (int tx = 0; tx < p->w; tx++) {
+            for (int ty = 0; ty < p->h; ty++) {
+                int t = base + p->tile + tx * p->h + ty;
+                if (t < 0 || t >= POOL_TILES || pool->px[t] == NULL) {
+                    missing++;
+                }
+            }
+        }
+        for (int dy = 0; dy < ph; dy++) {
+            for (int dx = 0; dx < pw; dx++) {
+                int sx = p->flip_h ? pw - 1 - dx : dx;
+                int sy = p->flip_v ? ph - 1 - dy : dy;
+                int t = base + p->tile + (sx / 8) * p->h + sy / 8;
+                if (t < 0 || t >= POOL_TILES || pool->px[t] == NULL) {
+                    continue;
+                }
+                u8 k = pool->px[t][(sy % 8) * 8 + sx % 8];
+                if (k == 0) {
+                    continue;
+                }
+                size_t o = (size_t)(oy + p->y + dy) * (size_t)w
+                         + (size_t)(ox + p->x + dx);
+                u8 *q = rgba + o * 4;
+                q[0] = f->colours->rgb[k][0];
+                q[1] = f->colours->rgb[k][1];
+                q[2] = f->colours->rgb[k][2];
+                q[3] = 255;
+                entries[o] = k;
+            }
+        }
+    }
+    return missing;
+}
+
+/* render_thing: a thing's frames drawn in the rectangle all of them fit
+ * in, a buffer each, and the count of pieces' tiles no art covers */
+typedef struct {
+    int  w, h, x0, y0;
+    u8 **rgba;
+    u8 **entries;       /* (build 199) */
+    int  missing;
+} Rendered;
+
+static Rendered render_thing(Extract *x, const char *thing,
+                             const SprFrame *frames, int nframes,
+                             const Pool *pool, int base)
+{
+    int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    bool any = false;
+    for (int f = 0; f < nframes; f++) {
+        for (int i = 0; i < frames[f].count; i++) {
+            const Piece *p = &frames[f].pieces[i];
+            int px1 = p->x + p->w * 8;
+            int py1 = p->y + p->h * 8;
+            x0 = (!any || p->x < x0) ? p->x : x0;
+            y0 = (!any || p->y < y0) ? p->y : y0;
+            x1 = (!any || px1 > x1) ? px1 : x1;
+            y1 = (!any || py1 > y1) ? py1 : y1;
+            any = true;
+        }
+    }
+    if (!any) {
+        ex_fail(x, "%s: no pieces", thing);
+    }
+    Rendered r;
+    r.w  = x1 - x0;
+    r.h  = y1 - y0;
+    r.x0 = x0;
+    r.y0 = y0;
+    r.missing = 0;
+    r.rgba    = ex_alloc(x, sizeof *r.rgba * (size_t)nframes);
+    r.entries = ex_alloc(x, sizeof *r.entries * (size_t)nframes);
+    for (int f = 0; f < nframes; f++) {
+        r.rgba[f]    = ex_alloc(x, (size_t)r.w * (size_t)r.h * 4);
+        r.entries[f] = ex_alloc(x, (size_t)r.w * (size_t)r.h);
+        r.missing += draw_frame(&frames[f], pool, base, -x0, -y0, r.w, r.h,
+                                r.rgba[f], r.entries[f]);
+    }
+    return r;
+}
+
+static JOut *colours_json(Extract *x, const Line *l);
+
+static bool same_colours(const Line *a, const Line *b)
+{
+    return memcmp(a->rgb, b->rgb, sizeof a->rgb) == 0;
+}
+
+/* write_sprite_thing: its frames' PNGs, (build 199) each with its entry
+ * map, and its description, with the sixteen colours of the line it was
+ * made in, the first frame's, as `palette` (build 196 gave them for the
+ * coloured things alone), and a frame made in other colours with its own;
+ * the count of tiles no art covers */
+static int write_sprite_thing(Ctx *c, const char *kind_dir, const char *kind,
+                              const char *thing, const SprFrame *frames,
+                              int nframes, const Pool *pool, int base,
+                              const char *source)
+{
+    Extract *x = c->x;
+    Rendered r = render_thing(x, thing, frames, nframes, pool, base);
+    char *folder = ex_path(x, ex_path(x, c->out, kind_dir), thing);
+    ex_mkdirs(x, folder);
+    JOut *desc_frames = jo_obj(x);
+    for (int f = 0; f < nframes; f++) {
+        char *file = ex_fmt(x, "%s_%d.png", thing, f);
+        write_rgba(x, ex_path(x, folder, file), r.w, r.h, r.rgba[f]);
+        char *efile = ex_fmt(x, "%s_%d_entries.png", thing, f);
+        write_slots(x, ex_path(x, folder, efile), r.w, r.h, r.entries[f]);
+        JOut *fr = jo_obj(x);
+        jo_sets(x, fr, "file", file);
+        jo_sets(x, fr, "entries", efile);
+        if (!same_colours(frames[f].colours, frames[0].colours)) {
+            jo_set(x, fr, "palette", colours_json(x, frames[f].colours));
+        }
+        jo_set(x, desc_frames, ex_fmt(x, "%d", f), fr);
+    }
+    JOut *desc = jo_obj(x);
+    jo_sets(x, desc, "thing", thing);
+    jo_sets(x, desc, "kind", kind);
+    jo_set(x, desc, "size", pair(x, r.w, r.h));
+    jo_set(x, desc, "anchor", pair(x, -r.x0, -r.y0));
+    jo_set(x, desc, "frames", desc_frames);
+    jo_set(x, desc, "palette", colours_json(x, frames[0].colours));
+    jo_sets(x, desc, "source", source);
+    write_json(x, ex_path(x, folder, ex_fmt(x, "%s.json", thing)), desc);
+    return r.missing;
+}
+
+/* A frame's pieces from the data's list of them. */
+static Piece *read_pieces(Extract *x, const JsonValue *list, int *count)
+{
+    int n = (list != NULL) ? json_length(list) : 0;
+    Piece *out = ex_alloc(x, sizeof *out * (size_t)(n + 1));
+    int i = 0;
+    for (const JsonValue *p = (list != NULL) ? list->child : NULL;
+         p != NULL; p = p->next, i++) {
+        out[i].x      = (int)json_int(p, "x", 0);
+        out[i].y      = (int)json_int(p, "y", 0);
+        out[i].w      = (int)json_int(p, "w", 1);
+        out[i].h      = (int)json_int(p, "h", 1);
+        out[i].tile   = (int)json_int(p, "tile", 0);
+        out[i].flip_h = json_bool(p, "flip_h", false);
+        out[i].flip_v = json_bool(p, "flip_v", false);
+    }
+    *count = i;
+    return out;
+}
+
+static const char *sprite_thing(Extract *x, const char *name)
+{
+    for (size_t i = 0; i < sizeof SPRITE_THINGS / sizeof SPRITE_THINGS[0];
+         i++) {
+        if (strcmp(SPRITE_THINGS[i][0], name) == 0) {
+            return SPRITE_THINGS[i][1];
+        }
+    }
+    return snake_name(x, name);
+}
+
+/* ---- (build 196) the scene objects drawn in lines 2 and 3, a thing for
+ * each palette they are drawn under: extract_pictures.py's COLOURED and
+ * coloured_things, which say what each is. */
+
+typedef struct {
+    int         object;
+    const char *art;
+    int         at;
+    int         palette;
+} Coloured;
+
+/* COLOURED: those the code places, no level's list */
+static const Coloured COLOURED[] = {
+    { 0x07, "tyler_spaceship_art", 1, 0x2A },
+    { 0x44, "SpaceshipArt", 0x400, 0x3C },
+    { 0x08, "EndingStarfieldUfoArt", 0x480, 0x4B },
+};
+
+#define LEVELS_MAX 256              /* past any level's number */
+
+/* One palette an object is drawn under: the art lists of its levels (a
+ * pool each), the levels' names. */
+typedef struct {
+    int         palette;
+    int        *lists;
+    int         nlists;
+    Pool      **pools;
+    int         npools;
+    ExStr       levels;
+    const char *where;
+} ColourSet;
+
+static bool rendered_same(const Rendered *a, const Rendered *b, int nframes)
+{
+    if (a->w != b->w || a->h != b->h) {
+        return false;
+    }
+    for (int f = 0; f < nframes; f++) {
+        if (memcmp(a->rgba[f], b->rgba[f], (size_t)a->w * (size_t)a->h * 4)
+                != 0
+            || memcmp(a->entries[f], b->entries[f],
+                      (size_t)a->w * (size_t)a->h) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* coloured_things: the object `t`'s things, a colour set each, in the
+ * order they come (the first level's first), named after their palette
+ * where there are several; their "<kind>/<thing>"s into `index` under
+ * the object. Returns how many. */
+static int coloured_things(Ctx *c, const JsonValue *t, const char *kind_dir,
+                           const char *kind, const JsonValue *levels,
+                           const JsonValue *lists, const int *level_pal,
+                           ArtCaches *ac, JOut *index, ExStr *notes)
+{
+    Extract *x = c->x;
+    long long obj  = num(x, t, "object");
+    long long tile = num(x, t, "tile");
+    int line = (int)num(x, t, "palette_line");
+    const char *name = json_str(t, "name", "");
+
+    const JsonValue *fr  = json_get(t, "frames");
+    const JsonValue *alt = json_get(t, "alt_frames");
+    int nfr  = (fr != NULL) ? json_length(fr) : 0;
+    int nalt = (alt != NULL) ? json_length(alt) : 0;
+    SprFrame *frames = ex_alloc(x, sizeof *frames * (size_t)(nfr + nalt + 1));
+    int nframes = 0;
+    for (const JsonValue *l = (fr != NULL) ? fr->child : NULL; l != NULL;
+         l = l->next, nframes++) {
+        frames[nframes].pieces = read_pieces(x, l, &frames[nframes].count);
+    }
+    for (const JsonValue *l = (alt != NULL) ? alt->child : NULL; l != NULL;
+         l = l->next, nframes++) {
+        frames[nframes].pieces = read_pieces(x, l, &frames[nframes].count);
+    }
+
+    int nlevels = (levels != NULL) ? json_length(levels) : 0;
+    ColourSet *sets = ex_alloc(x, sizeof *sets * (size_t)(nlevels + 1));
+    memset(sets, 0, sizeof *sets * (size_t)(nlevels + 1));
+    int nsets = 0;
+    const Coloured *code = NULL;
+    for (size_t i = 0; i < sizeof COLOURED / sizeof COLOURED[0]; i++) {
+        if (COLOURED[i].object == obj) {
+            code = &COLOURED[i];
+        }
+    }
+    if (code != NULL) {
+        ColourSet *s = &sets[nsets++];
+        const ExSheet *sheet = ex_sheet(c->art, code->art);
+        s->palette = code->palette;
+        s->pools   = ex_alloc(x, sizeof *s->pools);
+        s->pools[0] = ex_alloc(x, sizeof (Pool));
+        memset(s->pools[0], 0, sizeof (Pool));
+        for (int i = 0; i < sheet->count && code->at + i < POOL_TILES; i++) {
+            s->pools[0]->px[code->at + i] = sheet->px + i * 64;
+        }
+        s->npools = 1;
+        s->where  = ex_fmt(x, "%s at tile 0x%x", code->art, code->at);
+    } else {
+        for (const JsonValue *lv = (levels != NULL) ? levels->child : NULL;
+             lv != NULL; lv = lv->next) {
+            const JsonValue *objs = json_get(lv, "objects");
+            bool here = false;
+            for (const JsonValue *o = (objs != NULL) ? objs->child : NULL;
+                 o != NULL; o = o->next) {
+                here = here || num(x, o, "object") == obj;
+            }
+            if (!here) {
+                continue;
+            }
+            long long at = num(x, lv, "level");
+            int pal = (at >= 0 && at < LEVELS_MAX) ? level_pal[at] : -1;
+            if (pal < 0) {
+                problem(c, ex_fmt(x, "%s: level %lld has no palette", name,
+                                  at));
+                continue;
+            }
+            ColourSet *s = NULL;
+            for (int i = 0; i < nsets; i++) {
+                if (sets[i].palette == pal) {
+                    s = &sets[i];
+                }
+            }
+            if (s == NULL) {
+                s = &sets[nsets++];
+                s->palette = pal;
+                s->lists   = ex_alloc(x, sizeof *s->lists
+                                         * (size_t)(nlevels + 1));
+                ex_str_init(x, &s->levels);
+            }
+            int lst = (int)num(x, lv, "art_list");
+            bool listed = false;
+            for (int i = 0; i < s->nlists; i++) {
+                listed = listed || s->lists[i] == lst;
+            }
+            if (!listed) {
+                s->lists[s->nlists++] = lst;
+            }
+            ex_str_addf(&s->levels, "%s%s", (s->levels.len > 0) ? ", " : "",
+                        json_str(lv, "name", ""));
+        }
+        for (int i = 0; i < nsets; i++) {
+            ColourSet *s = &sets[i];
+            s->pools = ex_alloc(x, sizeof *s->pools * (size_t)s->nlists);
+            for (int k = 0; k < s->nlists; k++) {
+                s->pools[k] = ex_alloc(x, sizeof (Pool));
+                place_list(x, ac, json_at(lists, s->lists[k]), s->pools[k]);
+            }
+            s->npools = s->nlists;
+            s->where  = ex_fmt(x, "art list %d (%s)", s->lists[0],
+                               s->levels.buf);
+        }
+    }
+    if (nsets == 0) {
+        problem(c, ex_fmt(x, "%s: no level and no COLOURED entry places it",
+                          name));
+        return 0;
+    }
+
+    const char *base = sprite_thing(x, name);
+    JOut *paths = jo_arr(x);
+    int made = 0;
+    for (int i = 0; i < nsets; i++) {
+        const ColourSet *s = &sets[i];
+        Line colours = palette(x, c->assets, c->ptrs, s->palette, line);
+        bool full = true;
+        for (int k = 0; k < 16; k++) {
+            full = full && colours.have[k];
+        }
+        if (!full) {
+            problem(c, ex_fmt(x, "%s: PalettePtrs %d does not fill line %d",
+                              name, s->palette, line));
+            continue;
+        }
+        for (int f = 0; f < nframes; f++) {
+            frames[f].colours = &colours;
+        }
+        Rendered first = render_thing(x, name, frames, nframes, s->pools[0],
+                                      (int)tile);
+        for (int k = 1; k < s->npools; k++) {
+            Rendered other = render_thing(x, name, frames, nframes,
+                                          s->pools[k], (int)tile);
+            if (!rendered_same(&first, &other, nframes)) {
+                problem(c, ex_fmt(x, "%s: the levels under PalettePtrs %d "
+                                     "draw it from other art", name,
+                                  s->palette));
+            }
+        }
+        const char *thing = base;
+        if (nsets > 1) {
+            const char *pn = colours.name;
+            if (strncmp(pn, "level_", 6) == 0) {
+                pn += 6;
+            }
+            thing = ex_fmt(x, "%s_%s", base, pn);
+        }
+        int missing = write_sprite_thing(
+            c, kind_dir, kind, thing, frames, nframes, s->pools[0], (int)tile,
+            ex_fmt(x, "ObjID_%s (0x%llx), %s from tile 0x%llx, line %d of "
+                      "PalettePtrs %d (%s)", name, obj, s->where, tile, line,
+                   s->palette, colours.name));
+        if (missing > 0) {
+            ex_str_addf(notes, "%s: %d tiles no art covers\n", thing,
+                        missing);
+        }
+        jo_add(paths, jo_str(x, ex_fmt(x, "%s/%s", kind_dir, thing)));
+        made++;
+    }
+    if (made > 0) {
+        jo_set(x, index, ex_fmt(x, "%lld", obj), paths);
+    }
+    return made;
+}
+
+/* ---- (build 197) the monsters: extract_pictures.py's monster_pictures,
+ * which says what each is -- a picture set an enemy, a picture a frame of
+ * its map, each cut to its cells or pieces with its own size and anchor,
+ * in the enemy's colours (and Mother Brain's next line's). */
+
+#define BATTLE_PALETTE 0x2F
+#define ENEMY_LINE     2
+#define ENEMY_TILE     0x4000
+#define ENEMY_ART_AT   1
+
+typedef struct {
+    int x, y, w, h, tile;
+} MonsterPiece;
+
+/* monster_thing */
+static const char *monster_thing(Extract *x, const char *label)
+{
+    const char *name = (strncmp(label, "Enemy_", 6) == 0) ? label + 6
+                                                          : label;
+    if (strcmp(name, "DarkFrce") == 0) {
+        return "dark_force";
+    }
+    if (strcmp(name, "Mombrain") == 0) {
+        return "mother_brain";
+    }
+    return snake_name(x, name);
+}
+
+/* map_frame_pieces: a block's non-zero cells as 1x1 pieces, or the
+ * frame's pieces, in the frame's order; (build 198) a frame that is a
+ * bare list of pieces (the party's maps) is its pieces */
+static MonsterPiece *map_frame_pieces(Extract *x, const JsonValue *frame,
+                                      int *count)
+{
+    const JsonValue *cells = json_get(frame, "cells");
+    int n = 0;
+    MonsterPiece *out;
+    if (cells != NULL) {
+        int fx = (int)num(x, frame, "x");
+        int fy = (int)num(x, frame, "y");
+        int cap = 1;
+        for (const JsonValue *row = cells->child; row != NULL;
+             row = row->next) {
+            cap += json_length(row);
+        }
+        out = ex_alloc(x, sizeof *out * (size_t)cap);
+        int r = 0;
+        for (const JsonValue *row = cells->child; row != NULL;
+             row = row->next, r++) {
+            int col = 0;
+            for (const JsonValue *w = row->child; w != NULL;
+                 w = w->next, col++) {
+                int word = (int)w->number;
+                if (word == 0) {
+                    continue;
+                }
+                out[n].x    = fx + col * 8;
+                out[n].y    = fy + r * 8;
+                out[n].w    = 1;
+                out[n].h    = 1;
+                out[n].tile = word;
+                n++;
+            }
+        }
+    } else {
+        const JsonValue *list = (frame->type == JSON_ARRAY)
+                              ? frame : json_get(frame, "pieces");
+        out = ex_alloc(x, sizeof *out * (size_t)((list != NULL)
+                                                 ? json_length(list) + 1 : 1));
+        for (const JsonValue *p = (list != NULL) ? list->child : NULL;
+             p != NULL; p = p->next) {
+            int size = (int)num(x, p, "size");
+            out[n].x    = (int)num(x, p, "x");
+            out[n].y    = (int)num(x, p, "y");
+            out[n].w    = ((size >> 2) & 3) + 1;
+            out[n].h    = (size & 3) + 1;
+            out[n].tile = (int)num(x, p, "tile");
+            n++;
+        }
+    }
+    *count = n;
+    return out;
+}
+
+typedef struct {
+    int  w, h, ax, ay;
+    u8  *rgba;
+    u8  *entries;       /* (build 199) each pixel's entry, 0 where none */
+    int  missing;
+    int  used;          /* the lines drawn in, a bit each */
+} MonsterFrame;
+
+/* draw_map_frame (build 198; draw_monster_frame until then): each
+ * piece's tile word the map's plus `word_base`, its tile the one `pool`
+ * holds at that number; `lines[line]` the colours of a line, NULL for one
+ * the thing has none for */
+static MonsterFrame draw_map_frame(Extract *x, const MonsterPiece *pc,
+                                   int count, const Pool *pool, int word_base,
+                                   const Line *const lines[4])
+{
+    int x0 = pc[0].x, y0 = pc[0].y;
+    int x1 = pc[0].x + pc[0].w * 8, y1 = pc[0].y + pc[0].h * 8;
+    for (int i = 1; i < count; i++) {
+        x0 = (pc[i].x < x0) ? pc[i].x : x0;
+        y0 = (pc[i].y < y0) ? pc[i].y : y0;
+        x1 = (pc[i].x + pc[i].w * 8 > x1) ? pc[i].x + pc[i].w * 8 : x1;
+        y1 = (pc[i].y + pc[i].h * 8 > y1) ? pc[i].y + pc[i].h * 8 : y1;
+    }
+    MonsterFrame f;
+    f.w       = x1 - x0;
+    f.h       = y1 - y0;
+    f.ax      = -x0;
+    f.ay      = -y0;
+    f.missing = 0;
+    f.used    = 0;
+    f.rgba    = ex_alloc(x, (size_t)f.w * (size_t)f.h * 4);
+    memset(f.rgba, 0, (size_t)f.w * (size_t)f.h * 4);
+    f.entries = ex_alloc(x, (size_t)f.w * (size_t)f.h);
+    memset(f.entries, 0, (size_t)f.w * (size_t)f.h);
+    for (int i = count - 1; i >= 0; i--) {
+        const MonsterPiece *p = &pc[i];
+        int word   = (p->tile + word_base) & 0xFFFF;
+        int line   = (word >> 13) & 3;
+        bool fh    = ((word >> 11) & 1) != 0;
+        bool fv    = ((word >> 12) & 1) != 0;
+        int first  = word & 0x7FF;
+        int pw     = p->w * 8;
+        int ph     = p->h * 8;
+        const Line *colours = lines[line];
+        f.used |= 1 << line;
+        for (int tx = 0; tx < p->w; tx++) {
+            for (int ty = 0; ty < p->h; ty++) {
+                int t = first + tx * p->h + ty;
+                if (t >= POOL_TILES || pool->px[t] == NULL) {
+                    f.missing++;
+                }
+            }
+        }
+        if (colours == NULL) {
+            continue;
+        }
+        for (int dy = 0; dy < ph; dy++) {
+            for (int dx = 0; dx < pw; dx++) {
+                int sx = fh ? pw - 1 - dx : dx;
+                int sy = fv ? ph - 1 - dy : dy;
+                int t = first + (sx / 8) * p->h + sy / 8;
+                if (t >= POOL_TILES || pool->px[t] == NULL) {
+                    continue;
+                }
+                u8 k = pool->px[t][(sy % 8) * 8 + sx % 8];
+                if (k == 0) {
+                    continue;
+                }
+                size_t o = (size_t)(p->y - y0 + dy) * (size_t)f.w
+                         + (size_t)(p->x - x0 + dx);
+                u8 *q = f.rgba + o * 4;
+                q[0] = colours->rgb[k][0];
+                q[1] = colours->rgb[k][1];
+                q[2] = colours->rgb[k][2];
+                q[3] = 255;
+                f.entries[o] = k;
+            }
+        }
+    }
+    return f;
+}
+
+static JOut *colours_json(Extract *x, const Line *l)
+{
+    JOut *a = jo_arr(x);
+    for (int k = 0; k < 16; k++) {
+        jo_add(a, jo_str(x, ex_fmt(x, "#%02x%02x%02x", l->rgb[k][0],
+                                   l->rgb[k][1], l->rgb[k][2])));
+    }
+    return a;
+}
+
+/* (build 198; build 197's monster_pictures until then) A map's frames,
+ * each drawn with draw_map_frame: `drawn[n]` whether frame n draws (one
+ * that draws nothing is a problem), the count of tiles no art covers and
+ * the lines drawn in, a bit each. */
+typedef struct {
+    MonsterFrame *frame;
+    bool         *drawn;
+    int           count;
+    int           missing;
+    int           used;
+} MapThing;
+
+/* draw_map_thing */
+static MapThing draw_map_thing(Ctx *c, const char *thing,
+                               const JsonValue *frames, const Pool *pool,
+                               const Line *const lines[4], int word_base)
+{
+    Extract *x = c->x;
+    MapThing m;
+    memset(&m, 0, sizeof m);
+    int n = (frames != NULL) ? json_length(frames) : 0;
+    m.frame = ex_alloc(x, sizeof *m.frame * (size_t)(n + 1));
+    m.drawn = ex_alloc(x, sizeof *m.drawn * (size_t)(n + 1));
+    for (const JsonValue *fr = (frames != NULL) ? frames->child : NULL;
+         fr != NULL; fr = fr->next, m.count++) {
+        int count = 0;
+        MonsterPiece *pc = map_frame_pieces(x, fr, &count);
+        m.drawn[m.count] = count > 0;
+        if (count == 0) {
+            problem(c, ex_fmt(x, "%s: frame %d draws nothing", thing,
+                              m.count));
+            continue;
+        }
+        m.frame[m.count] = draw_map_frame(x, pc, count, pool, word_base,
+                                          lines);
+        m.missing += m.frame[m.count].missing;
+        m.used    |= m.frame[m.count].used;
+    }
+    return m;
+}
+
+/* The same frames drawn the same (draw_map_thing's), for effect_pictures'
+ * check that every art under a map draws it alike. */
+static bool map_things_same(const MapThing *a, const MapThing *b)
+{
+    if (a->count != b->count) {
+        return false;
+    }
+    for (int i = 0; i < a->count; i++) {
+        const MonsterFrame *p = &a->frame[i];
+        const MonsterFrame *q = &b->frame[i];
+        if (a->drawn[i] != b->drawn[i]) {
+            return false;
+        }
+        if (a->drawn[i]
+            && (p->w != q->w || p->h != q->h || p->ax != q->ax
+                || p->ay != q->ay
+                || memcmp(p->rgba, q->rgba, (size_t)p->w * (size_t)p->h * 4)
+                       != 0
+                || memcmp(p->entries, q->entries, (size_t)p->w * (size_t)p->h)
+                       != 0)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* write_map_thing (build 198; build 197's monster_pictures until then):
+ * the frames as PNGs and the description -- `size` and `anchor` the
+ * rectangle every frame fits in at its anchor, `palette` the colours they
+ * were made in, `next` (when not NULL) as `palette_next`, then `source` */
+static void write_map_thing(Ctx *c, const char *folder, const char *thing,
+                            const char *kind, const MapThing *m,
+                            const Line *colours, const Line *next,
+                            const char *source)
+{
+    Extract *x = c->x;
+    ex_mkdirs(x, folder);
+    JOut *desc_frames = jo_obj(x);
+    int bx0 = 0, by0 = 0, bx1 = 0, by1 = 0;
+    bool any = false;
+    for (int number = 0; number < m->count; number++) {
+        if (!m->drawn[number]) {
+            continue;
+        }
+        const MonsterFrame *f = &m->frame[number];
+        char *file = ex_fmt(x, "%s_%d.png", thing, number);
+        write_rgba(x, ex_path(x, folder, file), f->w, f->h, f->rgba);
+        char *efile = ex_fmt(x, "%s_%d_entries.png", thing, number);
+        write_slots(x, ex_path(x, folder, efile), f->w, f->h, f->entries);
+        JOut *o = jo_obj(x);
+        jo_sets(x, o, "file", file);
+        jo_sets(x, o, "entries", efile);      /* (build 199) */
+        jo_set(x, o, "size", pair(x, f->w, f->h));
+        jo_set(x, o, "anchor", pair(x, f->ax, f->ay));
+        jo_set(x, desc_frames, ex_fmt(x, "%d", number), o);
+        bx0 = (!any || -f->ax < bx0) ? -f->ax : bx0;
+        by0 = (!any || -f->ay < by0) ? -f->ay : by0;
+        bx1 = (!any || f->w - f->ax > bx1) ? f->w - f->ax : bx1;
+        by1 = (!any || f->h - f->ay > by1) ? f->h - f->ay : by1;
+        any = true;
+    }
+    if (!any) {
+        ex_fail(x, "%s: no frames", thing);
+    }
+    JOut *desc = jo_obj(x);
+    jo_sets(x, desc, "thing", thing);
+    jo_sets(x, desc, "kind", kind);
+    jo_set(x, desc, "size", pair(x, bx1 - bx0, by1 - by0));
+    jo_set(x, desc, "anchor", pair(x, -bx0, -by0));
+    jo_set(x, desc, "frames", desc_frames);
+    jo_set(x, desc, "palette", colours_json(x, colours));
+    if (next != NULL) {
+        jo_set(x, desc, "palette_next", colours_json(x, next));
+    }
+    jo_sets(x, desc, "source", source);
+    write_json(x, ex_path(x, folder, ex_fmt(x, "%s.json", thing)), desc);
+}
+
+/* `used`'s lines but `want`'s, as Python prints a sorted list: "0, 1" */
+static const char *other_lines(Extract *x, int used, int want)
+{
+    ExStr ls;
+    ex_str_init(x, &ls);
+    for (int l = 0; l < 4; l++) {
+        if ((used & (1 << l)) != 0 && (want & (1 << l)) == 0) {
+            ex_str_addf(&ls, "%s%d", (ls.len > 0) ? ", " : "", l);
+        }
+    }
+    return (ls.buf != NULL) ? ls.buf : "";
+}
+
+/* art_pool: sheet `name`'s own tiles (not the grid's padding) placed in
+ * `pool` from tile `at` */
+static void art_pool(Ctx *c, const char *name, int at, Pool *pool)
+{
+    const ExSheet *sh = ex_sheet(c->art, name);
+    for (int i = 0; i < sh->tiles && at + i < POOL_TILES; i++) {
+        pool->px[at + i] = sh->px + (size_t)i * 64;
+    }
+}
+
+/* monster_pictures: the index (enemy id -> "monsters/<thing>") */
+static JOut *monster_pictures(Ctx *c, ExStr *notes, int *things)
+{
+    Extract *x = c->x;
+    const JsonValue *battle = ex_read_json(x, ex_path(x, c->assets,
+                                                      "data/battle.json"));
+    const JsonValue *maps = json_get(battle, "maps");
+    const JsonValue *enemies = json_get(battle, "enemies");
+    Line line2 = palette(x, c->assets, c->ptrs, BATTLE_PALETTE, ENEMY_LINE);
+    Line line3 = palette(x, c->assets, c->ptrs, BATTLE_PALETTE,
+                         ENEMY_LINE + 1);
+    const char *pal_name = ex_fmt(x, "PalettePtrs 0x%x (%s)", BATTLE_PALETTE,
+                                  line2.name);
+    char *dir = ex_path(x, c->out, "monsters");
+    JOut *index = jo_obj(x);
+    int n_enemies = (enemies != NULL) ? json_length(enemies) : 0;
+    const char **names = ex_alloc(x, sizeof *names * (size_t)(n_enemies + 1));
+    int n_names = 0;
+    *things = 0;
+    for (const JsonValue *e = (enemies != NULL) ? enemies->child : NULL;
+         e != NULL; e = e->next) {
+        const char *label = json_str(e, "label", "");
+        const char *thing = monster_thing(x, label);
+        bool twice = false;
+        for (int i = 0; i < n_names; i++) {
+            twice = twice || strcmp(names[i], thing) == 0;
+        }
+        if (twice) {
+            problem(c, ex_fmt(x, "%s: a second enemy named %s", label, thing));
+            continue;
+        }
+        names[n_names++] = thing;
+
+        Line colours = line2;
+        const JsonValue *pal = json_get(e, "palette");
+        int k = 1;
+        for (const JsonValue *w = (pal != NULL) ? pal->child : NULL;
+             w != NULL && k < 16; w = w->next, k++) {
+            const char *s = (w->type == JSON_STRING) ? w->string : "0";
+            ex_cram_rgb((u16)strtol(s, NULL, 16), colours.rgb[k]);
+            colours.have[k] = true;
+        }
+        const Line *lines[4] = { NULL, NULL, &colours, &line3 };
+        Pool *pool = ex_alloc(x, sizeof *pool);
+        memset(pool, 0, sizeof *pool);
+        const ExSheet *art = ex_sheet(c->art, json_str(e, "art_file", ""));
+        for (int i = 0; i < art->count && ENEMY_ART_AT + i < POOL_TILES; i++) {
+            pool->px[ENEMY_ART_AT + i] = art->px + (size_t)i * 64;
+        }
+        const char *map = json_str(e, "map", "");
+        MapThing m = draw_map_thing(c, thing, json_get(maps, map), pool, lines,
+                                    ENEMY_TILE);
+        int missing = m.missing;
+        int used = m.used;
+        if ((used & ~((1 << ENEMY_LINE) | (1 << (ENEMY_LINE + 1)))) != 0) {
+            problem(c, ex_fmt(x, "%s: a frame in line [%s]", thing,
+                              other_lines(x, used, (1 << ENEMY_LINE)
+                                                   | (1 << (ENEMY_LINE + 1)))));
+        }
+        bool next = (used & (1 << (ENEMY_LINE + 1))) != 0;
+        write_map_thing(c, ex_path(x, dir, thing), thing, "monster", &m,
+                        &colours, next ? &line3 : NULL,
+                        ex_fmt(x, "%s (%lld): %s over %s at tile %d, its "
+                                  "fifteen colours in line %d of %s%s", label,
+                               num(x, e, "id"), map, json_str(e, "art", ""),
+                               ENEMY_ART_AT, ENEMY_LINE, pal_name,
+                               next ? ex_fmt(x, ", the frames with $2000 in "
+                                                "line %d", ENEMY_LINE + 1)
+                                    : ""));
+        if (missing > 0) {
+            ex_str_addf(notes, "%s: %d tiles no art covers\n", thing,
+                        missing);
+        }
+        jo_sets(x, index, ex_fmt(x, "%lld", num(x, e, "id")),
+                ex_fmt(x, "monsters/%s", thing));
+        (*things)++;
+    }
+    return index;
+}
+
+/* ---- (build 198) the party's battle poses and the weapons' and
+ * techniques' effects: extract_pictures.py's battle_party_pictures and
+ * effect_pictures, which say what each is -- a picture a frame of the
+ * object's map, each cut to its own rectangle, as the monsters. */
+
+#define LINE_SHIFT  13          /* a tile word's line, bits 13-14 */
+#define EFFECT_TILE 0x400       /* $8000: the effects' art and tile word */
+#define LINES_MAX   4
+
+/* EFFECT_THINGS */
+static const char *const EFFECT_THINGS[][2] = {
+    { "WeaponBar", "steel_bar" },
+    { "WeaponPulse", "pulse_cannon" },
+    { "WpnBowGun", "bowgun" },
+    { "WpnLacSword", "laco_sword" },
+    { "WpnLaserSwd", "laser_sword" },
+};
+
+/* effect_thing */
+static const char *effect_thing(Extract *x, const char *label)
+{
+    const char *name = (strncmp(label, "Map_", 4) == 0) ? label + 4 : label;
+    for (size_t i = 0; i < sizeof EFFECT_THINGS / sizeof EFFECT_THINGS[0];
+         i++) {
+        if (strcmp(EFFECT_THINGS[i][0], name) == 0) {
+            return EFFECT_THINGS[i][1];
+        }
+    }
+    static const char *const FRONT[] = { "Tech", "Weapon", "Wpn" };
+    for (size_t i = 0; i < sizeof FRONT / sizeof FRONT[0]; i++) {
+        size_t n = strlen(FRONT[i]);
+        if (strncmp(name, FRONT[i], n) == 0) {
+            name += n;
+            break;
+        }
+    }
+    return snake_name(x, name);
+}
+
+/* battle_party_pictures: the index (character id ->
+ * "battle_party/<character>") */
+static JOut *battle_party_pictures(Ctx *c, ExStr *notes, int *things)
+{
+    Extract *x = c->x;
+    const JsonValue *battle = ex_read_json(x, ex_path(x, c->assets,
+                                                      "data/battle.json"));
+    const JsonValue *chars = json_get(battle, "char_sprites");
+    const JsonValue *sprites = json_get(battle, "sprites");
+    char *dir = ex_path(x, c->out, "battle_party");
+    int nparty = (int)(sizeof PARTY / sizeof PARTY[0]);
+    JOut *index = jo_arr(x);
+    *things = 0;
+    int ch = 0;
+    for (const JsonValue *cs = (chars != NULL) ? chars->child : NULL;
+         cs != NULL; cs = cs->next, ch++) {
+        if (ch >= nparty) {
+            ex_fail(x, "battle.json: more char_sprites than the party");
+        }
+        const char *name = PARTY[ch].name;
+        int line = (int)num(x, cs, "palette_line") & 3;
+        Line colours = palette(x, c->assets, c->ptrs, BATTLE_PALETTE, line);
+        const char *pal_name = ex_fmt(x, "PalettePtrs 0x%x (%s)",
+                                      BATTLE_PALETTE, colours.name);
+        const char *art = json_str(cs, "art", "");
+        const char *map = json_str(cs, "map", "");
+        Pool *pool = ex_alloc(x, sizeof *pool);
+        memset(pool, 0, sizeof *pool);
+        art_pool(c, snake_name(x, art), 0, pool);
+        const Line *lines[LINES_MAX] = { NULL, NULL, NULL, NULL };
+        lines[line] = &colours;
+        MapThing m = draw_map_thing(c, name, json_get(sprites, map), pool,
+                                    lines, line << LINE_SHIFT);
+        if ((m.used & ~(1 << line)) != 0) {
+            problem(c, ex_fmt(x, "%s: a frame in line [%s]", name,
+                              other_lines(x, m.used, 1 << line)));
+        }
+        write_map_thing(c, ex_path(x, dir, name), name, "battle_party", &m,
+                        &colours, NULL,
+                        ex_fmt(x, "%s over %s at the party position's tile "
+                                  "($200 + $80 n), line %d of %s", map, art,
+                               line, pal_name));
+        if (m.missing > 0) {
+            ex_str_addf(notes, "%s: %d tiles no art covers\n", name,
+                        m.missing);
+        }
+        jo_add(index, jo_str(x, ex_fmt(x, "battle_party/%s", name)));
+        (*things)++;
+    }
+    return index;
+}
+
+/* effect_pictures: the index (effect map -> ["effects/<thing>", ...], a
+ * thing a line it is drawn in) */
+typedef struct {
+    const char *map;
+    int        *art[LINES_MAX];     /* the art indexes, in first use's order */
+    int         arts[LINES_MAX];
+} EffectUse;
+
+static JOut *effect_pictures(Ctx *c, ExStr *notes, int *things)
+{
+    Extract *x = c->x;
+    const JsonValue *battle = ex_read_json(x, ex_path(x, c->assets,
+                                                      "data/battle.json"));
+    const JsonValue *arts = json_get(battle, "effect_art");
+    const JsonValue *maps = json_get(battle, "effect_maps");
+    int nprops = 0;
+    static const char *const KINDS[] = { "weapon_props", "tech_props" };
+    for (int k = 0; k < 2; k++) {
+        const JsonValue *props = json_get(battle, KINDS[k]);
+        nprops += (props != NULL) ? json_length(props) : 0;
+    }
+    /* uses: map -> {line: [art index, ...]} */
+    EffectUse *uses = ex_alloc(x, sizeof *uses * (size_t)(2 * nprops + 1));
+    int nuses = 0;
+    for (int k = 0; k < 2; k++) {
+        const JsonValue *props = json_get(battle, KINDS[k]);
+        for (const JsonValue *p = (props != NULL) ? props->child : NULL;
+             p != NULL; p = p->next) {
+            static const char *const KEY[2][2] = {
+                { "map", "pal" }, { "map2", "pal2" },
+            };
+            for (int w = 0; w < 2; w++) {
+                const char *map = json_str(p, KEY[w][0], NULL);
+                if (map == NULL) {
+                    continue;
+                }
+                int line = (int)num(x, p, KEY[w][1]);
+                int art = (int)num(x, p, "art");
+                if (line < 0 || line >= LINES_MAX) {
+                    ex_fail(x, "battle.json: a palette line %d", line);
+                }
+                EffectUse *u = NULL;
+                for (int i = 0; i < nuses && u == NULL; i++) {
+                    u = (strcmp(uses[i].map, map) == 0) ? &uses[i] : NULL;
+                }
+                if (u == NULL) {
+                    u = &uses[nuses++];
+                    memset(u, 0, sizeof *u);
+                    u->map = map;
+                }
+                if (u->art[line] == NULL) {
+                    u->art[line] = ex_alloc(x, sizeof *u->art[line]
+                                               * (size_t)(nprops + 1));
+                }
+                bool had = false;
+                for (int i = 0; i < u->arts[line]; i++) {
+                    had = had || u->art[line][i] == art;
+                }
+                if (!had) {
+                    u->art[line][u->arts[line]++] = art;
+                }
+            }
+        }
+    }
+    char *dir = ex_path(x, c->out, "effects");
+    JOut *index = jo_obj(x);
+    int nmaps = (maps != NULL) ? json_length(maps) : 0;
+    const char **names = ex_alloc(x, sizeof *names
+                                     * (size_t)(LINES_MAX * nmaps + 1));
+    int n_names = 0;
+    *things = 0;
+    for (const JsonValue *mp = (maps != NULL) ? maps->child : NULL;
+         mp != NULL; mp = mp->next) {
+        const char *label = mp->key;
+        const EffectUse *u = NULL;
+        for (int i = 0; i < nuses && u == NULL; i++) {
+            u = (strcmp(uses[i].map, label) == 0) ? &uses[i] : NULL;
+        }
+        if (u == NULL) {
+            problem(c, ex_fmt(x, "%s: no weapon or technique draws it",
+                              label));
+            continue;
+        }
+        const char *base = effect_thing(x, label);
+        int nlines = 0;
+        for (int l = 0; l < LINES_MAX; l++) {
+            nlines += (u->arts[l] > 0) ? 1 : 0;
+        }
+        JOut *made = jo_arr(x);
+        for (int line = 0; line < LINES_MAX; line++) {
+            if (u->arts[line] == 0) {
+                continue;
+            }
+            Line colours = palette(x, c->assets, c->ptrs, BATTLE_PALETTE,
+                                   line);
+            const char *pal_name = ex_fmt(x, "PalettePtrs 0x%x (%s)",
+                                          BATTLE_PALETTE, colours.name);
+            const char *thing = (nlines == 1)
+                              ? base : ex_fmt(x, "%s_line_%d", base, line);
+            bool twice = false;
+            for (int i = 0; i < n_names; i++) {
+                twice = twice || strcmp(names[i], thing) == 0;
+            }
+            if (twice) {
+                problem(c, ex_fmt(x, "%s: a second effect named %s", label,
+                                  thing));
+                continue;
+            }
+            names[n_names++] = thing;
+            const Line *lines[LINES_MAX] = { NULL, NULL, NULL, NULL };
+            lines[line] = &colours;
+            MapThing first;
+            memset(&first, 0, sizeof first);
+            ExStr over;
+            ex_str_init(x, &over);
+            for (int i = 0; i < u->arts[line]; i++) {
+                int n = u->art[line][i];
+                const JsonValue *ea = json_at(arts, n);
+                if (ea == NULL) {
+                    ex_fail(x, "%s: no effect_art %d", label, n);
+                }
+                const JsonValue *parts = json_get(ea, "parts");
+                Pool *pool = ex_alloc(x, sizeof *pool);
+                memset(pool, 0, sizeof *pool);
+                for (const JsonValue *pt = (parts != NULL) ? parts->child
+                                                           : NULL;
+                     pt != NULL; pt = pt->next) {
+                    art_pool(c, json_str(pt, "file", ""),
+                             (int)(num(x, pt, "vram") / 0x20), pool);
+                }
+                MapThing m = draw_map_thing(c, thing, mp, pool, lines,
+                                            EFFECT_TILE + (line << LINE_SHIFT));
+                if (i == 0) {
+                    first = m;
+                } else if (!map_things_same(&m, &first)) {
+                    problem(c, ex_fmt(x, "%s: %s draws it otherwise than %s",
+                                      thing, json_str(ea, "label", ""),
+                                      json_str(json_at(arts, u->art[line][0]),
+                                               "label", "")));
+                }
+                ex_str_addf(&over, "%s%s", (i > 0) ? ", " : "",
+                            json_str(ea, "label", ""));
+            }
+            if ((first.used & ~(1 << line)) != 0) {
+                problem(c, ex_fmt(x, "%s: a frame in line [%s]", thing,
+                                  other_lines(x, first.used, 1 << line)));
+            }
+            write_map_thing(c, ex_path(x, dir, thing), thing, "effect",
+                            &first, &colours, NULL,
+                            ex_fmt(x, "%s over %s (WeaponTechArtPtrs: the "
+                                      "art at tiles $400 and $480), line %d "
+                                      "of %s", label, over.buf, line,
+                                   pal_name));
+            if (first.missing > 0) {
+                ex_str_addf(notes, "%s: %d tiles no art covers\n", thing,
+                            first.missing);
+            }
+            jo_add(made, jo_str(x, ex_fmt(x, "effects/%s", thing)));
+            (*things)++;
+        }
+        jo_set(x, index, label, made);
+    }
+    return index;
+}
+
+/* sprite_pictures: how many things; `notes` the things some of whose
+ * pieces name tiles no art covers; (build 197) `monsters`, the enemies'
+ * index, into sprites.json under "monsters"; (build 198) `poses` and
+ * `effects`, the party's battle poses' and the effects', under
+ * "battle_party" and "effects" */
+static int sprite_pictures(Ctx *c, ExStr *notes, JOut *monsters, JOut *poses,
+                           JOut *effects)
+{
+    Extract *x = c->x;
+    Line common[2];
+    common[0] = palette(x, c->assets, c->ptrs, FIELD_COMMON, 0);
+    common[1] = palette(x, c->assets, c->ptrs, FIELD_COMMON, 1);
+    const char *field = ex_fmt(x, "PalettePtrs %d (field_common)",
+                               FIELD_COMMON);
+    int nparty = (int)(sizeof PARTY / sizeof PARTY[0]);
+    int nwalk  = (int)(sizeof WALK_TILES / sizeof WALK_TILES[0]);
+
+    const ExSheet *walk = ex_sheet(c->art, "CharWalkArt");
+    Pool *pool = ex_alloc(x, sizeof *pool);
+    memset(pool, 0, sizeof *pool);
+    for (int i = 0; i < walk->count && i < POOL_TILES; i++) {
+        pool->px[i] = walk->px + i * 64;
+    }
+    JOut *party = jo_arr(x);
+    for (int m = 0; m < nparty; m++) {
+        SprFrame *frames = ex_alloc(x, sizeof *frames * (size_t)nwalk);
+        for (int f = 0; f < nwalk; f++) {
+            Piece *p = ex_alloc(x, sizeof *p);
+            p->x      = -8;
+            p->y      = -32;
+            p->w      = 2;
+            p->h      = 4;
+            p->tile   = PARTY[m].art * WALK_ART_TILES + WALK_TILES[f];
+            p->flip_h = f >= WALK_FLIPPED_FROM;
+            p->flip_v = false;
+            frames[f].pieces  = p;
+            frames[f].count   = 1;
+            frames[f].colours = &common[PARTY[m].line];
+        }
+        int base = PARTY[m].art * WALK_ART_TILES;
+        if (write_sprite_thing(c, "party", "party", PARTY[m].name, frames,
+                               nwalk, pool, 0,
+                               ex_fmt(x, "CharWalkArt tiles 0x%x+%d, line %d "
+                                         "of %s", base, WALK_ART_TILES,
+                                      PARTY[m].line, field)) > 0) {
+            problem(c, ex_fmt(x, "%s: tiles past CharWalkArt",
+                              PARTY[m].name));
+        }
+        jo_add(party, jo_str(x, PARTY[m].name));
+    }
+
+    const JsonValue *sprites = ex_read_json(x, ex_path(x, c->assets,
+                                                       "data/level_sprites.json"));
+    const JsonValue *lists = json_get(sprites, "art_lists");
+    const JsonValue *levels = json_get(sprites, "levels");
+    ArtCaches ac;
+    memset(&ac, 0, sizeof ac);
+
+    /* first_list: the art list of the first level an object stands in */
+
+    int first_list[OBJECTS_MAX];
+    for (int i = 0; i < OBJECTS_MAX; i++) {
+        first_list[i] = -1;
+    }
+    for (const JsonValue *lv = (levels != NULL) ? levels->child : NULL;
+         lv != NULL; lv = lv->next) {
+        const JsonValue *objs = json_get(lv, "objects");
+        for (const JsonValue *o = (objs != NULL) ? objs->child : NULL;
+             o != NULL; o = o->next) {
+            long long id = num(x, o, "object");
+            if (id >= 0 && id < OBJECTS_MAX && first_list[id] < 0) {
+                first_list[id] = (int)num(x, lv, "art_list");
+            }
+        }
+    }
+
+    /* The ring: frame line * 2 + flipped, the back row and the front. */
+    SprFrame ring[4];
+    for (int line = 0; line < 2; line++) {
+        for (int flip = 0; flip < 2; flip++) {
+            Piece *p = ex_alloc(x, sizeof *p * 2);
+            p[0] = (Piece){ -8, -24, 2, 1, 0, flip != 0, false };
+            p[1] = (Piece){ -8, -16, 2, 1, 2, flip != 0, false };
+            ring[line * 2 + flip].pieces  = p;
+            ring[line * 2 + flip].count   = 2;
+            ring[line * 2 + flip].colours = &common[line];
+        }
+    }
+    place_list(x, &ac, json_at(lists, RING_LIST), pool);
+    if (write_sprite_thing(c, "objects", "object", "gaira_ring", ring, 4,
+                           pool, RING_TILE,
+                           ex_fmt(x, "art list %d at tile 0x%x, lines 0 and "
+                                     "1 of %s: frame line * 2 + flipped",
+                                  RING_LIST, RING_TILE, field)) > 0) {
+        problem(c, "gaira_ring: tiles no art covers");
+    }
+
+    JOut *index = jo_obj(x);
+    int things = nparty + 1;
+    struct {
+        const char      *dir;
+        const char      *kind;
+        const JsonValue *types;
+    } groups[3] = {
+        { "people", "person",
+          ex_read_json(x, ex_path(x, c->assets, "data/npc_types.json")) },
+        { "objects", "object",
+          json_get(ex_read_json(x, ex_path(x, c->assets,
+                                           "data/chests.json")), "types") },
+        { "objects", "object",
+          ex_read_json(x, ex_path(x, c->assets,
+                                  "data/scene_objects.json")) },
+    };
+    int level_pal[LEVELS_MAX];
+    for (int i = 0; i < LEVELS_MAX; i++) {
+        level_pal[i] = -1;
+    }
+    const JsonValue *level_list = json_get(
+        ex_read_json(x, ex_path(x, c->assets, "levels/levels.json")),
+        "levels");
+    for (const JsonValue *lv = (level_list != NULL) ? level_list->child
+                                                    : NULL;
+         lv != NULL; lv = lv->next) {
+        long long at = num(x, lv, "index");
+        if (at >= 0 && at < LEVELS_MAX) {
+            level_pal[at] = (int)num(x, lv, "palette");
+        }
+    }
+    for (int g = 0; g < 3; g++) {
+        for (const JsonValue *t = (groups[g].types != NULL)
+                                  ? groups[g].types->child : NULL;
+             t != NULL; t = t->next) {
+            int line = (int)num(x, t, "palette_line");
+            if (line > 1) {
+                /* (build 196) a thing a colour set */
+                things += coloured_things(c, t, groups[g].dir,
+                                          groups[g].kind, levels, lists,
+                                          level_pal, &ac, index, notes);
+                continue;
+            }
+            long long obj = num(x, t, "object");
+            const char *name = json_str(t, "name", "");
+            int lst = (obj >= 0 && obj < OBJECTS_MAX) ? first_list[obj] : -1;
+            for (size_t i = 0; lst < 0
+                 && i < sizeof OBJECT_LISTS / sizeof OBJECT_LISTS[0]; i++) {
+                if (OBJECT_LISTS[i][0] == obj) {
+                    lst = OBJECT_LISTS[i][1];
+                }
+            }
+            if (lst < 0) {
+                problem(c, ex_fmt(x, "%s: no art list places its art", name));
+                continue;
+            }
+            const char *thing = sprite_thing(x, name);
+            const JsonValue *fr  = json_get(t, "frames");
+            const JsonValue *alt = json_get(t, "alt_frames");
+            int nfr  = (fr != NULL) ? json_length(fr) : 0;
+            int nalt = (alt != NULL) ? json_length(alt) : 0;
+            SprFrame *frames = ex_alloc(x, sizeof *frames
+                                           * (size_t)(nfr + nalt + 1));
+            int f = 0;
+            for (const JsonValue *l = (fr != NULL) ? fr->child : NULL;
+                 l != NULL; l = l->next, f++) {
+                frames[f].pieces  = read_pieces(x, l, &frames[f].count);
+                frames[f].colours = &common[line];
+            }
+            for (const JsonValue *l = (alt != NULL) ? alt->child : NULL;
+                 l != NULL; l = l->next, f++) {
+                frames[f].pieces  = read_pieces(x, l, &frames[f].count);
+                frames[f].colours = &common[line];
+            }
+            long long tile = num(x, t, "tile");
+            place_list(x, &ac, json_at(lists, lst), pool);
+            int missing = write_sprite_thing(
+                c, groups[g].dir, groups[g].kind, thing, frames, f, pool,
+                (int)tile,
+                ex_fmt(x, "ObjID_%s (0x%llx), art list %d from tile 0x%llx, "
+                          "line %d of %s", name, obj, lst, tile, line,
+                       field));
+            if (missing > 0) {
+                ex_str_addf(notes, "%s: %d tiles no art covers\n", thing,
+                            missing);
+            }
+            jo_sets(x, index, ex_fmt(x, "%lld", obj),
+                    ex_fmt(x, "%s/%s", groups[g].dir, thing));
+            things++;
+        }
+    }
+
+
+    JOut *doc = jo_obj(x);
+    jo_set(x, doc, "party", party);
+    jo_sets(x, doc, "gaira_ring", "objects/gaira_ring");
+    jo_set(x, doc, "objects", index);
+    if (monsters != NULL) {
+        jo_set(x, doc, "monsters", monsters);
+    }
+    if (poses != NULL) {
+        jo_set(x, doc, "battle_party", poses);
+    }
+    if (effects != NULL) {
+        jo_set(x, doc, "effects", effects);
+    }
+    write_json(x, ex_path(x, c->out, "sprites.json"), doc);
+    return things;
+}
+
 /* ---- the step ---- */
+
+/* The notes, a line each, indented. */
+static void say_notes(Extract *x, char *buf)
+{
+    for (char *n = buf; n != NULL && *n != '\0';) {
+        char *end = strchr(n, '\n');
+        *end = '\0';
+        ex_say(x, "  %s", n);
+        n = end + 1;
+    }
+}
 
 static bool never_shown(long long n)
 {
@@ -997,6 +2388,39 @@ void ex_step_pictures(Extract *x, const ExArgs *a)
     }
     ex_say(x, "scenes: %d pictures -> %s", scenes, ex_path(x, c.out,
                                                            "scenes"));
+    ExStr notes;
+    ex_str_init(x, &notes);
+    ExStr monster_notes;
+    ex_str_init(x, &monster_notes);
+    int monsters = 0;
+    JOut *monster_index = monster_pictures(&c, &monster_notes, &monsters);
+    ExStr pose_notes;
+    ex_str_init(x, &pose_notes);
+    int poses = 0;
+    JOut *pose_index = battle_party_pictures(&c, &pose_notes, &poses);
+    ExStr effect_notes;
+    ex_str_init(x, &effect_notes);
+    int effects = 0;
+    JOut *effect_index = effect_pictures(&c, &effect_notes, &effects);
+    int things = sprite_pictures(&c, &notes, monster_index, pose_index,
+                                 effect_index);
+    ex_say(x, "sprites: %d things -> %s (party, people, objects)", things,
+           c.out);
+    for (char *n = notes.buf; n != NULL && *n != '\0';) {
+        char *end = strchr(n, '\n');
+        *end = '\0';
+        ex_say(x, "  %s", n);
+        n = end + 1;
+    }
+    ex_say(x, "monsters: %d things -> %s", monsters,
+           ex_path(x, c.out, "monsters"));
+    say_notes(x, monster_notes.buf);
+    ex_say(x, "battle poses: %d things -> %s", poses,
+           ex_path(x, c.out, "battle_party"));
+    say_notes(x, pose_notes.buf);
+    ex_say(x, "effects: %d things -> %s", effects,
+           ex_path(x, c.out, "effects"));
+    say_notes(x, effect_notes.buf);
     if (c.problems.len > 0) {
         c.problems.buf[c.problems.len - 1] = '\0';
         ex_fail(x, "%s", c.problems.buf);

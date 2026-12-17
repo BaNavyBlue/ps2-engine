@@ -293,7 +293,6 @@ typedef struct {
                                    NULL: the two files below */
     const char *out;            /* -o; NULL: ASSETS/lang/ja */
     const char *assets;         /* the game's own files; NULL: "assets" */
-    const char *commit;         /* --commit; NULL or "": none */
     /* (build 192) work/dialogue.json's and work/script.json's bytes, from
      * the retranslation's zip, when `retranslation` is NULL */
     const u8   *dialogue;

@@ -208,8 +208,8 @@ typedef struct {
 
     u8   music;                 /* what battle_enter chose: $92 or $93 */
 
-    /* art: the RAM image FadeArtTiles reveals, tiles 0-$1FF */
-    TileSet enemy_art;
+    /* (build 201) The RAM image FadeArtTiles reveals, tiles 0-$1FF, is not
+     * kept: the enemies are drawn from their frames through art_hidden. */
     bool    art_ready;
     /* (build 155) The reveal mask of those tiles (VideoPicture's
      * `hidden`): all hidden as battle_enter blanks them, a place cleared a
@@ -300,6 +300,5 @@ const char *battle_enemy_label(int id);
 const MapSet *battle_map_set(const char *label);
 const MapSet *battle_char_map(int c);
 int           battle_char_palette_line(int c);
-void          battle_effect_art_load(TileSet *vram, int index);
 
 #endif /* PS2_BATTLE_H */

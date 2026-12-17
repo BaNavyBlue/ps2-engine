@@ -72,8 +72,8 @@ make                                          # the game: ./ps2
                                               # (or start it and give it the image)
 make ps2_extract && ./ps2_extract assets /path/to/image.bin
                                               # the same from a terminal
-make headless route_probe && make routes      # the checks (163 of 172 pass
-                                              # without the Japanese files)
+make headless route_probe && make routes      # the checks (all 173 pass;
+                                              # 164 without the Japanese files)
 ```
 
 On Windows, use MSYS2's UCRT64 shell. `ps2/docs/windows_build.md` is the

@@ -2810,10 +2810,13 @@ bool probe_run(const Cmd *c, const char *out, const char *saves)
             video_compose(g_vp, &g_fb);
             game_overlay(g_gp, &g_fb);
             int b = g_fb.pic[c->arg[1] * SCREEN_W + c->arg[0]];
-            const Picture *p = (b > 0) ? g_fb.pictures[(b - 1)
-                                                       % VIDEO_PICTURES_MAX]
-                                       : NULL;
-            const char *got = (p != NULL) ? p->thing : "none";
+            /* (build 201) A sprite frame's pixel is no binding's: "frame". */
+            const Picture *p = (b > 0 && b != FB_PIC_FRAME)
+                             ? g_fb.pictures[(b - 1) % VIDEO_PICTURES_MAX]
+                             : NULL;
+            const char *got = (b == FB_PIC_FRAME) ? "frame"
+                            : (p != NULL)         ? p->thing
+                            : "none";
             if (strcmp(got, c->str) == 0) {
                 probe_log("    ok");
                 return true;

@@ -1,6 +1,7 @@
 #include "ending.h"
 #include "rom_ids.h"
 
+#include "../core/art.h"
 #include "../core/credits.h"
 #include "../core/nametable.h"
 #include "../core/table.h"
@@ -208,7 +209,9 @@ static EndingUfo  g_ufo;
 static int        g_ufo_drawn_frame;        /* BuildSprites' last list */
 
 /* Assets, loaded at startup. */
-static TileSet    g_starfield_ufo_art, g_credits_letters;
+/* (build 201) EndingStarfieldUfoArt is not loaded: the star field is its
+ * picture (build 149), the UFO its frames. */
+static TileSet    g_credits_letters;
 static Nametable  g_starfield, g_last_picture;
 static Nametable  g_portrait[EPILOGUE_PAGES];
 
@@ -252,8 +255,6 @@ bool ending_load_assets(void)
     bool ok = true;
     char path[96];
 
-    ok = tileset_load(&g_starfield_ufo_art,
-                      "assets/tiles/EndingStarfieldUfoArt.png")          && ok;
     ok = tileset_load(&g_credits_letters,
                       "assets/tiles/EndingCreditsLettersArt.png")        && ok;
     ok = nametable_load(&g_starfield,
@@ -560,7 +561,6 @@ void ending_enter(const EndingHost *host)
     tileset_clear(host->vram);
     tileset_place_clearing(host->vram, host->font, FONT_TILE,
                            FONT_CLEARED_COLOUR);
-    tileset_place(host->vram, &g_starfield_ufo_art, STARFIELD_UFO_TILE);
     tileset_place(host->vram, &g_credits_letters, CREDITS_LETTERS_TILE);
 
     /* $9011: both planes 64x64. ClearSpriteAndScroll zeroed them and the
@@ -744,6 +744,15 @@ static void ufo_render(Video *v)
     if (f < 0 || st == NULL || f >= st->frames) {
         return;
     }
+    /* (build 196) Its frame (assets/art/objects/ending_ufo), made in
+     * line 2 of the final days page's palette ($4B). */
+    const Rgb8 *made = NULL;
+    const Picture *art = art_object_frame(ENDING_UFO_OBJECT, f,
+                                          video_line_colours(v, st->line),
+                                          &made);
+    if (art == NULL) {
+        return;         /* (build 201) no tiles under it */
+    }
     for (int i = 0; i < st->pieces[f]; i++) {
         const NpcPiece *p = &st->frame[f][i];
         Sprite sp;
@@ -756,6 +765,10 @@ static void ufo_render(Video *v)
         sp.pal    = (u8)st->line;
         sp.flip_h = p->flip_h;
         sp.flip_v = p->flip_v;
+        sp.art    = art;
+        sp.art_x  = (s16)(art->anchor_x + p->x);
+        sp.art_y  = (s16)(art->anchor_y + p->y);
+        sp.art_made = made;
         video_sprite_push(v, &sp);
     }
 }

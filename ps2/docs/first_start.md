@@ -90,14 +90,23 @@ image by size and SHA-1 (tools/rom_map.json's `rom`; .smd de-interleaved,
 a copier's 512-byte header dropped, a zip opened), the Japanese one by its
 CRC, the retranslation by its two files. The US image runs every
 extractor on a copy in a temporary folder; the Japanese pair runs
-tools/import_japanese.py (with `--commit`, new in 186, the commit a
-GitHub zip's comment names, so its lang.json names the same source as a
-checkout's). The JAPANESE language alone needs the game's files there
+tools/import_japanese.py. (build 204) Its lang.json names the
+retranslation's two files, not a commit, so the same text from any commit
+-- a checkout, GitHub's zip, that zip unpacked -- makes the same file
+(186-203 passed the zip's commit with `--commit` and wrote it there, so a
+newer commit's lang.json, or a copy's that named none, never matched the
+proved one). The JAPANESE language alone needs the game's files there
 already.
 
 Where `tools/assets.sha256` is (sections `us` and `ja`: the files a proved
 extraction made; a PNG by its picture, as Pillow builds differ in zlib),
-every file is checked against it. This tree has none.
+every file is checked against it. This tree has none. (build 204) When
+a file of the JAPANESE language is not the proved one, the retranslation's
+commit the game was proved with is named after the list: "(the
+retranslation given differs from the commit the game was proved with,
+061e1f5799d7)". Until 204 any other commit was named before the steps
+("its text may differ"), and its lang.json then differed whatever its
+text.
 
 For the window: a line `[K/N] WHAT` as each step starts, sentences for the
 player otherwise, every step's whole output in `make_assets.log` beside the
@@ -278,7 +287,7 @@ byte for byte; then once more with each song read from its .trk, as the
 game reads them, which the Python never checked.
 
 (build 191) The JAPANESE language in C: `./ps2_extract japanese JP_IMAGE
-RETRANSLATION [-o OUT] [--assets DIR] [--commit C]` is
+RETRANSLATION [-o OUT] [--assets DIR]` ((build 204) no `--commit`) is
 tools/import_japanese.py's twin, the same arguments, the same files (the
 face, the character map, the script, the names, the name board,
 lang.json, NOTICE.txt) and the same lines said. The cartridge may come in
@@ -295,8 +304,11 @@ retranslation may be).
 `python3 tools/japanese_c_check.py RETRANSLATION --ja JP_IMAGE` holds it
 to the Python: both write a scratch folder each from the same files, and
 must write the same files and say the same lines; both must take the
-image in a zip and refuse a zip of two images; with the retranslation's
-proved commit, every file must be assets/lang/ja's. With no Japanese
+image in a zip and refuse a zip of two images; and every file must be
+assets/lang/ja's -- with the proved commit a difference fails the check;
+(build 204) with another commit it is said (his text has changed since)
+and the check goes on, and the same files say his text is the proved
+one's. With no Japanese
 cartridge at hand, `--stand-in US_IMAGE` makes one for the check from the
 US image -- its own font art where the Japanese cartridge's is, a
 character map and a name board's art built back from assets/lang/ja's
@@ -351,7 +363,9 @@ the image in each of its forms (each a whole extraction), the list as
 made and the list changed, a step that fails (with and without
 --keep-going), the JAPANESE language after the game's files from a
 folder, its root, GitHub's zip, a zip of another commit and one with
-its files at the top, and all three files at once. And the digests:
+its files at the top, (build 204) the list again with the zip of another
+commit and with the folder, which names none (every file as proved), and
+all three files at once. And the digests:
 every file under assets/ and PNGs of each kind Pillow writes, the C's
 the Python's, the kinds it does not read "png:unreadable".
 

@@ -146,6 +146,144 @@ pixels came from pictures, in how many frames, and which (`... 0 differ;
 colour_check.py totals them: a route that shows a portrait with a count of
 0 drew it from its tiles.
 
+(build 195) The map's sprites the same way: each names its frame (an
+`assets/art/party`, `people` or `objects` picture), its colour from the
+frame, its index from the tile. The report adds `N pixels from sprite
+frames in M frames`, and colour_check.py's last line totals them. A frame
+painted unlike its tiles makes the route DIFF (a Dezolian's frames with
+red inverted: dezolis_people, every frame).
+
+(build 196) The scene objects in lines 2 and 3 too, a thing for each
+palette they are drawn under, chosen by the line's colours. The report
+names the things the sprites were drawn from, in brackets after `M
+frames`, and adds `K sprites in no colour set`: the sprites of a coloured
+object whose line held none of its things' colours, drawn from their
+tiles. With the game's own files K is 6 over every route, all in two
+routes in the Esper mansion (esper_b1_lutz 4, esper_lutz_nei 2): the
+tick a mansion level is entered its objects are pushed before its
+palette arrives, line 3 still black, so they are drawn from their tiles,
+in black, as the screen has them. colour_check.py's last line totals K
+and lists every thing seen.
+
+(build 197) The monsters the same way, and their blocks: a frame drawn
+as plane A cells (video.h's VideoCellArt, a cell naming its frame)
+counts its pixels with the sprites' and its enemy among the things seen
+(by name: `neifirst` is the battle's and the map's alike). K counts
+too an enemy's sprite piece, or a block's cells in one line, whose line
+holds none of the colours its frame was made in. With the game's own
+files that is 4 over every route, each on the battle's last frame,
+drawn after the level's palette is back: the tick after a run succeeds
+(fuzz_battle 2) and the tick Nei's fight with Neifirst ends
+(climatrol_nei_dies 1, nei_pictures 1) -- drawn from their tiles in the
+level's colours, as the screen has them. So K is 10 over every route
+since 197.
+
+(build 198) The party's battle poses and the weapons' and techniques'
+effects too, each a thing of its kind: the things seen are named by
+kind and thing (`battle_party/rolf`, `effects/knife`, `monsters/fire_ant`,
+`party/rolf`), so a monster and an object of one name count apart. K
+counts a pose's or an effect's piece whose line holds none of the colours
+its frame was made in. With the game's own files the effects never miss,
+and the poses miss 227 over every route, each on a battle's first tick
+when the battle comes from the field (dam_escapipe 174, six battles;
+jet_scooter_dam 23, scooter_music 23, fuzz_battle 7, its second fight):
+line 0 still holds the field's party colours (PalettePtrs 2,
+field_common), which differ from the battle's line 0 in entry 6 only
+($888 where the battle has $444), so the party is drawn from its tiles
+in the field's colours, as the screen has them. A battle the route
+starts (`start battle`) has no field before it. So K is 237 over every
+route since 198.
+
+(build 199) Every sprite frame has its entry map (docs/asset_format.md,
+"The entry maps") and a sprite is drawn from its frame always: where its
+line holds other colours than the frame was made in, through the map in
+the line's colours (until 199 such a sprite, a K, was drawn from its
+tiles). The compositor counts, each frame, the frame pixels whose entry
+map is not the index of the tile under them (Framebuffer's
+`entry_strays`), and a tick with any fails as a colour difference does
+-- but where the screen is covered (video_covered: a fade out finished,
+a fade in not begun, the white field), where nothing drawn shows and
+the game pushes some sprites before their art is loaded (a battle's
+first tick from the field, a mansion level's first tick: the tiles
+still the last screen's). Those are counted, `N frames covered over
+tiles not their frames'` at the report's end (54 over every route with
+the game's own files: dam_escapipe 10, shir_steal 9 and 35 in 27 more
+routes, one to three each). K now counts the field's things too (they
+have a `palette` since 199) where a level's lines 0 and 1 hold other
+colours than they were made in: 4,473 over every route (237 before; the
+Esper mansion's routes 3,411, Skure's 682, the Noah's 134), every one
+drawn the tiles' colours (0 frames differ). Shown to catch a wrong map:
+build 199's history (Rolf's maps each with one pixel's entry changed,
+paseo_shop DIFF in 127 of 320 frames with its colour hash unchanged).
+
+(build 200) `tools/sprite_things_check.py [--jobs N] [--out DIR] [--with
+COLOUR_CHECK_FULL] [--list] [--keep] [ROUTE ...]`: every sprite thing the
+game can show, drawn from its frames under the same check. The committed
+routes draw 83 of assets/art/sprites.json's 219 things; this check writes
+routes of its own from the game's tables into DIR/routes/ and runs them
+there (route_probe `-o`, PS2_COLOUR_CHECK=DIR/colour; the tree's
+route_out untouched):
+
+- `monsters_F`, 84 of them: `start battle F`, `party 4 12`, FIGHT, 700
+  ticks, for a greedy cover of the formations -- the one placing the most
+  enemies not yet placed, the lowest number among equals -- so that every
+  enemy some formation places (119 of the 126) is fought;
+- `weapons_N`, 7: four members at level 50 with a weapon each by
+  `outfit` (a two-hander in both hands), formation 1 with `enemy-hp
+  30000`, FIGHT, 900 ticks: one weapon for each way battle.json's
+  weapon_props draws an attack (its maps, lines and art sets; 21), each
+  held by a character its equip mask allows; the eight characters among
+  them, for the poses;
+- `techs_CHARACTER_N`, 9: one member at level 50 against formation 1, a
+  round a technique -- STGY, ORDR, the member, TECH, NEXT to its page,
+  down to its row, C, a C on the party's triangle for the one-member
+  techniques (flags $11 and $19: Shu, Res, Sak; with one enemy group the
+  game asks no target for the enemy ones), FIGHT, 300 ticks, C to end the
+  repeats, `expect command tech` -- one technique for each way tech_props
+  draws a cast (21), cast by the first character whose battle list has it,
+  four to a route (their TP at level 50);
+- `field`: routes/saves/jet_scooter.json with `members Hugh Rolf`, a
+  `warp` beside the yellow, blue and green dams' doors and the Biosystems
+  Lab's (levels 36, 43, 48, 51), 90 ticks, a press left and 30 more at
+  each: the four doors' colour
+  sets no committed route shows, and Hugh's walk.
+
+It passes when every route passes, no frame differs (a frame pixel whose
+entry map is not the tile under it fails the tick, as above) and every
+thing it is to show was drawn: the placed monsters, the eight poses, the
+31 effects, the four doors and Hugh's walk (163). With `--with`, a
+colour_check.py output whose last line lists what every committed route
+drew, every thing the game can show must be drawn by the two together
+(211); a thing the game never shows must be drawn by neither: the seven
+enemies no formation places (found from battle.json), and
+`people/motavian_young_man_2` (object $1D, which no town places; the
+third young man, $1E, runs its code, his own folder the same frames).
+Build 200: 101 routes, 87,496 frames, 0 differ, 343.8 million sprite
+pixels, 46 s at 4 jobs; the same output at 3 jobs. proof.sh runs it under
+PROOF_COLOUR=1 after colour_check (`sprite_things.txt` the verdict,
+`sprite_things_full.txt` every route's line with its colour hash), and
+compare.py compares both. Shown to catch (in a scratch copy): every entry
+map of the Locusta and of Hugh's walk with one pixel's entry changed, and
+the Fire Staff's frames with red inverted -- monsters_029, field and
+weapons_1 DIFF, every other route SAME; and the blue dam's door dropped
+from the field route -- `not drawn from its frames:
+objects/openable_door_blue_dam`.
+
+(build 201) The loader out: a sprite drawn from its frame has no tiles
+under it -- the sprite art is no longer placed in the tile pool -- so the
+frame alone says where it draws (alpha) and its entry map each pixel's
+entry. Its pixels are marked a frame's (video.h's `FB_PIC_FRAME` in
+`pic`), the index plane takes line * 16 + entry, and, as a picture's
+since 146a, the palette path shows the colour plane's colour there and
+fb_colour_differs passes them by. The entry strays went with the tiles,
+and the report's `N frames covered over tiles not their frames'` with
+them. What holds a frame now is the frames' colours hash (below): every
+committed route's and every sprite_things_check route's hash is build
+200's, taken while the tiles were the reference and the colour check
+held every entry map to them. A route shot with a sprite in it is an RGB
+PNG, as one with a picture is (146a); `expect picture X Y frame` names a
+sprite frame's pixel (`none` no picture's, as before).
+
 (build 146) Each report ends with `the frames' colours $XXXXXXXXXXXXXXXX`,
 an FNV-1a hash of every tick's colour plane -- what the game shows --
 over the run: two runs of a route with the same hash showed the same
@@ -193,8 +331,8 @@ A route is one command per line, `#` for comments, numbers in decimal,
 | `expect riding yes\|no` | (build 83) the party is on the jet scooter, or on foot |
 | `expect setting fullscreen on\|off` | (build 100) the Escape menu's FULLSCREEN; (100b) `expect setting speed normal\|fast`, its SPEED; (100c) `expect setting computer on\|off`, COMPUTER PLAYS's lamp |
 | `expect escape-menu open\|closed` | (build 100) the Escape menu is up, or not |
-| `expect picture X Y THING\|none` | (build 142) the frame `shot` would write took screen pixel X, Y's colour from THING's picture (assets/art/<kind>/THING; `rolf`, `nei`, `governor`), or from none -- a tile through the palette, the backdrop, the overlay. Not a player's command |
-| `expect pixel X Y $CRAM` | in the frame `shot` would write, screen pixel X, Y's palette entry (its index in the live palette, or the Escape overlay's) holds that CRAM word; (build 146a) on a picture's pixel, which has no entry, the colour that CRAM word shows through the DAC ladder. Not a player's command |
+| `expect picture X Y THING\|frame\|none` | (build 142) the frame `shot` would write took screen pixel X, Y's colour from THING's picture (assets/art/<kind>/THING; `rolf`, `nei`, `governor`), or from none -- a tile through the palette, the backdrop, the overlay; (build 201) `frame`, from a sprite's frame. Not a player's command |
+| `expect pixel X Y $CRAM` | in the frame `shot` would write, screen pixel X, Y's palette entry (its index in the live palette, or the Escape overlay's) holds that CRAM word; (build 146a) on a picture's pixel, which has no entry, (201) or a sprite frame's, the colour that CRAM word shows through the DAC ladder. Not a player's command |
 | `expect audio ROW VALUE [/ WHY]` | (build 110) what an AUDIO row shows (`summary`, the menu's; `synth`, `master`, `music`) and, after a slash, why it cannot be had (`Q / NOT BUILT`) |
 | `synth chip\|q` | (build 110) switch the synth backend now, as the AUDIO page does: the audio thread resets it and replays the register shadow into it; one the build has not got falls back to the chip, reset and replayed all the same. Not a player's command |
 | `sound render on\|off` | (build 110) from the next tick, each tick's audio rendered through the mixer (the backend playing) where the probe otherwise throws the queue away. route_probe only; not a player's command |
@@ -599,6 +737,7 @@ The routes, all passing as of this build:
 | `controls_rebind` | 734 | (build 160) end to end: START's KEY 1 to Q and DOWN's 1ST to the right stick down through the pages, then on the title Enter does nothing and Q starts, on NEW GAME / CONTINUE the d-pad down does nothing and the right stick down moves the cursor (the down arrow still does); one shot |
 | `fade_out_overrun` | 540 | (build 183) Gaira's control panel from the cell below it, under Mystery's first chord voice: the explosion's step at its frame 17 writes its own volume to FM3's three carriers (`expect sound-register 1 $46 $08`, `$4A`, `$4E`); the music's fade at frame 22 copies the chord's voice over the explosion's track, and the steps at frames 25, 33 and 41 write the volume on the chord's levels (`$37 $22 $14`, `$3F $2A $1C`, `$47 $32 $24`). Fails on 182 at frame 25 (`$10` in all three) |
 | `fade_out_overrun_second_chord` | 1740 | (build 183) the same after 1200 frames on Gaira, under Mystery's second chord voice (one carrier): after the fade only operator 4's register steps (`$4E`: `$10`, `$18`, `$20`) and the other two stay at `$08`. Fails on 182 at frame 25 |
+| `noah_stars` | 37 | (build 203) Noah F1 beside the Earthmen's hall, the space west of it on screen: plane B's star field, loc_39E9C at tiles `$F1`-`$F6` (LoadLevelData's loc_923C) -- a star in entry 3 as loaded (`expect pixel 5 7 $888`), and 16 ticks on one in entry 8 as the cycle lights it (`expect pixel 9 7 $ECC`). Fails on 202 at the first (index 0, `$000`) |
 
 The Prism, Piata and Rolf routes start from saves in `routes/saves/`
 (slot 1 with the location, `$C712` and Rolf's HP changed); the two

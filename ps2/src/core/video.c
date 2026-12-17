@@ -47,7 +47,18 @@ void video_set_plane_rows(Video *v, int rows)
 
 void video_pictures_clear(Video *v)
 {
-    v->picture_count = 0;
+    v->picture_count  = 0;
+    v->cell_art_count = 0;      /* (build 197) */
+}
+
+u8 video_cell_art_add(Video *v, const VideoCellArt *a)
+{
+    if (v->cell_art_count >= VIDEO_CELL_ARTS || a->art == NULL
+        || a->art->rgba == NULL) {
+        return 0;
+    }
+    v->cell_art[v->cell_art_count++] = *a;
+    return (u8)v->cell_art_count;
 }
 
 bool video_picture_bind(Video *v, const VideoPicture *b)
@@ -191,6 +202,79 @@ static void picture_pixel(const Video *v, Framebuffer *fb, const Rgb8 *lut,
     fb->picture_pixels++;
 }
 
+/* (build 197) The frame's RGBA at (x, y), NULL outside it. */
+static const u8 *frame_at(const Picture *p, int x, int y)
+{
+    if (x < 0 || y < 0 || x >= p->w || y >= p->h) {
+        return NULL;
+    }
+    return p->rgba + ((size_t)y * (size_t)p->w + (size_t)x) * 4;
+}
+
+static bool rgb_same(Rgb8 a, Rgb8 b)
+{
+    return a.r == b.r && a.g == b.g && a.b == b.b;
+}
+
+/* (build 195; a function of its own since 197) One pixel of a frame
+ * drawn over its tile -- a sprite's (draw_sprite_art) or a cell's: `idx`
+ * the tile's index there, `line` the palette line it is drawn in, (x, y)
+ * the place in frame `p`, `made` the colours the frame was made in for
+ * that line (NULL: none). The index plane takes the tile's index where
+ * the tile draws -- the palette path's reference -- and the colour plane
+ * the frame's colour where the frame draws, so where the two disagree on
+ * drawing the planes disagree, and the colour check says so.
+ *
+ * (build 199) The pixel's entry is the frame's entry map's (the tile's
+ * index for a frame without one, while the tiles are drawn): where an
+ * effect has lit it, the glow; where the line does not hold the colour
+ * the frame was made in there (as loaded: a palette mod, a line not
+ * loaded yet), the line's; else the frame's own. An entry map that said
+ * otherwise than the tile was counted (`entry_strays`, through build 200).
+ *
+ * (build 201) The loader out: no tile under a frame. The frame alone says
+ * where it draws (alpha), the index plane takes the line and its entry
+ * map's entry (every frame of the game's has one; a mod's without one
+ * shows its own colours always, at entry 0), and
+ * `pic` marks the pixel a frame's, so the palette path shows the colour
+ * plane's colour (fb_palette_colour). Through build 200 the tile gave the
+ * index and the colour check held every entry map to it (`entry_strays`,
+ * 0 on every uncovered tick of every route and of
+ * tools/sprite_things_check.py's), so the index plane is what it was
+ * wherever the screen shows anything. */
+static void frame_pixel(const Video *v, Framebuffer *fb, const Rgb8 *lut,
+                        int at, int line, const Picture *p, int x, int y,
+                        const Rgb8 *made)
+{
+    const u8 *q = frame_at(p, x, y);
+    if (q == NULL || q[3] == 0) {
+        return;
+    }
+    u8 e = (p->entries != NULL)
+         ? p->entries[(size_t)y * (size_t)p->w + (size_t)x] : 0;
+    Rgb8 under = fb->rgb[at];
+    int own = line * PAL_ENTRIES + e;
+    Rgb8 c;
+    if (e != 0 && (v->colours.lit & ENTRY_BIT(own)) != 0) {
+        c = lut[own];
+    } else if (e != 0 && made != NULL
+               && !rgb_same(v->colours.picture[own], made[e])) {
+        c = v->colours.picture[own];
+    } else if (q[3] == 255) {
+        c.r = q[0];
+        c.g = q[1];
+        c.b = q[2];
+    } else {
+        c.r = (u8)((q[0] * q[3] + under.r * (255 - q[3]) + 127) / 255);
+        c.g = (u8)((q[1] * q[3] + under.g * (255 - q[3]) + 127) / 255);
+        c.b = (u8)((q[2] * q[3] + under.b * (255 - q[3]) + 127) / 255);
+    }
+    fb->px[at]  = (u8)own;
+    fb->rgb[at] = c;
+    fb->pic[at] = FB_PIC_FRAME;
+    fb->sprite_pixels++;
+}
+
 static void draw_plane(const Video *v, Framebuffer *fb, const Rgb8 *lut,
                        LayerId layer, bool want_prio)
 {
@@ -220,6 +304,27 @@ static void draw_plane(const Video *v, Framebuffer *fb, const Rgb8 *lut,
                 continue;
             }
 
+            /* (build 197) A cell that names its frame (VideoCellArt): the
+             * frame's colour over the tile's index, as a sprite's; a pixel
+             * the reveal mask hides draws nothing. (build 201) The frame
+             * alone: its tile is not read. */
+            if (cell->art != 0 && cell->art <= v->cell_art_count) {
+                const VideoCellArt *a = &v->cell_art[cell->art - 1];
+                int hx = cell->flip_h ? TILE_W - 1 - wx % TILE_W
+                                      : wx % TILE_W;
+                int hy = cell->flip_v ? TILE_H - 1 - ty : ty;
+                if (((a->hidden >> (hy * TILE_W + hx)) & 1) != 0) {
+                    continue;
+                }
+                int dc = ((col - a->col) % PLANE_COLS + PLANE_COLS)
+                         % PLANE_COLS;
+                int dr = ((row - a->row) % v->plane_rows + v->plane_rows)
+                         % v->plane_rows;
+                frame_pixel(v, fb, lut, py * SCREEN_W + px, cell->pal,
+                            a->art, a->art_x + dc * TILE_W + wx % TILE_W,
+                            a->art_y + dr * TILE_H + ty, a->art_made);
+                continue;
+            }
             u8 idx = tile_pixel(v->tileset, cell->tile, wx % TILE_W, ty,
                                 cell->flip_h, cell->flip_v);
             if (pictures) {
@@ -252,12 +357,53 @@ static void draw_plane(const Video *v, Framebuffer *fb, const Rgb8 *lut,
     }
 }
 
+/* (build 195) A sprite that names its frame (Sprite's `art`): each pixel's
+ * colour from the frame where the frame draws, its index from the tile
+ * where the tile draws -- the palette path's reference -- so where the
+ * two disagree on drawing the planes disagree, and the colour check says
+ * so. A pixel whose entry an effect has lit shows the glow, as the
+ * tile's would; one the reveal mask hides draws nothing. (build 201) The
+ * frame alone, through its entry map (frame_pixel): its tiles are not
+ * read. */
+static void draw_sprite_art(const Video *v, Framebuffer *fb, const Rgb8 *lut,
+                            const Sprite *s)
+{
+    const Picture *p = s->art;
+    int w = s->w * TILE_W;
+    int h = s->h * TILE_H;
+
+    for (int dy = 0; dy < h; dy++) {
+        int py = s->y + dy;
+        if (py < 0 || py >= SCREEN_H) {
+            continue;
+        }
+        for (int dx = 0; dx < w; dx++) {
+            int px = s->x + dx;
+            if (px < 0 || px >= SCREEN_W) {
+                continue;
+            }
+            int sx = s->flip_h ? (w - 1 - dx) : dx;
+            int sy = s->flip_v ? (h - 1 - dy) : dy;
+            int bit = (sy % TILE_H) * TILE_W + sx % TILE_W;
+            if (((s->hidden >> bit) & 1) != 0) {
+                continue;
+            }
+            frame_pixel(v, fb, lut, py * SCREEN_W + px, s->pal, p,
+                        s->art_x + dx, s->art_y + dy, s->art_made);
+        }
+    }
+}
+
 static void draw_sprite(const Video *v, Framebuffer *fb, const Rgb8 *lut,
                         const Sprite *s)
 {
     int w = s->w * TILE_W;
     int h = s->h * TILE_H;
 
+    if (s->art != NULL) {
+        draw_sprite_art(v, fb, lut, s);
+        return;
+    }
     for (int dy = 0; dy < h; dy++) {
         int py = s->y + dy;
         if (py < 0 || py >= SCREEN_H) {
@@ -396,6 +542,12 @@ void video_backdrop(Video *v, Cram c)
 static Rgb8 entry_colour(const VideoColours *k, int e)
 {
     return ((k->lit & ENTRY_BIT(e)) != 0) ? k->glow[e] : k->picture[e];
+}
+
+const Rgb8 *video_line_colours(const Video *v, int line)
+{
+    return (line >= 0 && line < PAL_LINES)
+         ? &v->colours.picture[line * PAL_ENTRIES] : NULL;
 }
 
 bool video_backdrop_is(const Video *v, Cram c)
@@ -664,6 +816,7 @@ void video_compose(const Video *v, Framebuffer *fb)
                                                  : NULL;
     }
     fb->picture_pixels = 0;
+    fb->sprite_pixels  = 0;     /* (build 195) */
 
     draw_plane(v, fb, lut, LAYER_B, false);
     draw_plane(v, fb, lut, LAYER_A, false);
@@ -689,7 +842,8 @@ FbDraw fb_draw_from_env(void)
 Rgb8 fb_palette_colour(const Framebuffer *fb, const Palette *pal, int i)
 {
     /* (build 146a) A picture's pixel has no tile and no palette entry
-     * behind it: its colour is the colour plane's. */
+     * behind it: its colour is the colour plane's. (build 201) A sprite
+     * frame's (FB_PIC_FRAME) the same. */
     if (fb->pic[i] != 0) {
         return fb->rgb[i];
     }

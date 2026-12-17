@@ -24,7 +24,7 @@ outside the tree): (165) JAPANESE.
 
 RETRANSLATED is Excalibur_Z's work: *Phantasy Star II: English
 Retranslation* (github.com/ExcalZ/ps2-retranslation, read at commit
-061e1f5) -- the script made anew from the Japanese, the names and the
+061e1f5; (build 204) the same files from 6e1e643, his v1.0.6) -- the script made anew from the Japanese, the names and the
 glossary they follow, and the proportional font, the mixed-case face of
 his Phantasy Star III and IV retranslations. The port's layout for his
 longer words -- the wide battle box, the wider technique windows,
@@ -132,7 +132,8 @@ The script files write those bytes as `{47}`, as the stock files do.
 ## His text, converted
 
 `tools/import_retranslation.py RETRANSLATION` writes the folder from a
-checkout of his repository (163: commit 061e1f5). It reads data only --
+checkout of his repository (163: commit 061e1f5; (204) at 6e1e643 every
+file the same but lang.json's commit). It reads data only --
 `work/dialogue.json`, `work/script.json`, `LICENSE`, and the glyph table of
 `tools/vwfmixed.py`, parsed with `ast`, never imported -- so nothing of his
 runs. His notation maps one to one onto the port's: `{BR}` a line,
@@ -374,8 +375,9 @@ cartridge's, in its font, with its dakuten and handakuten.
 
 (build 186) A copy of the game without `assets/lang/ja/` offers to make
 it when LANGUAGE closes on JAPANESE, or settings.json names it: a window
-takes the Japanese cartridge and the retranslation (a checkout, or
-GitHub's "Download ZIP", whose comment gives `--commit` below) and makes
+takes the Japanese cartridge and the retranslation (a checkout,
+GitHub's "Download ZIP", or that zip unpacked: (build 204) any commit
+whose text is the proved one's makes the proved files) and makes
 the language's files from them ((build 193) in C, in the game; until 192
 by running `tools/make_assets.py`; docs/first_start.md).
 

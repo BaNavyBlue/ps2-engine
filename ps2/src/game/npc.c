@@ -2,6 +2,7 @@
 #include "rom_ids.h"
 #include "script_ids.h"
 
+#include "../core/art.h"
 #include "../core/json.h"
 #include "gamedata.h"
 
@@ -22,30 +23,17 @@ typedef struct {
     int object, interaction, index, x, y;
 } Placement;
 
+/* (build 201) A level's art list (level_sprites.json's "art_list", the
+ * people art LoadLevelData decompresses to VRAM) is not read: the sprites
+ * are drawn from their frames, and no sprite art goes to the tile pool. */
 typedef struct {
-    int       art_list;
     int       count;
     Placement at[NPC_MAX];
 } LevelPeople;
 
-typedef struct {
-    char    label[24];
-    TileSet tiles;
-} PeopleArt;
-
-typedef struct {
-    int count;
-    int art[NPC_LIST_ART];      /* index into g_art */
-    int tile[NPC_LIST_ART];
-} ArtList;
-
 static NpcType     g_type[NPC_TYPES_MAX];
 static int         g_type_count;
 static LevelPeople g_level[NPC_LEVELS_MAX];
-static PeopleArt   g_art[NPC_ART_MAX];
-static int         g_art_count;
-static ArtList     g_list[NPC_LISTS_MAX];
-static int         g_list_count;
 
 static u8  g_talk_after[256], g_talk_before[256], g_talk_later[256];
 static int g_talk_after_n, g_talk_before_n, g_talk_later_n;
@@ -82,27 +70,6 @@ static const s16 BOX_BEFORE[4] = { 0x78, 0xFE, 0x4E, 0x75 };
 /* ------------------------------------------------------------------ */
 /* Tables                                                             */
 /* ------------------------------------------------------------------ */
-
-static int art_index(const char *label)
-{
-    for (int i = 0; i < g_art_count; i++) {
-        if (strcmp(g_art[i].label, label) == 0) {
-            return i;
-        }
-    }
-    if (g_art_count >= NPC_ART_MAX) {
-        return -1;
-    }
-
-    char path[96];
-    snprintf(path, sizeof path, "assets/tiles/sprite_%s.png", label);
-    PeopleArt *a = &g_art[g_art_count];
-    snprintf(a->label, sizeof a->label, "%s", label);
-    if (!tileset_load(&a->tiles, path)) {
-        return -1;
-    }
-    return g_art_count++;
-}
 
 static void read_piece(const JsonValue *p, NpcPiece *piece)
 {
@@ -327,23 +294,6 @@ bool npc_load_tables(void)
         }
     }
 
-    g_list_count = 0;
-    const JsonValue *lists = json_get(sprites, "art_lists");
-    for (const JsonValue *l = (lists != NULL) ? lists->child : NULL;
-         l != NULL && g_list_count < NPC_LISTS_MAX; l = l->next) {
-        ArtList *al = &g_list[g_list_count++];
-        al->count = 0;
-        for (const JsonValue *e = l->child;
-             e != NULL && al->count < NPC_LIST_ART; e = e->next) {
-            int a = art_index(json_str(e, "art", ""));
-            if (a >= 0) {
-                al->art[al->count]  = a;
-                al->tile[al->count] = (int)json_int(e, "tile", 0);
-                al->count++;
-            }
-        }
-    }
-
     memset(g_level, 0, sizeof g_level);
     const JsonValue *levels = json_get(sprites, "levels");
     for (const JsonValue *lv = (levels != NULL) ? levels->child : NULL;
@@ -353,7 +303,6 @@ bool npc_load_tables(void)
             continue;
         }
         LevelPeople *lp = &g_level[index];
-        lp->art_list = (int)json_int(lv, "art_list", 0);
 
         const JsonValue *objects = json_get(lv, "objects");
         for (const JsonValue *o = (objects != NULL) ? objects->child : NULL;
@@ -483,8 +432,7 @@ Npc *npc_jet_scooter(NpcSet *set)
     return n;
 }
 
-void npc_spawn(NpcSet *set, int level_index, int level_type, const u8 *c700,
-               TileSet *vram)
+void npc_spawn(NpcSet *set, int level_index, int level_type, const u8 *c700)
 {
     memset(set, 0, sizeof *set);
     set->d6          = -1;
@@ -495,13 +443,6 @@ void npc_spawn(NpcSet *set, int level_index, int level_type, const u8 *c700,
         return;
     }
     const LevelPeople *lp = &g_level[level_index];
-
-    if (lp->art_list < g_list_count) {
-        const ArtList *al = &g_list[lp->art_list];
-        for (int i = 0; i < al->count; i++) {
-            tileset_place(vram, &g_art[al->art[i]].tiles, al->tile[i]);
-        }
-    }
 
     for (int i = 0; i < lp->count; i++) {
         const Placement *pl = &lp->at[i];
@@ -2357,9 +2298,17 @@ u16 npc_dialogue_script(int index, bool past_climatrol, int cap)
 /* Drawing                                                            */
 /* ------------------------------------------------------------------ */
 
+/* (build 195) `art` is the frame the piece is part of (art.h's
+ * art_object_frame; NULL: its tiles alone): the piece shows the part of
+ * it at the frame's anchor plus the piece's offset; (build 199) `made`
+ * the colours the frame was made in. (build 201) The level's people art
+ * is not in the tile pool: a piece with no frame is not drawn. */
 static void push_piece(const Npc *n, const NpcPiece *p, int tile, int line,
-                       Video *v)
+                       const Picture *art, const Rgb8 *made, Video *v)
 {
+    if (art == NULL) {
+        return;
+    }
     Sprite s;
     memset(&s, 0, sizeof s);
     s.x      = (s16)(n->screen_x - SPRITE_BIAS + p->x);
@@ -2370,6 +2319,10 @@ static void push_piece(const Npc *n, const NpcPiece *p, int tile, int line,
     s.pal    = (u8)line;
     s.flip_h = p->flip_h;
     s.flip_v = p->flip_v;
+    s.art    = art;
+    s.art_x  = (s16)(art->anchor_x + p->x);
+    s.art_y  = (s16)(art->anchor_y + p->y);
+    s.art_made = made;
     video_sprite_push(v, &s);
 }
 
@@ -2379,20 +2332,33 @@ void npc_push_sprite(const Npc *n, Video *v)
         return;
     }
     if (n->chest != NULL) {
+        /* (build 195) A chest's alt frames are its picture's 2 and 3. */
         const NpcChestType *ct = n->chest;
         int f = n->frame & 1;
         int count = n->alt ? ct->alt_pieces[f] : ct->pieces[f];
+        const Rgb8 *made = NULL;
+        const Picture *art = art_object_frame(ct->object,
+                                              n->alt ? 2 + f : f,
+                                              video_line_colours(v, ct->line),
+                                              &made);
         for (int i = 0; i < count; i++) {
             push_piece(n, n->alt ? &ct->alt_frame[f][i] : &ct->frame[f][i],
-                       ct->tile, ct->line, v);
+                       ct->tile, ct->line, art, made, v);
         }
         return;
     }
     if (n->scene != NULL) {
         const NpcSceneType *st = n->scene;
         int f = (n->frame >= 0 && n->frame < st->frames) ? n->frame : 0;
+        /* (build 196) A scene object in lines 2 and 3 is shown from
+         * the frames made in the colours its line holds: the level's. */
+        const Rgb8 *made = NULL;
+        const Picture *art = art_object_frame(st->object, f,
+                                              video_line_colours(v, st->line),
+                                              &made);
         for (int i = 0; i < st->pieces[f]; i++) {
-            push_piece(n, &st->frame[f][i], st->tile, st->line, v);
+            push_piece(n, &st->frame[f][i], st->tile, st->line, art, made,
+                       v);
         }
         return;
     }
@@ -2400,8 +2366,13 @@ void npc_push_sprite(const Npc *n, Video *v)
         return;
     }
     int f = n->frame % NPC_FRAMES;
+    const Rgb8 *made = NULL;
+    const Picture *art = art_object_frame(n->type->object, f,
+                                          video_line_colours(v,
+                                                             n->type->line),
+                                          &made);
     for (int i = 0; i < n->type->pieces[f]; i++) {
         push_piece(n, &n->type->frame[f][i], n->type->tile, n->type->line,
-                   v);
+                   art, made, v);
     }
 }

@@ -59,6 +59,12 @@ JP_CHARMAP = 0x129C8        # VDPCharacterMaps: a code's (upper, lower) tiles
 JP_WINDOWS = 0x13568
 WIN_NAME_INPUT = 0x24
 CODES = 0xD0                # the map's entries
+# (build 204) lang.json's "source": the files the text is read from, not
+# the commit, so the same text from any commit is the same file, which the
+# proved list holds (186-203 named the commit: a newer one, or a copy
+# naming none, made lang.json differ from the proved one).
+JP_SOURCE = ("ps2-retranslation's work/dialogue.json and work/script.json; "
+             "the Japanese cartridge, CRC32 BEC8EB5A")
 DAKUTEN, HANDAKUTEN, BLANK = 0x5B, 0x5C, 0x26
 
 # The JP font sheet's letters by tile (Excalibur_Z's tools/ps2text.py,
@@ -325,35 +331,12 @@ def write_names(repo, out, charset):
     return names
 
 
-def commit_of(repo):
-    head = repo / ".git" / "HEAD"
-    if not head.exists():
-        return ""
-    ref = head.read_text().strip()
-    if not ref.startswith("ref: "):
-        return ref
-    path = repo / ".git" / ref[5:]
-    if path.exists():
-        return path.read_text().strip()
-    packed = repo / ".git" / "packed-refs"
-    for line in packed.read_text().splitlines() if packed.exists() else []:
-        if line.endswith(" " + ref[5:]):
-            return line.split()[0]
-    return ""
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("rom", type=Path, help="the Japanese cartridge, or a zip")
     ap.add_argument("repo", type=Path, help="a ps2-retranslation checkout")
     ap.add_argument("-o", "--out", type=Path,
                     default=ROOT / "assets" / "lang" / "ja")
-    # (build 186) For a copy that is not a git checkout -- GitHub's
-    # "Download ZIP", whose comment is the commit (tools/make_assets.py) --
-    # the commit lang.json names as its source.
-    ap.add_argument("--commit", default="",
-                    help="the retranslation's commit, when REPO is not a "
-                         "git checkout")
     args = ap.parse_args()
 
     rom = read_rom(args.rom)
@@ -374,9 +357,7 @@ def main():
                  "script and tables from Excalibur_Z's retranslation files' "
                  "`jp`, the font and character map from the cartridge "
                  "(docs/languages.md)",
-        "source": "ps2-retranslation " + (commit_of(args.repo)
-                                          or args.commit)
-                  + "; the Japanese cartridge, CRC32 BEC8EB5A",
+        "source": JP_SOURCE,
         "proportional": True,
         "tall": True,
         "font": "font.png",

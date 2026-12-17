@@ -19,8 +19,10 @@ display's last step, the same horizontal squeeze every native frame gets
 today; the art stays on the native pixel grid, 9 x 9 HD pixels for each.
 
 Nothing here is in the game yet, and nothing goes into `assets/art_hd/`
-until the owner wants a picture there: the HD compose (asset_format.md,
-step 3) waits for art he has chosen.
+until the owner wants a picture there: the HD compose (laying HD
+pictures over the native ones) waits for art he has chosen. That is the
+only thing waiting. The native pictures (asset_format.md's steps 3 to 5:
+the sprites, the world maps, the windows and the font) wait on no one.
 
 ## The machine (C:\AI, outside every repository)
 

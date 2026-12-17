@@ -128,8 +128,9 @@ static u64         g_dissolve_hidden;
  * Tyler and the monitor over TylerSpaceshipArt. The two maps from art/
  * .bin files are optional: without them (make extract-nametables needs
  * ART_DIR) those two rectangles stay blank. (build 151) The fight and the
- * help are their pictures, their art not loaded. */
-static TileSet     g_tyler_art;
+ * help are their pictures, their art not loaded. (build 201) Tyler's art
+ * neither: the monitor view is its picture, the monitor's explosion its
+ * frames. */
 static Nametable   g_help_map, g_tyler_portrait_map, g_tyler_monitor_map;
 /* loc_8364: Lutz at tile 1 under LutzPortraitTileInd (a binclude: made
  * only with ART_DIR), plane A row 2 column 5, palette $3B in line 3.
@@ -153,13 +154,13 @@ static struct {
 
 /* Building_Roof's flight (loc_C58A, ps2.asm:18105; build 84): the planet,
  * loc_71362 at tile 1 under loc_716BA (6x6, plane B row 7 col 22), and
- * Obj_Spaceship ($44) in $EC00 with loc_71702's art at tile $400. */
+ * Obj_Spaceship ($44) in $EC00 with loc_71702's art at tile $400 --
+ * (build 201) its frames, the art not placed. */
 #define SPACESHIP_OBJECT    0x44
 #define TILE_FLIGHT_SHIP    0x400   /* $40000002 -> VRAM $8000 */
 #define FLIGHT_PLANET_COL   22      /* $63AC0003 -> plane B $E3AC */
 #define FLIGHT_PLANET_ROW   7
 #define FLIGHT_TIMER        0x78    /* demo_timer, VBlankSub_04_08 */
-static TileSet   g_ship_art;
 static Nametable g_planet_map;          /* (build 148) its picture's art */
 static struct {
     bool live;
@@ -190,7 +191,47 @@ static Palette     g_fx_target;
 #define CHAR_FRAME_TILES 8       /* one 16x32 frame */
 #define CHAR_ART_TILES   72      /* nine frames a character */
 
-static TileSet g_walk_art;          /* loc_2B1F0, all party members */
+/* (build 195) The walk frame each party slot shows (render_walker): what
+ * the level loop last sent it -- a character and a walk frame (0-11, the
+ * picture's number) -- kept where nothing sends (the game over over the
+ * map), and forgotten with the tiles (vram_clear). (build 201) Every slot
+ * a walker is drawn in: the party's four, and the Earthmen's last step's
+ * cast in slots 1-6 (ENDING_CAST, below), whose slots 4-6 were drawn from
+ * the tiles sent there until the tiles went. */
+#define WALKER_SLOTS     7
+#define WALK_FRAMES      12
+static struct {
+    bool sent;
+    int  member;
+    int  frame;
+} g_slot_shows[WALKER_SLOTS];
+
+/* (build 195) The game over's erase (gameover_erase_step) as a reveal
+ * mask: the places it has taken from every tile below $5C0, so the map's
+ * sprites drawn from their frames lose them too (render_gameover). */
+#define GAMEOVER_ERASE_TILES 0x5C0
+static u64 g_erase_hidden;
+
+/* (build 195) Every tile blank, and the party's slots with them: no walk
+ * frame shown until the level loop sends one. */
+static void vram_clear(void)
+{
+    tileset_clear(&g_vram);
+    memset(g_slot_shows, 0, sizeof g_slot_shows);
+}
+
+/* (build 195) The erase so far on the sprites drawn from their frames, as
+ * on their tiles: those whose tiles it reaches. */
+static void erase_sprites(Video *v)
+{
+    for (int i = 0; i < v->sprite_count; i++) {
+        Sprite *s = &v->sprite[i];
+        if (s->art != NULL && s->tile < GAMEOVER_ERASE_TILES) {
+            s->hidden |= g_erase_hidden;
+        }
+    }
+}
+
 static Walk    g_walk;
 static WalkExits g_exits;            /* loc_28546 */
 static NpcSet  g_npcs;              /* $FFFFE800: the townspeople */
@@ -225,6 +266,8 @@ static s16     g_people_timer;     /* $FFFFDE5E in ObjType_People's $85 */
  * following-character object with the standing routine: the party's own
  * followers in their slots first, then the ones left behind. */
 #define ENDING_CAST 6
+_Static_assert(1 + ENDING_CAST <= WALKER_SLOTS,
+               "the cast's slots 1..ENDING_CAST each keep their walk frame");
 typedef struct {
     int member;             /* character id, or -1 for nobody */
     s16 x, y;               /* world position, feet centre */
@@ -402,6 +445,7 @@ static Level    g_level;
 static BlockSet g_blocks;
 static TileSet  g_level_art;
 static TileSet  g_level_mist_art;   /* (build 141b) loc_412F8 */
+static TileSet  g_level_noah_stars_art;   /* (build 203) loc_39E9C */
 static char     g_level_stem[64];
 static bool     g_level_ready;
 
@@ -623,22 +667,20 @@ static bool load_assets(Video *video)
                         "assets/nametables/DreamWakingTileInd.tmx")      && ok;
     ok = nametable_load(&g_help_map,
                         "assets/nametables/DreamHelpTileInd.tmx")        && ok;
-    ok = tileset_load(&g_ship_art, "assets/tiles/SpaceshipArt.png")      && ok;
     ok = nametable_load(&g_planet_map,
                         "assets/nametables/SpaceshipPlanetTileInd.tmx")  && ok;
-    ok = tileset_load(&g_tyler_art,
-                      "assets/tiles/tyler_spaceship_art.png")            && ok;
     g_tyler_portrait_ok = load_optional_nametable(&g_tyler_portrait_map,
                         "assets/nametables/TylerPortraitTileInd.tmx");
     g_tyler_monitor_ok  = load_optional_nametable(&g_tyler_monitor_map,
                         "assets/nametables/TylerSpcshp_MonitorTileInd.tmx");
     g_lutz_map_ok = load_optional_nametable(&g_lutz_map,
                         "assets/nametables/LutzPortraitTileInd.tmx");
-    ok = tileset_load(&g_walk_art, "assets/tiles/CharWalkArt.png")       && ok;
     ok = walk_load_exits(&g_exits, "assets/levels/exits.json")           && ok;
     ok = load_building_tables()                                          && ok;
     /* (build 142) The portraits as pictures (assets/art/portraits). */
     ok = art_portraits_load()                                            && ok;
+    /* (build 195) The sprites as pictures (assets/art/sprites.json). */
+    ok = art_sprites_load()                                              && ok;
     /* (build 147) The cut-scene pictures (assets/art/scenes). */
     g_lutz_picture = art_scene("lutz");
     ok = (g_lutz_picture != NULL)                                        && ok;
@@ -751,7 +793,7 @@ static void enter_sega(Game *g)
      * tile, blank, is what the ROM's load leaves at tile 0, which every
      * empty cell names; VRAM cleared keeps it so. The sweep still runs
      * on line 0's entries 2-12, which the picture's slot map names. */
-    tileset_clear(&g_vram);
+    vram_clear();
     video_colours_clear(g->video, &g->video->palette);
 
     g->demo_timer       = SEGA_DURATION;
@@ -766,7 +808,7 @@ static void enter_title(Game *g)
      * Re-entering without it leaves the figures and logo from the last
      * visit resident, so they show fully drawn until the dissolve phase
      * blanks them again. */
-    tileset_clear(&g_vram);
+    vram_clear();
 
     tileset_place(&g_vram, &g_copyright, TILE_COPYRIGHT);
     tileset_place(&g_vram, &g_font,      TILE_FONT);
@@ -976,6 +1018,33 @@ static void level_mist(Game *g)
     mist.count = (mist.count < LEVEL_MIST_TILES) ? mist.count
                                                  : LEVEL_MIST_TILES;
     tileset_place(&g_vram, &mist, LEVEL_MIST_TILE);
+}
+
+/* LoadLevelData's next step (ps2.asm:13383, loc_923C): on every level from
+ * NoahGroundF on, whatever the tileset, loc_39E9C's six tiles go to VRAM
+ * $1E20 (the VDP command $5E200000), tiles $F1-$F6: Noah's star field.
+ * They are the tiles of blocks 69 and 70 of tileset 6, which Noah's plane
+ * B backdrop is drawn from alone, in line 3 -- entries 3, 8 and 10, the
+ * three cycle_glow twinkles there, the backdrop drifting up
+ * (level_walk_rest). Until build 203 the port did not place them and drew
+ * that backdrop empty: the backdrop's black, no stars. */
+#define LEVEL_NOAH_STARS_TILE  0xF1
+#define LEVEL_NOAH_STARS_TILES 6
+
+static void level_noah_stars(void)
+{
+    if (g_level.index < LEVEL_NOAH_GROUND_F) {
+        return;
+    }
+    if (g_level_noah_stars_art.count == 0) {
+        tileset_load(&g_level_noah_stars_art,
+                     "assets/tiles/level_noah_stars.png");
+    }
+    /* The six tiles alone: the sheet's padding to a full row is not art. */
+    TileSet stars = g_level_noah_stars_art;
+    stars.count = (stars.count < LEVEL_NOAH_STARS_TILES)
+                ? stars.count : LEVEL_NOAH_STARS_TILES;
+    tileset_place(&g_vram, &stars, LEVEL_NOAH_STARS_TILE);
 }
 
 static Nametable g_scene_map[2];        /* loc_AF4EA, loc_AF7FA */
@@ -1201,7 +1270,7 @@ static void level_scene_camera(Game *g)
  * way VRAM is cleared, the font goes to $500 and the title palette loads. */
 static void enter_intro(Game *g)
 {
-    tileset_clear(&g_vram);
+    vram_clear();
     tileset_place(&g_vram, &g_font, TILE_FONT);
     video_colours_clear(g->video, &g->video->palette);
     video_colours_load(g->video, &g->video->palette, 0, PALETTE_TITLE_SCREEN);
@@ -1537,7 +1606,7 @@ static void enter_level_walk(Game *g)
                         "extract-collision, then make manifest\n");
     }
 
-    tileset_clear(&g_vram);
+    vram_clear();
     tileset_place(&g_vram, &g_level_art, 0);
     tileset_place(&g_vram, &g_font, TILE_FONT);
 
@@ -1549,11 +1618,12 @@ static void enter_level_walk(Game *g)
     /* LevelScreen sets $24 = 3, facing down. level_type is $FFFFF710,
      * the low nibble of the level record's first byte, which is also
      * the tileset number. */
-    /* LoadLevelData decompresses the level's people art; then
+    /* LoadLevelData decompresses the level's people art -- (build 201) not
+     * here: the sprites are drawn from their frames -- then
      * LoadSpritesInLevel fills $FFFFE800 from LevelSpriteData. */
-    npc_spawn(&g_npcs, g_data.level_index, g_level.tileset, g_data.c700,
-              &g_vram);
+    npc_spawn(&g_npcs, g_data.level_index, g_level.tileset, g_data.c700);
     level_mist(g);
+    level_noah_stars();
     g_walk.npcs  = &g_npcs;
     g_npcs.jet_scooter = &g_data.jet_scooter;
 
@@ -1911,7 +1981,7 @@ static void enter_level(Game *g)
 
     /* LoadLevelData sends the Nemesis tile art to VDP address 0, so the
      * block definitions index the tileset from tile 0. */
-    tileset_clear(&g_vram);
+    vram_clear();
     tileset_place(&g_vram, &g_level_art, 0);
 
     /* FontsIconsArt at $500, the same place every other screen puts it,
@@ -1925,6 +1995,7 @@ static void enter_level(Game *g)
     video_colours_load(g->video, &g->video->palette, 0, PALETTE_FIELD_COMMON);
     video_colours_load(g->video, &g->video->palette, 2, g_level.palette);
     level_mist(g);
+    level_noah_stars();
 
     /* No music is queued. MoveToOpeningScreen writes $82 straight into
      * the last-sound latch at $FFFFF640 without going through the sound
@@ -4562,7 +4633,7 @@ static u16         g_flight_timer;     /* demo_timer */
 static void enter_building(Game *g)
 {
 
-    tileset_clear(&g_vram);
+    vram_clear();
     tileset_place(&g_vram, &g_font, TILE_FONT);
     /* BuildingScreen's library case (loc_8304): LibrGraphPortArt and its
      * palette where Rolf's portrait would go. */
@@ -4757,8 +4828,8 @@ static void dream_erase_step(int order_index);
  * ROM ORs into tiles loc_6C54 left blank, so a copy is the same) or
  * loc_6C54's loc_6CA4 (a byte of every tile each frame, 32 times).
  * (build 151) The fight and the help are pictures: their dissolves are the
- * reveal mask's alone. Tyler's art (the monitor view, only ever dissolved
- * in) is still tiles. */
+ * reveal mask's alone. (build 201) And the monitor view: Tyler's art is
+ * not placed (the view is its picture, through the mask since 152). */
 static bool picture_fx_step(void)
 {
     if (g_bstate.fx == BUILDING_FX_IN) {
@@ -4768,10 +4839,6 @@ static bool picture_fx_step(void)
         g_tyler_fx_gate = FADE_GATE;
         if (g_tyler_fx_step < g_fade_order.count) {
             int pixel = g_fade_order.value[g_tyler_fx_step];
-            if (g_bstate.fx_art == TYLER_VIEW_MONITOR) {
-                tileset_reveal_pixel(&g_vram, &g_tyler_art, TILE_DREAM,
-                                     g_bstate.fx_tiles, pixel);
-            }
             g_dissolve_hidden &= ~((u64)1 << pixel);
         }
         g_tyler_fx_step++;
@@ -4851,7 +4918,8 @@ static void spaceship_tick(void)
  * PaletteFadeTo, which zeroes all 64 live entries first. */
 static void flight_begin(Game *g)
 {
-    tileset_place(&g_vram, &g_ship_art, TILE_FLIGHT_SHIP);
+    /* (build 201) The ship's art is not placed (its frames draw it); the
+     * game still notes that the ROM's put it over the portrait's tiles. */
     g_portrait_loaded = 0;      /* (build 142) the ship is at $400 now */
     memset(&g_ship, 0, sizeof g_ship);
     g_ship.live = true;
@@ -5146,6 +5214,16 @@ static void render_tyler(Game *g)
         return;
     }
     int f = g_monitor_expl.frame;
+    /* (build 196) Its frame (assets/art/objects/monitor_explosion), made
+     * in line 3 of Tyler's palette ($2A). */
+    const Rgb8 *made = NULL;
+    const Picture *art = art_object_frame(MONITOR_EXPL_OBJECT, f,
+                                          video_line_colours(g->video,
+                                                             st->line),
+                                          &made);
+    if (art == NULL) {
+        return;         /* (build 201) no tiles under it */
+    }
     for (int i = 0; i < st->pieces[f]; i++) {
         const NpcPiece *p = &st->frame[f][i];
         Sprite sp;
@@ -5158,6 +5236,10 @@ static void render_tyler(Game *g)
         sp.pal    = (u8)st->line;
         sp.flip_h = p->flip_h;
         sp.flip_v = p->flip_v;
+        sp.art    = art;
+        sp.art_x  = (s16)(art->anchor_x + p->x);
+        sp.art_y  = (s16)(art->anchor_y + p->y);
+        sp.art_made = made;
         video_sprite_push(g->video, &sp);
     }
 }
@@ -5177,6 +5259,16 @@ static void render_flight(Game *g)
         return;
     }
     int f = g_ship.frame;
+    /* (build 196) Its frame (assets/art/objects/spaceship), made in the
+     * flight's palette ($3C) in line 2. */
+    const Rgb8 *made = NULL;
+    const Picture *art = art_object_frame(SPACESHIP_OBJECT, f,
+                                          video_line_colours(g->video,
+                                                             st->line),
+                                          &made);
+    if (art == NULL) {
+        return;         /* (build 201) no tiles under it */
+    }
     for (int i = 0; i < st->pieces[f]; i++) {
         const NpcPiece *p = &st->frame[f][i];
         Sprite sp;
@@ -5189,6 +5281,10 @@ static void render_flight(Game *g)
         sp.pal    = (u8)st->line;
         sp.flip_h = p->flip_h;
         sp.flip_v = p->flip_v;
+        sp.art    = art;
+        sp.art_x  = (s16)(art->anchor_x + p->x);
+        sp.art_y  = (s16)(art->anchor_y + p->y);
+        sp.art_made = made;
         video_sprite_push(g->video, &sp);
     }
 }
@@ -5228,7 +5324,7 @@ static Nametable g_mother_brain_picture;   /* loc_AE8A0 */
  * drawn with the display still off. */
 static void enter_battle(Game *g)
 {
-    tileset_clear(&g_vram);
+    vram_clear();
     tileset_place(&g_vram, &g_font, TILE_FONT);
 
     /* (build 148) The floor is its picture (g_battle_floor_picture): its
@@ -5359,6 +5455,7 @@ static void begin_gameover(Game *g, ScreenId over)
 {
     g_go_over         = over;
     g->screen         = SCREEN_GAMEOVER;
+    g_erase_hidden    = 0;                      /* (build 195) */
     g->screen_entered = false;
     g->fade           = FADE_NONE;
 }
@@ -5410,6 +5507,7 @@ static void gameover_erase_step(int order_index)
     /* (build 155) The enemy art's tiles are among them: its reveal mask
      * loses the byte too (Mother Brain's star field is drawn through it). */
     g_battle.art_hidden |= (u64)3 << pixel;
+    g_erase_hidden      |= (u64)3 << pixel;      /* (build 195) */
     for (int i = 0; i < 0x5C0 && i < g_vram.count; i++) {
         g_vram.tiles[i].px[pixel]     = 0;
         g_vram.tiles[i].px[pixel + 1] = 0;
@@ -5433,7 +5531,7 @@ static void tick_gameover(Game *g)
                 /* The screen rebuilt with the display off: the font by
                  * DrawArtTiles2, colour 11 (the window fill) cleared, so
                  * the message sits on the picture with no box. */
-                tileset_clear(&g_vram);
+                vram_clear();
                 tileset_place_clearing(&g_vram, &g_font, TILE_FONT,
                                        FONT_FILL_COLOUR);
                 gameover_setup_windows(g);
@@ -5488,6 +5586,8 @@ static void render_gameover(Game *g)
         } else {
             render_battle(g);
         }
+        /* (build 195) The erase on the sprites drawn from frames. */
+        erase_sprites(g->video);
         return;
     }
     nametable_draw(g->video, LAYER_B, &g_gameover_b, 0, 0);
@@ -5796,7 +5896,9 @@ static void draw_message(Game *g, int entry, int first, int last)
 /* RenderCharSprites (ps2.asm:26657) copies the current frame's eight
  * tiles to VRAM every field rather than keeping a character's whole set
  * there; BuildSprites then draws Map 12B58, one 2x4 piece hung from the
- * feet: y - $20, x - 8. */
+ * feet: y - $20, x - 8. (build 201) No tiles are copied: the slot keeps
+ * the frame the ROM would have sent (g_slot_shows), and the sprite is
+ * drawn from it -- or not at all, with none. */
 static void render_walker(Game *g, int member, int slot, int frame,
                           int screen_x, int screen_y)
 {
@@ -5818,18 +5920,19 @@ static void render_walker(Game *g, int member, int slot, int frame,
     };
     member %= GD_CHARS;
 
-    int src = CHAR_ART[member].art * CHAR_ART_TILES + walk_frame_tiles(frame);
     int dst = TILE_CHARS + slot * CHAR_FRAME_TILES;
 
     /* The level loop's VBlank ($10, loc_5B6E) sends the party's frames
      * from $FFD600 to tile $300. (build 157c) GameOverScreen's ($24) sends
      * only the palette and the sprite table: under its erase, after a
-     * wipe-out on the map, the party's tiles go with the rest. */
+     * wipe-out on the map, the party's tiles go with the rest. (build 201)
+     * What is sent is the frame, noted for the slot (CHAR_ART's `art`
+     * says where its tiles are in CharWalkArt, read no more). */
     if (g->screen == SCREEN_LEVEL) {
-        for (int i = 0; i < CHAR_FRAME_TILES; i++) {
-            if (src + i < g_walk_art.count && dst + i < g_vram.count) {
-                g_vram.tiles[dst + i] = g_walk_art.tiles[src + i];
-            }
+        if (slot >= 0 && slot < WALKER_SLOTS) {
+            g_slot_shows[slot].sent   = true;
+            g_slot_shows[slot].member = member;
+            g_slot_shows[slot].frame  = frame % WALK_FRAMES;
         }
     }
 
@@ -5842,6 +5945,26 @@ static void render_walker(Game *g, int member, int slot, int frame,
     s.h      = 4;
     s.pal    = CHAR_ART[member].line;
     s.flip_h = walk_frame_flipped(frame);
+    /* (build 195) The walk frame the slot shows, as a picture: the one
+     * last sent (g_slot_shows) -- on the map this frame's, elsewhere (the
+     * game over over the map) the pose the party was in. */
+    const Picture *art = NULL;
+    const Rgb8 *made = NULL;
+    if (slot >= 0 && slot < WALKER_SLOTS && g_slot_shows[slot].sent) {
+        art = art_party_frame(g_slot_shows[slot].member,
+                              g_slot_shows[slot].frame, &made);
+    }
+    if (art != NULL) {
+        s.art   = art;
+        s.art_x = (s16)(art->anchor_x - 8);
+        s.art_y = (s16)(art->anchor_y - 0x20);
+        s.art_made = made;
+    }
+    /* (build 201) With no frame, neither the character nor the ring is
+     * drawn: there are no tiles under them. */
+    if (art == NULL) {
+        return;
+    }
 
     /* loc_12B36's frames (loc_12B70, loc_12B80 flipped), on Gaira every
      * other frame: a 16x8 piece at y-16 from tile +$22 ahead of the body,
@@ -5853,15 +5976,31 @@ static void render_walker(Game *g, int member, int slot, int frame,
     Sprite r = s;
     r.w = 2;
     r.h = 1;
+    /* (build 195) The ring's picture: its line's, flipped as the
+     * character is; the front row at its anchor less 16, the back less
+     * 24. */
+    const Rgb8 *ring_made = NULL;
+    const Picture *ring_art = art_ring_frame(r.pal, r.flip_h, &ring_made);
+    r.art = ring_art;
+    r.art_made = ring_made;
+    ring = ring && ring_art != NULL;    /* (build 201) */
     if (ring) {
         r.y    = (s16)(screen_y - 0x80 - 0x10);
         r.tile = (u16)(dst + 0x22);
+        if (ring_art != NULL) {
+            r.art_x = (s16)(ring_art->anchor_x - 8);
+            r.art_y = (s16)(ring_art->anchor_y - 0x10);
+        }
         video_sprite_push(g->video, &r);
     }
     video_sprite_push(g->video, &s);
     if (ring) {
         r.y    = (s16)(screen_y - 0x80 - 0x18);
         r.tile = (u16)(dst + 0x20);
+        if (ring_art != NULL) {
+            r.art_x = (s16)(ring_art->anchor_x - 8);
+            r.art_y = (s16)(ring_art->anchor_y - 0x18);
+        }
         video_sprite_push(g->video, &r);
     }
 }

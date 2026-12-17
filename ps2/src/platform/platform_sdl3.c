@@ -1457,7 +1457,8 @@ static void present_renderer(Platform *p, const Framebuffer *fb,
     } else {
         for (int i = 0; i < SCREEN_W * SCREEN_H; i++) {
             /* (build 146a) A picture's pixel has no entry: its colour is
-             * the colour plane's (fb_palette_colour). */
+             * the colour plane's (fb_palette_colour). (build 201) A sprite
+             * frame's (FB_PIC_FRAME) the same. */
             Rgb8 c = fb->rgb[i];
             p->pixels[i] = (fb->pic[i] != 0)
                          ? ((u32)c.r << 16) | ((u32)c.g << 8) | (u32)c.b

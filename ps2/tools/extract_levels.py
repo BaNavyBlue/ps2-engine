@@ -35,6 +35,10 @@ Output, all of it either a picture or text:
 
     assets/tiles/tileset_<name>.png   the 8x8 tile graphics, indexed PNG (names:
                                       tools/asset_names.py, build 97b)
+    assets/tiles/level_mist.png       (build 141b) the mist at tiles $181-$197
+                                      on tilesets 1, 3 and 6
+    assets/tiles/level_noah_stars.png (build 203) the star field at tiles
+                                      $F1-$F6 from NoahGroundF on
     assets/levels/blocks_<name>.txt   the block definitions, one block per
                                       line, 16 hex nametable entries
     assets/levels/blocks_<name>.png   the same blocks rendered 32x32, which
@@ -479,6 +483,18 @@ def main():
     # and 6 use (tiles $181-$197); game.c's level_mist places it.
     mist, _ = ps2art.decompress(stream(rom, "loc_412F8"))
     ps2png.write_tile_sheet(tile_dir / "level_mist.png", mist,
+                            ps2png.grey_ramp())
+
+    # (build 203) loc_39E9C, Noah's star field: LoadLevelData's loc_923C
+    # (ps2.asm:13383) decompresses it to VRAM $1E20 (the VDP command
+    # $5E200000), tiles $F1-$F6, on every level from NoahGroundF on. They
+    # are the six tiles of blocks 69 and 70 of tileset 6, which Noah's
+    # plane B backdrop is drawn from alone, in line 3 -- entries 3, 8 and
+    # 10, the three the level's colour cycle twinkles. game.c's
+    # level_noah_stars places it; until build 203 the port did not, and
+    # drew that backdrop empty.
+    stars, _ = ps2art.decompress(stream(rom, "loc_39E9C"))
+    ps2png.write_tile_sheet(tile_dir / "level_noah_stars.png", stars,
                             ps2png.grey_ramp())
 
     for index, label in enumerate(labels):

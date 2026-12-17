@@ -4,7 +4,7 @@
  *     ./ps2_extract NAME IMAGE [-o OUT] [--assets DIR] [--map MAP]
  *     ./ps2_extract --list
  *     ./ps2_extract japanese JP_IMAGE RETRANSLATION [-o OUT]
- *                   [--assets DIR] [--commit COMMIT]
+ *                   [--assets DIR]
  *
  *     ./ps2_extract assets FILE... [--ja JP_IMAGE] [--retranslation R]
  *                   [--keep-going] [--game DIR]
@@ -78,7 +78,7 @@ static int usage(void)
     fprintf(stderr, "usage: ps2_extract NAME IMAGE [-o OUT] [--assets DIR] "
                     "[--map MAP]\n       ps2_extract --list\n"
                     "       ps2_extract japanese JP_IMAGE RETRANSLATION "
-                    "[-o OUT] [--assets DIR] [--commit COMMIT]\n"
+                    "[-o OUT] [--assets DIR]\n"
                     "       ps2_extract assets FILE... [--ja JP_IMAGE] "
                     "[--retranslation R] [--keep-going] [--game DIR]\n"
                     "       ps2_extract digest FILE...\n");
@@ -177,8 +177,6 @@ static int japanese(int argc, char **argv)
             a.out = argv[++i];
         } else if (strcmp(argv[i], "--assets") == 0 && more) {
             a.assets = argv[++i];
-        } else if (strcmp(argv[i], "--commit") == 0 && more) {
-            a.commit = argv[++i];
         } else {
             return usage();
         }

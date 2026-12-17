@@ -32,7 +32,7 @@ bool table_load_ramp(WordTable *t, const char *path);
 /* (build 136a) The dissolve order (FadeEffectArray,
  * assets/tables/dissolve_order.json): "order", DISSOLVE_STEPS pixel
  * positions [x, y], each to its byte y * 8 + x -- the pixel's place in the
- * tile, which tileset_reveal_pixel takes. Refuses, naming it, a count
+ * tile, a reveal mask's bit (video.h's `hidden`). Refuses, naming it, a count
  * other than DISSOLVE_STEPS (the dissolves step that many) and a position
  * that is not two whole numbers 0-7. */
 #define DISSOLVE_STEPS 64

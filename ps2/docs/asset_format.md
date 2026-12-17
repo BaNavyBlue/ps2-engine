@@ -107,6 +107,27 @@ port's friendly names (asset_names.py), never ROM labels.
   black; one that paints a checkerboard (GIMP, Krita, Paint.NET) shows
   them as what they are. They stay transparent: made opaque black they
   would hide what the game shows through them.
+- (build 199) **The entry maps.** A sprite frame's `entries`,
+  `<frame>_entries.png` beside it: an indexed PNG of the same size whose
+  index at a pixel is the palette entry (1-15, in the line the frame is
+  drawn in) the frame was drawn with there, 0 where it draws nothing --
+  a slot map for every drawn pixel, made from the tiles by the
+  extractor. With the description's `palette` (every sprite thing has
+  one now; a frame made in another line's colours its own) it keeps the
+  game's colour semantics with no tiles: a pixel shows its own colour
+  while its line holds, at its entry, the colour it was made in, the
+  line's colour otherwise, and an effect's glow where one lights the
+  entry -- Herzog Zwei's rule for its pictures (its sessions 88-89),
+  with the entry from the frame instead of the tile. Why a map and not
+  the colour looked up in the palette: 56 of the 219 things' palettes
+  give one colour to several entries (most often black; Mother Brain's
+  line is all black as loaded, her lights all glow), so the colour does
+  not say the entry. What it gives: a palette mod or an enemy's colours
+  edited in battle.json recolour the frames as they did the tiles; a
+  sprite drawn while its line holds other colours (a battle's first
+  tick from the field, a mansion level's objects before its palette) is
+  drawn exactly as the tiles were; the glow needs no tile. A modder who
+  paints a pixel and wants it kept under any palette sets its entry 0.
 
 ## Each kind
 
@@ -149,8 +170,58 @@ body's cells and the overlays' pieces both draw over the boxes.) That is
 the whole of "parts": no creature combines frames any other way, so no
 creature needs a parts system with anchors.
 
+*As built (build 197).* `assets/art/monsters/<enemy>/`, one folder for
+each of the 126 enemies (the seven no formation places among them),
+named as the port names them (`fire_ant`, `dark_force`,
+`mother_brain`): `<enemy>_<n>.png` for every frame `n` of the enemy's
+map, the number the frame scripts in battle.json use, so the body's
+frames and the overlays' frames are each a picture of their own and
+nothing is baked together (open item 2, as proposed). A frame is what
+the map draws for it, whole -- a block of plane A cells or a set of
+sprite pieces alike -- in the enemy's fifteen colours, cut to its own
+drawn pixels: its own `size`, and its `anchor`, the pixel of the
+object's place (where the game puts the enemy, or its overlay, beside
+it). The description's `size` and `anchor` are the rectangle every
+frame fits in, placed at its anchor, and the place in it. `palette` is
+the line's sixteen colours the frames were made in (the enemy's
+fifteen, entry 0 black); Mother Brain's frames that draw parts of her
+in the next line (`$2000` in their pieces' words: the star field's
+line, which her lights chase) give that line's colours as
+`palette_next`. 2,535 frames, 2,661 files; `sprites.json`'s `monsters`
+names each enemy's folder by its number. The game draws each enemy's
+cells and pieces from the frame its map frame names, through the enemy
+art's reveal mask (the dissolve in, game over's erase), while the line
+it is drawn in holds the frame's colours -- else from the tiles, so an
+edit to an enemy's colours in data/battle.json still recolours it.
+
 **Effects** (weapons' and techniques' effects, the party's battle poses):
 whole frames per object, as monsters.
+
+*As built (build 198).* `assets/art/battle_party/<character>/`, one
+folder for each of the eight (`rolf` ... `shir`): every frame of the
+character's battle map (Map_RolfBattle and the rest, 7 or 8 frames),
+`<character>_<n>.png`, over the character's battle art in its line of
+the battle palette (lines 0 and 1 hold the party's colours), each frame
+cut to its own pixels with its own `size` and `anchor` as a monster's.
+Amy and Shir share their art, as Hugh and Kain do; each is a folder of
+their own. `assets/art/effects/<thing>/`, one folder for each effect
+map in each line it is drawn in: a weapon or technique names a map, an
+art set (WeaponTechArtPtrs, put at tiles $400 and $480 for the action)
+and a palette bit (line 0 or 1), and every art set that draws one map
+draws it over the same tiles (the extractor checks it), so the map and
+its line are what the screen shows -- 30 maps, 31 things: the Slasher's
+attack is drawn in line 0 and, for the AC and Nei Slashers, line 1
+(`slasher_attack_line_0`, `slasher_attack_line_1`). Each is named for
+its map less `Map_` and a `Tech`, `Weapon` or `Wpn` in front (`foi`,
+`zan_cast`, `shift_cast`, the one Res, Shift, Fanbi, Deban and Sak all
+cast with), five by hand (`steel_bar`, `pulse_cannon`, `bowgun`,
+`laco_sword`, `laser_sword`). 8 and 31 things, 477 frames (58 and
+419), 516 files; `sprites.json`'s `battle_party` lists the
+characters' folders by character, its `effects` each map's things (by
+the map's key in data/battle.json). The game draws a character's or
+an effect's pieces from the frame its map frame names while the line
+they are drawn in holds the frame's colours -- else from the tiles, so
+an edit to the battle palette still recolours them.
 
 **World maps** (levels; the owner's "one big sprite sheet"):
 - *Native*: a full-colour **block sheet** per tileset and colour set (the
@@ -174,6 +245,24 @@ whole frames per object, as monsters.
   painted overlay picture for its rectangle. A level with no painting
   draws from HD block sheets, and with none of those, the native sheet
   scaled.
+- *What the native sheets are drawn from* (build 203's survey, before
+  the extractor). The 24 pairs are 24 palettes, each used with one
+  tileset alone, so a pair is named by its palette (`level_guaron`,
+  `level_motavia_towns`). A sheet is the blocks drawn from the tile pool
+  the game has while the level shows: the tileset's art at tile 0; the
+  mist at $181-$197 on tilesets 1, 3 and 6 (build 141b); Noah's stars at
+  $F1-$F6 from NoahGroundF on (build 203, which found the port had never
+  placed them); and a tile animation's frame at its tile -- Motavia's sea
+  at tiles 1-8, two frames, and the underwater passage's at $10E-$11D,
+  three, the latter drawn by tileset 3's block 100, which only that
+  level's map uses. Every tile a block of any level's map names is then
+  one the game places. The colours as loaded: PalettePtrs 2 in lines 0
+  and 1, the level's palette in 2 and 3, and on tilesets 1, 3 and 6 line
+  1's entry 7 made $ECA (the mist's). The blocks draw in lines 2 and 3,
+  and in line 1 for the mist alone. Priority is a cell's, and blocks mix
+  the two (36 of motavia_dungeons' 129 blocks, 27 of the towns' 134,
+  none of dezolis_skure's), so `_over` takes the high cells' pixels. The
+  layout proposed for the extractor is NOTES' ("Next", step 4).
 
 **Windows and the font**: a full-colour sheet of the window parts
 (corners, edges, fill, cursor, icons) and a font sheet with a JSON giving
@@ -271,11 +360,75 @@ From docs/palette_effects.md, kind by kind:
    156: the sheets of the art the pictures replaced leave the tree; the
    extractors read it from the disassembly (tools/disasm_art.py).)
 3. The party, townspeople, objects; monsters and their overlays; effects.
-4. World maps.
+   (Build 195, the first part: the sprites the map draws in the field's
+   two lines (PALETTE_FIELD_COMMON) -- the party's eight characters, the
+   Gaira ring, the twelve kinds of townspeople, the two chests and the
+   fourteen scene objects in those lines -- a picture a frame,
+   `assets/art/{party,people,objects}/<thing>/`, indexed by
+   `assets/art/sprites.json`. Each sprite names its frame (Sprite's
+   `art`, `art_x`, `art_y`): no picture is bound over tile numbers. The
+   compositor takes the colour from the frame and the index from the
+   tile, the tiles still the reference; the colour check holds every
+   sprite pixel to them. Herzog Zwei's session 89 did the same for its
+   units. Build 196, the second part: the scene objects in lines 2 and
+   3, whose colours are the level's or a scene's palette's -- the
+   doors, the pump, the Esper mansion's machines and its shut door, the
+   monitor's explosion, the spaceship, the ending's UFO -- a picture set
+   a colour set: one thing for each palette the object is drawn under
+   (the openable door six, the destroyable door two), named after the
+   palette where there are several; 17 things. Each description gives
+   the sixteen colours of the line its frames were made in (`palette`),
+   and a sprite shows the thing whose colours its line holds
+   (art_object_frame), or its tiles where none does, so a palette mod
+   still recolours them. Build 197, the battle's first part: the
+   monsters, a picture set an enemy, a picture a frame of its map (the
+   body's and the overlays' frames alike, each its own picture: "Each
+   kind", Monsters, as built), drawn cell by cell where a frame is a
+   block of plane A (a cell names its frame: video.h's VideoCellArt) and
+   piece by piece where it is sprites, loaded the first time a battle
+   shows the enemy. Build 198, the battle's rest: the party's battle
+   poses, a picture set a character, and the weapons' and techniques'
+   effects, a picture set an effect map in each line it is drawn in
+   ("Each kind", Effects, as built), drawn piece by piece as the
+   monsters' sprites are, each loaded the first time a battle shows
+   it. Build 199, the loader out's first half: every sprite frame's
+   entry map ("The files", the entry maps) and every thing's `palette`;
+   a sprite always drawn from its frame, through its entry map in the
+   line's colours where its line holds others (until 199 such a sprite
+   was drawn from its tiles); the colour check holds every entry map to
+   the tiles under it on every tick the screen is not covered. Build
+   200: every thing the game can show drawn by a committed check, while
+   the tiles are still the reference -- tools/sprite_things_check.py's
+   routes (a battle for each formation of a cover of the placed enemies,
+   every weapon's and technique's way of drawing its effect, the four
+   doors and Hugh's walk no route shows) with the routes' own: 211 of the
+   219 things, 0 frames differ; the 8 left the game never shows (seven
+   enemies no formation places, a young man no town places). Build
+   201, the loader out: the sprite art no longer placed in the tile pool
+   (the field's art lists, the walk, the battle's enemies, poses and
+   effects, the spaceship, Tyler's ship, the ending's UFO); a sprite with
+   a frame is drawn from it alone, its index from its entry map (line *
+   16 + entry), its pixels marked a frame's as the pictures' are; a
+   sprite with none is not drawn. Every route's colour hash and every
+   sprite_things_check route's the same as build 200's. The 8 things the
+   game never shows keep the extractor alone as their tiles' record. The
+   sprites' sheets in assets/tiles (CharWalkArt, the battle poses',
+   `sprite_*`, the ships', the UFO's) are read by nothing in the game
+   now -- the extractors take the art from the cartridge by the
+   disassembly's names, as since build 185 -- and stay until a build
+   takes them out, as build 156 took the portraits'. The tile pool keeps
+   the map's art, the font, the copyright line, the mist, the tile
+   animations and the credits' letters: steps 4 and 5.)
+4. World maps. (Build 203: the survey of what the sheets are drawn from
+   -- "Each kind", World maps -- which found Noah's star field never
+   placed by the port, and placed it.)
 5. Windows and the font.
 
 Each step a build of its own, with the proof above and the owner's look at
-stills (or a short video) of what changed.
+stills (or a short video) of what changed. The native steps wait on no
+one. Only each step's HD check waits for his HD art (answer 5 below). In
+his words: the high-res assets "NEVER halted the engine sprites to
+pictures" (2026-12-14).
 
 ## The owner's answers so far (after build 139b)
 
@@ -333,6 +486,9 @@ masks.)
    HD block sheets as the fallback -- or HD block sheets only. Needed by
    step 4 (world maps).
 2. **Overlays as their own frame sets** (proposed), not baked into the
-   enemy's frames. Needed by step 3 (monsters).
+   enemy's frames. Needed by step 3 (monsters), which goes ahead with
+   the proposal until he says otherwise. (Build 197 built it so: an
+   overlay's frames are pictures of their own in the enemy's folder,
+   numbered as its map numbers them, beside the body's.)
 3. **The extractor's `source` notes** in each description (what the
    picture was made from, never read) -- keep or leave out.

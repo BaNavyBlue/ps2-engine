@@ -134,19 +134,3 @@ void tileset_clear(TileSet *ts)
         memset(ts->tiles, 0, (size_t)ts->count * sizeof *ts->tiles);
     }
 }
-
-void tileset_reveal_pixel(TileSet *dst, const TileSet *src, int first_index,
-                          int count, int pixel)
-{
-    if (pixel < 0 || pixel >= TILE_W * TILE_H) {
-        return;
-    }
-
-    for (int i = 0; i < count && i < src->count; i++) {
-        int at = first_index + i;
-        if (at < 0 || at >= dst->count) {
-            continue;
-        }
-        dst->tiles[at].px[pixel] = src->tiles[i].px[pixel];
-    }
-}

@@ -117,17 +117,6 @@ static inline BObj *parent_of(Battle *b, BObj *o)
 }
 
 /* ------------------------------------------------------------------ */
-/* Sound and art for an action                                        */
-/* ------------------------------------------------------------------ */
-
-/* loc_608A: the effect art queued for the next VBlank; here placed at
- * once. */
-static void load_effect_art(Run *r, int index)
-{
-    battle_effect_art_load(r->vram, index);
-}
-
-/* ------------------------------------------------------------------ */
 /* Battle_AnimateSprites (4727)                                       */
 /* ------------------------------------------------------------------ */
 
@@ -689,8 +678,10 @@ static void char_done(Run *r, BObj *o)
 }
 
 /* loc_1F30 / loc_2540: the child loaded from the properties' two longs
- * and the character sent into its action animation. */
-static void start_action(Run *r, BObj *o, u8 sound, int art1, bool pal1,
+ * and the character sent into its action animation. (build 201) loc_608A
+ * queues the effect's art (the properties' first art) for the next
+ * VBlank: not here, the effects are drawn from their frames. */
+static void start_action(Run *r, BObj *o, u8 sound, bool pal1,
                          const char *map1, int art2, bool pal2,
                          const char *map2, int d5)
 {
@@ -698,7 +689,6 @@ static void start_action(Run *r, BObj *o, u8 sound, int art1, bool pal1,
     BObj   *c = &b->obj[obj_index(b, o) + 1];
 
     b->effect_sound = sound;
-    load_effect_art(r, art1);
     c->map  = battle_map_set(map1);
     c->pal  = pal1;
     c->who  = (s16)d5;
@@ -710,13 +700,13 @@ static void start_action(Run *r, BObj *o, u8 sound, int art1, bool pal1,
 
 static void start_weapon_action(Run *r, BObj *o, const WeaponProp *w, int d5)
 {
-    start_action(r, o, (u8)w->sound, w->art, w->pal, w->map, w->art2, w->pal2,
+    start_action(r, o, (u8)w->sound, w->pal, w->map, w->art2, w->pal2,
                  w->map2, d5);
 }
 
 static void start_tech_action(Run *r, BObj *o, const TechProp *t, int d5)
 {
-    start_action(r, o, (u8)t->sound, t->art, t->pal, t->map, t->art2, t->pal2,
+    start_action(r, o, (u8)t->sound, t->pal, t->map, t->art2, t->pal2,
                  t->map2, d5);
 }
 

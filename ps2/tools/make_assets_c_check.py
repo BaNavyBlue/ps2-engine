@@ -543,6 +543,14 @@ def main():
                 write_list(tree, ["us", "ja"])
             check.both("the list with JAPANESE", first,
                        [arg("jp.bin"), arg("rt.zip")], status=0)
+            # (build 204) The same text from another commit, and from a
+            # folder that names none, is the proved text: every file as
+            # proved (until 204 lang.json named the commit, so it differed).
+            check.both("the list with JAPANESE, another commit", first,
+                       [arg("jp.bin"), arg("rt_other.zip")], status=0)
+            check.both("the list with JAPANESE from the folder", first,
+                       ["--ja", arg("jp.bin"), "--retranslation", arg("rt")],
+                       status=0)
             trees = games.new("all")
             check.both("all three at once", trees,
                        [arg("jp.bin"), arg("us.zip"), arg("rt.zip")],

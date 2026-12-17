@@ -195,6 +195,7 @@
  * after every tick. */
 #define _POSIX_C_SOURCE 200809L
 
+#include "../src/core/art.h"
 #include "../src/core/assetfs.h"
 #include "../src/core/audio.h"
 #include "../src/core/pngwrite.h"
@@ -282,6 +283,8 @@ static char        g_colour_first[256];
  * came from their pictures and not from their tiles. */
 static u64         g_colour_picture_pixels;
 static u32         g_colour_picture_frames;
+static u64         g_colour_sprite_pixels;     /* (build 195) */
+static u32         g_colour_sprite_frames;
 /* (build 146) Every tick's colour plane, what the game shows, into one
  * FNV-1a hash: two runs of a route with the same hash showed the same
  * colours on every frame. The proof for a change meant to move no pixel
@@ -304,6 +307,11 @@ static int         g_colour_thing_count;
 
 static void colour_pictures_seen(const Framebuffer *fb)
 {
+    /* (build 195) The sprites drawn from their frames. */
+    if (fb->sprite_pixels > 0) {
+        g_colour_sprite_pixels += fb->sprite_pixels;
+        g_colour_sprite_frames++;
+    }
     if (fb->picture_pixels == 0) {
         return;
     }
@@ -311,7 +319,8 @@ static void colour_pictures_seen(const Framebuffer *fb)
     g_colour_picture_frames++;
     bool used[VIDEO_PICTURES_MAX] = { false };
     for (int i = 0; i < SCREEN_W * SCREEN_H; i++) {
-        if (fb->pic[i] != 0) {
+        /* (build 201) A sprite frame's pixel is no binding's. */
+        if (fb->pic[i] != 0 && fb->pic[i] != FB_PIC_FRAME) {
             used[(fb->pic[i] - 1) % VIDEO_PICTURES_MAX] = true;
         }
     }
@@ -333,6 +342,44 @@ static void colour_pictures_seen(const Framebuffer *fb)
     }
 }
 
+/* (build 196) The things the sprites were drawn from, by name: which of
+ * assets/art's sprite things a route shows. (build 198) By kind and name
+ * ("party/rolf", "battle_party/rolf"): two kinds may name a thing alike,
+ * and until 198 the report counted them as one. */
+#define COLOUR_SPRITE_THINGS 64
+#define COLOUR_SPRITE_NAME   72
+static char        g_colour_sprite_things[COLOUR_SPRITE_THINGS]
+                                         [COLOUR_SPRITE_NAME];
+static int         g_colour_sprite_thing_count;
+
+static void colour_sprite_thing_seen(const Picture *p)
+{
+    if (p == NULL) {
+        return;
+    }
+    char name[COLOUR_SPRITE_NAME];
+    snprintf(name, sizeof name, "%s%s%s", p->kind,
+             (p->kind[0] != '\0') ? "/" : "", p->thing);
+    bool known = false;
+    for (int t = 0; t < g_colour_sprite_thing_count && !known; t++) {
+        known = strcmp(g_colour_sprite_things[t], name) == 0;
+    }
+    if (!known && g_colour_sprite_thing_count < COLOUR_SPRITE_THINGS) {
+        snprintf(g_colour_sprite_things[g_colour_sprite_thing_count++],
+                 sizeof g_colour_sprite_things[0], "%s", name);
+    }
+}
+
+static void colour_sprites_seen(const Video *v)
+{
+    for (int i = 0; i < v->sprite_count; i++) {
+        colour_sprite_thing_seen(v->sprite[i].art);
+    }
+    /* (build 197) And the frames drawn as cells (a monster's blocks). */
+    for (int i = 0; i < v->cell_art_count; i++) {
+        colour_sprite_thing_seen(v->cell_art[i].art);
+    }
+}
 
 /* ------------------------------------------------------------------ */
 /* Files                                                              */
@@ -411,8 +458,8 @@ static bool write_png(const char *path, const Framebuffer *fb,
 {
     /* (build 146a) A frame with a picture in it has pixels no index
      * names (fb_palette_colour): RGB then, each pixel the palette path's
-     * colour. */
-    if (fb->picture_pixels > 0) {
+     * colour. (build 201) And one with a sprite drawn from its frame. */
+    if (fb->picture_pixels > 0 || fb->sprite_pixels > 0) {
         static Rgb8 rgb[SCREEN_W * SCREEN_H];
         for (int i = 0; i < SCREEN_W * SCREEN_H; i++) {
             rgb[i] = fb_palette_colour(fb, pal, i);
@@ -449,7 +496,10 @@ static void colour_check_frame(const Framebuffer *fb, const Palette *pal,
 {
     int first = -1;
     int n = fb_colour_differs(fb, pal, &first);
-    if (n == 0 || g_colour_first[0] != '\0') {
+    if (g_colour_first[0] != '\0') {
+        return;
+    }
+    if (n == 0) {
         return;
     }
     Rgb8 want = fb_palette_colour(fb, pal, first);
@@ -587,7 +637,12 @@ static void host_after_tick(void *ctx)
         game_overlay(&g_game, &g_colour_fb);
         g_colour_frames++;
         colour_pictures_seen(&g_colour_fb);
+        colour_sprites_seen(&g_video);
         colour_hash_frame(&g_colour_fb);
+        /* (builds 199-200) A frame whose entry maps were not its tiles
+         * failed here too, but under a cover; (build 201) a sprite drawn
+         * from its frame has no tiles under it, and the frames' colours
+         * hash holds it. */
         if (fb_colour_differs(&g_colour_fb, &g_video.palette, NULL) != 0) {
             g_colour_bad++;
             colour_check_frame(&g_colour_fb, &g_video.palette, "a tick");
@@ -1116,14 +1171,31 @@ static void colour_report(void)
         size_t at = strlen(things);
         snprintf(things + at, sizeof things - at, ")");
     }
+    char sprites[COLOUR_SPRITE_THINGS * (COLOUR_SPRITE_NAME + 2)] = "";
+    for (int t = 0; t < g_colour_sprite_thing_count; t++) {
+        size_t at = strlen(sprites);
+        snprintf(sprites + at, sizeof sprites - at, "%s%s",
+                 (t == 0) ? " (" : ", ", g_colour_sprite_things[t]);
+    }
+    if (g_colour_sprite_thing_count > 0) {
+        size_t at = strlen(sprites);
+        snprintf(sprites + at, sizeof sprites - at, ")");
+    }
+    /* (build 196) And the sprites in lines 2 and 3 whose line held none
+     * of their things' colours, drawn from their tiles alone; (build 199)
+     * any sprite's, drawn from its frame in the line's colours through its
+     * entry map. (Builds 199-200 counted the frames covered over tiles not
+     * their frames' too; since 201 no tile is under a frame.) */
     fprintf(fh, "%s %s: %u frames, %u differ; %u shots, %u differ; "
-                "%llu pixels from pictures in %u frames%s; the frames' "
-                "colours $%016llX\n",
+                "%llu pixels from pictures in %u frames%s; %llu pixels "
+                "from sprite frames in %u frames%s; %llu sprites in no "
+                "colour set; the frames' colours $%016llX\n",
             (g_colour_bad == 0 && g_colour_shots_bad == 0) ? "SAME" : "DIFF",
             g_colour_name, g_colour_frames, g_colour_bad, g_colour_shots,
             g_colour_shots_bad, (unsigned long long)g_colour_picture_pixels,
             g_colour_picture_frames, things,
-            (unsigned long long)g_colour_hash);
+            (unsigned long long)g_colour_sprite_pixels, g_colour_sprite_frames,
+            sprites, art_colour_misses(), (unsigned long long)g_colour_hash);
     if (g_colour_first[0] != '\0') {
         fprintf(fh, "%s\n", g_colour_first);
     }

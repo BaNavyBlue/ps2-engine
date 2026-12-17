@@ -107,10 +107,11 @@ MANUAL = {
 
 def level_names(rom):
     """level id -> its LevelID_ constant's name. A value two constants
-    share is left out, for the level's record name to stand in: the
-    disassembly has one such slip (LevelID_GuaronF3 is id(Level_GuaronF4),
-    so it and LevelID_GuaronF4 are both $57), and which of the two a
-    level is would be a guess."""
+    share is left out, for the level's record name to stand in: which of
+    the two a level is would be a guess. (lory90's release had one such
+    slip, LevelID_GuaronF3 = id(Level_GuaronF4), both $57; corrected in
+    build 202, PSII_Disasm/CHANGES.txt. No level names a flag there, so
+    flag_names.json was the same either way.)"""
     by_value = {}
     for name in sorted(rom.consts):
         if name.startswith("LevelID_"):

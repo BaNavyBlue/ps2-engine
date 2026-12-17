@@ -1,0 +1,19 @@
+# Noah's star field (build 203). LoadLevelData's loc_923C (ps2.asm:13383)
+# decompresses loc_39E9C to tiles $F1-$F6 on every level from NoahGroundF
+# on: the six tiles of blocks 69 and 70 of tileset 6, which Noah's plane B
+# backdrop is drawn from alone, in line 3. The level's cycle twinkles
+# entries 3, 8 and 10 ($33, $38, $3A: loc_64E8), and the backdrop drifts
+# up a line a frame (LevelScreenLoop). Before build 203 the port never
+# placed the tiles: the space round the station was the backdrop's black,
+# no stars, and both expects below failed (index 0, $000).
+#
+# Noah F1 beside the Earthmen's hall, its west wall on screen: plane A is
+# empty left of it, so plane B shows.
+
+start level $64 20 8
+wait idle
+expect pixel 5 7 $888        # a star in entry 3, as loaded: grey
+shot 01_stars
+wait ticks 16
+expect pixel 9 7 $ECC        # entry 8 lit by the cycle, the field moved up
+shot 02_twinkled

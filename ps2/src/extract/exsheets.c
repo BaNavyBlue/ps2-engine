@@ -192,6 +192,7 @@ const ExSheet *ex_sheet(ExSheets *s, const char *name)
     sh->across = across;
     sh->rows   = (tiles.count + across - 1) / across;
     sh->count  = across * sh->rows;
+    sh->tiles  = tiles.count;       /* (build 198) */
     sh->px     = ex_alloc(x, (size_t)64 * (size_t)(sh->count + 1));
     for (int t = 0; t < tiles.count; t++) {
         for (int i = 0; i < 32; i++) {

@@ -12,7 +12,8 @@ same or DIFF; the routes' PASS lines that differ; and the route
 files whose checksums differ, or that one side has and the other not,
 counted by path. (build 146) When both runs' colour_check_full.txt carry
 each route's hash of every frame's colours, the routes whose hashes
-differ. --all: every file of the two directories, same or DIFF.
+differ; (build 200) and sprite_things_full.txt's routes the same way.
+--all: every file of the two directories, same or DIFF.
 Exit status 0 when everything matches.
 """
 import hashlib
@@ -26,7 +27,8 @@ SINGLE = ("routes_pass.txt", "crt_check.txt", "crt_sim_check.txt",
           "boss_trials_dark_force.json", "boss_trials_dark_force.md",
           "probe_check.txt", "build_warnings.txt",
           "colour_check.txt",   # (142a) PROOF_COLOUR=1's verdict
-          "mods_check.txt")     # (157d) refused mods set aside
+          "mods_check.txt",     # (157d) refused mods set aside
+          "sprite_things.txt")  # (200) PROOF_COLOUR=1's sprite things
 
 
 def digest(p):
@@ -82,6 +84,8 @@ def main():
         print(f"  {how}: {name}")
     differ += len(changed)
     differ += colour_hashes(a, b)
+    differ += colour_hashes(a, b, "sprite_things_full.txt",
+                            "sprite things' colour hashes")
     return 1 if differ else 0
 
 
@@ -99,18 +103,19 @@ def hashes(p):
     return out
 
 
-def colour_hashes(a, b):
+def colour_hashes(a, b, name="colour_check_full.txt", what="colour hashes"):
     """(build 146) Each route's hash of every frame's colour plane, when
     both runs took colour_check with them: the routes whose frames showed
     other colours. The number that differ (a route on one side only
-    counts)."""
-    ha = hashes(a / "colour_check_full.txt")
-    hb = hashes(b / "colour_check_full.txt")
+    counts). (build 200) Also sprite_things_check's routes, from its
+    output."""
+    ha = hashes(a / name)
+    hb = hashes(b / name)
     if not ha or not hb:
-        print("colour hashes: not in both runs")
+        print(f"{what}: not in both runs")
         return 0
     bad = [n for n in sorted(set(ha) | set(hb)) if ha.get(n) != hb.get(n)]
-    print(f"colour hashes: {len(ha)} and {len(hb)} routes; {len(bad)} differ")
+    print(f"{what}: {len(ha)} and {len(hb)} routes; {len(bad)} differ")
     for n in bad:
         how = ("changed" if n in ha and n in hb
                else "only in " + (a.name if n in ha else b.name))

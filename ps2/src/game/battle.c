@@ -37,22 +37,17 @@ typedef struct {
     u8 enemy1, count1, enemy2, count2, layout;
 } Formation;
 
-/* The party's battle art and mappings (Battle_CharObjectPtrs). */
+/* The party's battle mappings (Battle_CharObjectPtrs). (build 201) Their
+ * art (battle.json's "art") is not placed: the poses are drawn from their
+ * frames (art.h's art_battle_party_frame). */
 typedef struct {
     char    map[32];
-    char    art[32];
     int     palette_line;
-    TileSet tiles;
+    const MapSet *set;          /* (build 198) `map`, found once */
 } CharSprite;
 
-/* WeaponTechArtPtrs: art blobs and where they go. */
-typedef struct {
-    int  count;
-    char file[2][32];
-    int  tile[2];
-    TileSet tiles[2];
-    bool loaded[2];
-} EffectArt;
+/* (build 201) WeaponTechArtPtrs' art blobs (battle.json's "effect_art")
+ * are not placed either: the effects are drawn from their frames. */
 
 static void palette_effects(Battle *b, Video *video);
 static EnemyInfo  g_enemy[ENEMY_MAX];
@@ -66,6 +61,10 @@ static u16        g_enemy_x[16][5];
 static int        g_char_pos[8];
 static MapSet     g_maps[MAP_SETS_MAX];
 static int        g_map_count;
+/* (build 198) g_maps' effect maps (battle.json's effect_maps): the
+ * weapons' and techniques' effects draw with these. */
+static int        g_effect_maps_first;
+static int        g_effect_maps_end;
 static CharSprite g_char[CHAR_MAPS];
 static int        g_char_count;
 static AnimTable  g_anim_tables[ANIM_TABLE_COUNT];
@@ -73,8 +72,6 @@ static WeaponProp g_weapon[WEAPON_MAX];
 static int        g_weapon_count;
 static TechProp   g_tech[TECH_MAX_PROPS];
 static int        g_tech_count;
-static EffectArt  g_effect_art[EFFECT_ART_MAX];
-static int        g_effect_art_count;
 static bool       g_tables_ready;
 
 u8 g_success_rate[32];
@@ -234,7 +231,9 @@ bool battle_tables_load(void)
     }
 
     read_maps(json_get(root, "maps"));
+    g_effect_maps_first = g_map_count;
     read_maps(json_get(root, "effect_maps"));
+    g_effect_maps_end = g_map_count;
     read_maps(json_get(root, "sprites"));
 
     const JsonValue *enemies = json_get(root, "enemies");
@@ -343,8 +342,8 @@ bool battle_tables_load(void)
         const JsonValue *c = json_at(chars, i);
         CharSprite *cs = &g_char[i];
         snprintf(cs->map, sizeof cs->map, "%s", json_str(c, "map", ""));
-        snprintf(cs->art, sizeof cs->art, "%s", json_str(c, "art", ""));
         cs->palette_line = (int)json_int(c, "palette_line", 0);
+        cs->set = battle_map_set(cs->map);
         g_char_count = i + 1;
     }
 
@@ -383,24 +382,6 @@ bool battle_tables_load(void)
         g_tech_count = i + 1;
     }
 
-    const JsonValue *ea = json_get(root, "effect_art");
-    n = json_length(ea);
-    for (int i = 0; i < n && i < EFFECT_ART_MAX; i++) {
-        const JsonValue *e = json_at(ea, i);
-        const JsonValue *parts = json_get(e, "parts");
-        EffectArt *out = &g_effect_art[i];
-        int pc = json_length(parts);
-        out->count = 0;
-        for (int k = 0; k < pc && k < 2; k++) {
-            const JsonValue *p = json_at(parts, k);
-            snprintf(out->file[k], sizeof out->file[k], "%s",
-                     json_str(p, "file", ""));
-            out->tile[k] = (int)(json_int(p, "vram", 0x8000) / 0x20);
-            out->count++;
-        }
-        g_effect_art_count = i + 1;
-    }
-
     read_bytes(json_get(root, "success_rate"), g_success_rate, 32);
     read_bytes(json_get(root, "target_chances"), g_target_chances, 8);
     read_bytes(json_get(root, "hit_anim"), g_hit_anim, 28);
@@ -408,46 +389,6 @@ bool battle_tables_load(void)
     json_free(root);
     g_tables_ready = true;
     return true;
-}
-
-/* Battle_RolfArt is a binclude named battle_rolf_art.bin; the PNG is
- * named from that stem. */
-static const TileSet *char_art(int slot)
-{
-    CharSprite *cs = &g_char[slot & 7];
-    if (cs->tiles.count == 0) {
-        char path[96];
-        const char *label = cs->art;
-        char core[24] = { 0 };
-        if (strncmp(label, "Battle_", 7) == 0) {
-            /* Battle_AmyShirArt -> amy_shir: the stem of the binclude
-             * (battle_amy_shir_art.bin) the PNG is named after. Drop
-             * "Art", then a '_' before each capital but the first. */
-            char camel[24] = { 0 };
-            snprintf(camel, sizeof camel, "%s", label + 7);
-            size_t len = strlen(camel);
-            if (len > 3) {
-                camel[len - 3] = '\0';
-            }
-            size_t o = 0;
-            for (size_t i = 0; camel[i] != '\0' && o + 2 < sizeof core; i++) {
-                char ch = camel[i];
-                if (ch >= 'A' && ch <= 'Z') {
-                    if (i > 0) {
-                        core[o++] = '_';
-                    }
-                    ch = (char)(ch - 'A' + 'a');
-                }
-                core[o++] = ch;
-            }
-            core[o] = '\0';
-        }
-        snprintf(path, sizeof path, "assets/tiles/battle_%s_art.png", core);
-        if (!tileset_load(&cs->tiles, path)) {
-            fprintf(stderr, "battle: cannot load %s\n", path);
-        }
-    }
-    return &cs->tiles;
 }
 
 const u8 *battle_enemy_name(int id)
@@ -469,30 +410,6 @@ const MapSet *battle_char_map(int c)
 int battle_char_palette_line(int c)
 {
     return g_char[c & 7].palette_line;
-}
-
-/* loc_608A and the VBlank's loc_5F74 together: the effect's art at the
- * tiles WeaponTechArtPtrs names ($8000 is tile $400, $9000 is $480). */
-void battle_effect_art_load(TileSet *vram, int index)
-{
-    if (index < 0 || index >= g_effect_art_count) {
-        return;
-    }
-    EffectArt *ea = &g_effect_art[index];
-    for (int k = 0; k < ea->count; k++) {
-        if (!ea->loaded[k]) {
-            char path[96];
-            snprintf(path, sizeof path, "assets/tiles/%s.png", ea->file[k]);
-            ea->loaded[k] = tileset_load(&ea->tiles[k], path);
-            if (!ea->loaded[k]) {
-                fprintf(stderr, "battle: cannot load %s (run `make "
-                                "assets`)\n", path);
-            }
-        }
-        if (ea->loaded[k]) {
-            tileset_place(vram, &ea->tiles[k], ea->tile[k]);
-        }
-    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -591,22 +508,6 @@ static const EnemyInfo *enemy_info(int id)
     return (id > 0 && id < g_enemy_count) ? &g_enemy[id] : NULL;
 }
 
-/* Decompresses (loads) a group's art into the RAM image at the tile
- * loc_796 names: 1 for the first group, $101 for the second. */
-static void place_group_art(Battle *b, int group, const EnemyInfo *info)
-{
-    char path[96];
-    TileSet art;
-    memset(&art, 0, sizeof art);
-    snprintf(path, sizeof path, "assets/tiles/%s.png", info->art_file);
-    if (!tileset_load(&art, path)) {
-        fprintf(stderr, "battle: cannot load %s (run `make assets`)\n", path);
-        return;
-    }
-    tileset_place(&b->enemy_art, &art, 1 + group * 0x100);
-    tileset_free(&art);
-}
-
 void battle_enter(Battle *b, int formation, GameData *gd, WinSys *ws,
                   Rng *rng, TileSet *vram, Video *video, Palette *loaded)
 {
@@ -647,11 +548,6 @@ void battle_enter(Battle *b, int formation, GameData *gd, WinSys *ws,
     b->to_level_change = false;
     b->levelup_char   = 0;
 
-    if (b->enemy_art.count == 0) {
-        tileset_alloc(&b->enemy_art, 0x200);
-    }
-    tileset_clear(&b->enemy_art);
-
     /* The palette: PalettePtrs $2F, all four lines, into the loaded
      * palette the display fades toward. */
     video_colours_clear(video, loaded);
@@ -672,7 +568,8 @@ void battle_enter(Battle *b, int formation, GameData *gd, WinSys *ws,
 
     /* The party's objects at $E400 + $80 * id: Battle_CharCoordinates by
      * party position, Battle_CharObjectPtrs by id, art at $4000 +
-     * $1000 n (tile $200 + $80 n) with the palette line in 8(a4). */
+     * $1000 n (tile $200 + $80 n) with the palette line in 8(a4).
+     * (build 201) The art is not placed: the tile word still names it. */
     for (int i = 0; i <= gd->party_members_num && i < 4; i++) {
         int member = gd->party_member_id[i] & 7;
         BObj *o = &b->obj[BOBJ_CHARS + 2 * member];
@@ -684,7 +581,6 @@ void battle_enter(Battle *b, int formation, GameData *gd, WinSys *ws,
                         | (battle_char_palette_line(member) << 13));
         o->who  = (s16)member;
         o->map  = battle_char_map(member);
-        tileset_place(vram, char_art(member), 0x200 + 0x80 * i);
     }
 
     /* The formation: id, count, id, count, layout. */
@@ -731,7 +627,9 @@ void battle_enter(Battle *b, int formation, GameData *gd, WinSys *ws,
             video_colours_set(video, loaded, (2 + g) * PAL_ENTRIES + 1 + k,
                               info->cram[k]);
         }
-        place_group_art(b, g, info);
+        /* loc_796 decompresses the group's art to tile 1 + $100 g of the
+         * RAM image FadeArtTiles reveals: (build 201) not here, the
+         * enemies are drawn from their frames through the reveal mask. */
 
         for (int n = 0; n < counts[g] && slot < BATTLE_ENEMIES_MAX; n++) {
             EnemyStats *st = &b->stat[slot];
@@ -795,7 +693,9 @@ void battle_enter(Battle *b, int formation, GameData *gd, WinSys *ws,
     b->music = (formation >= 0x100) ? MUSIC_THE_PLACE_OF_DEATH
                                     : MUSIC_RISE_OR_FALL;
 
-    /* The revealed art starts blank: tiles 0-$1FF of VRAM. */
+    /* The revealed art starts blank: tiles 0-$1FF of VRAM. (build 201)
+     * Nothing is revealed into them now (the enemies are their frames);
+     * the fill stays, as the ROM's. */
     for (int i = 0; i < 0x200 && i < vram->count; i++) {
         memset(vram->tiles[i].px, 0, sizeof vram->tiles[i].px);
     }
@@ -1610,10 +1510,9 @@ BattleResult battle_tick(Battle *b, GameData *gd, WinSys *ws, Rng *rng,
         }
         case BP_DISSOLVE: {
             /* loc_86DA: RunObjects and one FadeArtTiles pass a frame,
-             * over the 64 positions of FadeEffectArray. */
+             * over the 64 positions of FadeEffectArray: (build 201) the
+             * reveal mask's alone, the enemies drawn through it. */
             bobj_run(b, gd, ws, rng, vram, video, sound, ctx);
-            tileset_reveal_pixel(vram, &b->enemy_art, 0, 0x200,
-                                 g_fade_order[b->dissolve_step]);
             b->art_hidden &= ~((u64)1 << g_fade_order[b->dissolve_step]);
             if (++b->dissolve_step >= 64) {
                 b->phase = BP_LOOP;
@@ -1860,12 +1759,133 @@ bool battle_in_loop(const Battle *b)
 /* Drawing: BuildSprites (343)                                        */
 /* ------------------------------------------------------------------ */
 
+/* (build 197) The enemy whose map and tile word an object draws with --
+ * its body, its overlays ($10/$11) and the hits it spawns ($12/$13), all
+ * three with its map and tile word -- or -1 (the party, the weapons' and
+ * techniques' effects): the group the tile word names ($4000, line 2 at
+ * tile 0, the first; $6100, line 3 at $100, the second), when that
+ * group's enemy draws from the object's map. */
+static int object_enemy(const Battle *b, const BObj *o)
+{
+    int g = -1;
+    if (o->tile == 0x4000) {
+        g = 0;
+    } else if (o->tile == 0x6100) {
+        g = 1;
+    }
+    const EnemyInfo *info = (g >= 0) ? enemy_info(b->group_id[g]) : NULL;
+    if (info == NULL || info->map < 0 || o->map != &g_maps[info->map]) {
+        return -1;
+    }
+    return b->group_id[g];
+}
+
+/* (build 198) The character whose battle poses an object draws -- the
+ * character's own object and the $12 its script spawns ($F7, with the
+ * character's map and tile word) -- or -1: its map is a character's
+ * (Battle_CharObjectPtrs) and its tile word names a party position's art
+ * (tile $200 + $80 n, where loc_796 put the art). */
+static int object_character(const BObj *o)
+{
+    int tile = o->tile & 0x07FF;
+    if (o->map == NULL || tile < 0x200 || tile >= 0x400
+        || (tile & 0x7F) != 0) {
+        return -1;
+    }
+    for (int c = 0; c < g_char_count; c++) {
+        if (o->map == g_char[c].set) {
+            return c;
+        }
+    }
+    return -1;
+}
+
+/* (build 198) The effect map a weapon's or technique's object draws --
+ * the child $B-$D (tile word $0400 or $2400, by the properties' palette
+ * bit) and the $B and $12 it spawns, all over the art WeaponTechArtPtrs
+ * put at tile $400 -- or NULL: one of battle.json's effect_maps, with a
+ * tile word naming tile $400. */
+static const char *object_effect(const BObj *o)
+{
+    if (o->map == NULL || (o->tile & 0x07FF) != 0x400
+        || o->map < &g_maps[g_effect_maps_first]
+        || o->map >= &g_maps[g_effect_maps_end]) {
+        return NULL;
+    }
+    return o->map->label;
+}
+
+/* (build 198) What an object's frames are drawn from: an enemy's
+ * (build 197), a character's battle poses, an effect's -- or none, the
+ * tiles alone. */
+typedef struct {
+    int         enemy;
+    int         character;
+    const char *effect;
+} FrameSource;
+
+static FrameSource object_source(const Battle *b, const BObj *o)
+{
+    FrameSource src;
+    src.enemy     = object_enemy(b, o);
+    src.character = (src.enemy < 0) ? object_character(o) : -1;
+    src.effect    = (src.enemy < 0 && src.character < 0) ? object_effect(o)
+                                                         : NULL;
+    return src;
+}
+
+/* (build 197) The picture an enemy's cell or piece in palette line `line`
+ * shows (docs/asset_format.md, step 3): the enemy's frame of the object's
+ * map frame while the line holds the colours the frame was made in for
+ * it -- its own line's, or (Mother Brain's) the next's -- else NULL, the
+ * tiles alone (art_monster_frame). (build 198) A character's battle pose
+ * or an effect's frame the same way (art_battle_party_frame,
+ * art_effect_frame). (build 199) Always the frame, with `*made` the
+ * colours it was made in for the line: where the line holds others, it
+ * is drawn in the line's through its entry map. */
+static const Picture *object_frame(const Video *v, const FrameSource *src,
+                                   const BObj *o, int line,
+                                   const Rgb8 **made)
+{
+    *made = NULL;
+    if (src->enemy >= 0) {
+        int own = (o->tile >> 13) & 3;
+        return art_monster_frame(src->enemy, o->frame, (line - own) & 3,
+                                 video_line_colours(v, line), made);
+    }
+    if (src->character >= 0) {
+        return art_battle_party_frame(src->character, o->frame,
+                                      video_line_colours(v, line), made);
+    }
+    if (src->effect != NULL) {
+        return art_effect_frame(src->effect, o->frame,
+                                video_line_colours(v, line), made);
+    }
+    return NULL;
+}
+
+/* (build 198) The reveal mask a frame is drawn through: the enemy art's
+ * (the dissolve in, game over's erase) for an enemy; none for the party's
+ * and the effects' art, which the dissolve leaves alone (game over's
+ * erase reaches them through erase_sprites, game.c). */
+static u64 source_hidden(const Battle *b, const FrameSource *src)
+{
+    return (src->enemy >= 0) ? b->art_hidden : 0;
+}
+
 /* loc_572: the block at (x + dx - $80) / 8, (y + dy - $80) / 8, cells
- * that are zero left alone, the rest with the object's tile word. */
-static void draw_block(Video *v, const BObj *e, const MapFrame *f)
+ * that are zero left alone, the rest with the object's tile word.
+ * (build 197) An enemy's block names its frame: one VideoCellArt for the
+ * block's top-left cell and its place in the picture, each cell naming it
+ * while its line holds the frame's colours, through the enemy art's
+ * reveal mask (the dissolve in, game over's erase). */
+static void draw_block(Video *v, const Battle *b, const BObj *e,
+                       const MapFrame *f, const FrameSource *src)
 {
     int col0 = (e->x + f->x - 0x80) >> 3;
     int row0 = (e->y + f->y - 0x80) >> 3;
+    u8   art[4]    = { 0, 0, 0, 0 };
+    bool looked[4] = { false, false, false, false };
 
     for (int r = 0; r < f->h; r++) {
         for (int c = 0; c < f->w; c++) {
@@ -1875,11 +1895,33 @@ static void draw_block(Video *v, const BObj *e, const MapFrame *f)
             }
             word = (u16)(word + e->tile);
             Cell cell;
+            memset(&cell, 0, sizeof cell);
             cell.tile   = (u16)(word & 0x07FF);
             cell.pal    = (u8)((word >> 13) & 3);
             cell.prio   = (u8)(word >> 15);
             cell.flip_h = (u8)((word >> 11) & 1);
             cell.flip_v = (u8)((word >> 12) & 1);
+            if (!looked[cell.pal]) {
+                looked[cell.pal] = true;
+                const Rgb8 *made = NULL;
+                const Picture *p = object_frame(v, src, e, cell.pal, &made);
+                if (p != NULL) {
+                    VideoCellArt a;
+                    memset(&a, 0, sizeof a);
+                    a.art    = p;
+                    a.art_made = made;
+                    a.col    = (s16)col0;
+                    a.row    = (s16)row0;
+                    a.art_x  = (s16)(p->anchor_x + f->x);
+                    a.art_y  = (s16)(p->anchor_y + f->y);
+                    a.hidden = source_hidden(b, src);
+                    art[cell.pal] = video_cell_art_add(v, &a);
+                }
+            }
+            cell.art = art[cell.pal];
+            if (cell.art == 0) {
+                continue;       /* (build 201) no tiles under it */
+            }
             int col = col0 + c;
             int row = row0 + r;
             if (col >= 0 && col < PLANE_COLS && row >= 0 && row < 17) {
@@ -1889,17 +1931,19 @@ static void draw_block(Video *v, const BObj *e, const MapFrame *f)
     }
 }
 
-/* loc_526: sprite pieces around the object's position. */
-static void draw_pieces(Video *v, int x, int y, u16 tile_word,
-                        const Piece *piece, int count)
+/* loc_526: sprite pieces around the object's position. (build 197) An
+ * enemy's pieces name its frame, each where its line holds the frame's
+ * colours, through the enemy art's reveal mask. */
+static void draw_pieces(Video *v, const Battle *b, const BObj *o,
+                        const MapFrame *f, const FrameSource *src)
 {
-    for (int i = 0; i < count; i++) {
-        const Piece *p = &piece[i];
-        u16 word = (u16)(p->tile + tile_word);
+    for (int i = 0; i < f->piece_count; i++) {
+        const Piece *p = &f->piece[i];
+        u16 word = (u16)(p->tile + o->tile);
         Sprite s;
         memset(&s, 0, sizeof s);
-        s.x      = (s16)(x + p->x - 0x80);
-        s.y      = (s16)(y + p->y - 0x80);
+        s.x      = (s16)(o->x + p->x - 0x80);
+        s.y      = (s16)(o->y + p->y - 0x80);
         s.tile   = (u16)(word & 0x07FF);
         s.w      = (u8)(((p->size >> 2) & 3) + 1);
         s.h      = (u8)((p->size & 3) + 1);
@@ -1907,6 +1951,16 @@ static void draw_pieces(Video *v, int x, int y, u16 tile_word,
         s.prio   = (u8)(word >> 15);
         s.flip_h = (u8)((word >> 11) & 1);
         s.flip_v = (u8)((word >> 12) & 1);
+        const Rgb8 *made = NULL;
+        const Picture *art = object_frame(v, src, o, s.pal, &made);
+        if (art == NULL) {
+            continue;           /* (build 201) no tiles under it */
+        }
+        s.art    = art;
+        s.art_made = made;
+        s.art_x  = (s16)(art->anchor_x + p->x);
+        s.art_y  = (s16)(art->anchor_y + p->y);
+        s.hidden = source_hidden(b, src);
         video_sprite_push(v, &s);
     }
 }
@@ -1930,16 +1984,17 @@ static int bucket_of(const BObj *o)
     return ((~(o->y - 0x80)) & 0xFC) >> 2;
 }
 
-static void draw_object(Video *v, const BObj *o)
+static void draw_object(Video *v, const Battle *b, const BObj *o)
 {
     if (o->map == NULL || o->frame < 0 || o->frame >= o->map->frame_count) {
         return;
     }
     const MapFrame *f = &o->map->frame[o->frame];
+    FrameSource src = object_source(b, o);  /* (build 197, 198) */
     if (f->block) {
-        draw_block(v, o, f);
+        draw_block(v, b, o, f, &src);
     } else {
-        draw_pieces(v, o->x, o->y, o->tile, f->piece, f->piece_count);
+        draw_pieces(v, b, o, f, &src);
     }
 }
 
@@ -1963,7 +2018,7 @@ void battle_render(const Battle *b, Video *v, TileSet *vram)
         for (int i = BOBJ_CHARS; i < BOBJ_COUNT; i++) {
             const BObj *o = &b->obj[i];
             if (bucket_of(o) == bucket) {
-                draw_object(v, o);
+                draw_object(v, b, o);
             }
         }
     }

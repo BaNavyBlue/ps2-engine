@@ -19,9 +19,8 @@ file:
   * the ROM's size and SHA-1, which tools/rommap.py checks an image against.
 
 LISTING is AS's listing of ps2.asm assembled to the ROM byte for byte
-(tools/make_rom_map.sh makes one, with `cpu 68020` for the assembly and the
-disassembly's AS/ps2p2bin.c, and runs this). Run it when the disassembly
-changes.
+(tools/make_rom_map.sh makes one with the disassembly's AS/ps2p2bin.c, and
+runs this). Run it when the disassembly changes.
 """
 import argparse
 import hashlib

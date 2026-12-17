@@ -1,2 +1,2 @@
-ps2/ is the private port's, as of: Build 194: a missed refresh made up for the music; a frame more in flight on battery
+ps2/ is the private port's, as of: Build 204: the retranslation's newer commits make the proved JAPANESE files
 Made by tools/sync_private.py; it empties this folder each time.

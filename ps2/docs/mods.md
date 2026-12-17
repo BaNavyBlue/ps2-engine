@@ -92,6 +92,138 @@ docs/audio.md, "Chords past the chip", says how; until build 184 a chord
 past the free channels played its notes on the effects' channels, and past
 the sixth part on whatever the driver's memory held.
 
+## The map's sprites as pictures (build 195)
+
+The party, the townspeople, the chests and the scene objects on the map
+are pictures since build 195, a picture a frame, as the screen shows
+them (docs/asset_format.md, step 3):
+
+    art/party/<character>/<character>_<n>.png     n 0-11: up, down, left,
+                                                  right, three steps each
+    art/people/<kind>/<kind>_<n>.png              a townsperson's frames
+    art/objects/<thing>/<thing>_<n>.png           a chest (2 and 3: its
+                                                  other look), Darum, the
+                                                  scooter, the Gaira ring
+    art/<kind>/<thing>/<thing>.json               the frames, their size
+                                                  and the anchor
+    art/sprites.json                              which thing is whose
+
+Paint a frame and copy it to the same place under `mods/`: the game shows
+the thing as painted, its shape too, inside the rectangles of the pieces
+the game puts it on the screen with (a character's frame is one 16x32
+piece; a chest's or a scooter's several). Until the tiles go
+(asset_format.md's order) the palette path (`PS2_DRAW=palette`) and the
+checks still draw the tiles, and the colour check counts a painted
+pixel as one that differs. Every frame of a thing is the same size, its
+`anchor` the pixel on the thing's place on the map (a character's feet).
+A frame whose PNG is not the description's size is refused, and the
+thing's folder set aside, as for any picture.
+
+(build 196) The scene objects drawn in the level's or a scene's colours
+-- the doors, the pump, the Esper mansion's machines and its shut door,
+the explosion in Tyler's monitor, the spaceship, the ending's UFO -- are
+pictures too, one thing for each palette the object is drawn under.
+Where there are several, each folder is named after its palette (the
+level's name less `level_`), and `sprites.json` lists them all for the
+object:
+
+    art/objects/openable_door_tubes/        the Tubes' locked door; the
+    art/objects/openable_door_yellow_dam/   dams' and the Control
+    ...                                     Tower's beside it
+    art/objects/destroyable_door_shure_nido/
+    art/objects/pump/                       one palette: no suffix
+
+Their descriptions have a `palette`: the sixteen colours (`#rrggbb`) of
+the line the frames were made in. A sprite shows the frames of the thing
+whose colours its line holds (entries 1 to 15) and, with none, is drawn
+from its tiles. So a door painted in `openable_door_tubes` shows in the
+Tubes and nowhere else, and a level's palette edited in `mods/palettes/`
+(whose colours then match no thing's) still recolours its doors: they
+are drawn from their tiles, in the edited colours. A `palette` that is
+not sixteen such colours is refused, and the thing's folder set aside.
+
+(build 197) The monsters too, a folder an enemy, a picture a frame of
+its map -- the frame scripts' numbers in `data/battle.json`, the
+overlays' frames (the Locusta's arm, a claw, a spit) each a picture
+beside the body's:
+
+    art/monsters/<enemy>/<enemy>_<n>.png       frame n, cut to what it
+                                               draws
+    art/monsters/<enemy>/<enemy>.json          each frame's size and
+                                               anchor (the enemy's
+                                               place), the colours
+
+A frame may be any size of its own (its `size` in the description says
+which, and a PNG that is not it is refused, the enemy's folder set
+aside); its `anchor` is the pixel the game puts on the enemy's place.
+Painted inside the rectangles of the cells and pieces the game draws the
+frame with, it shows as painted. The colours are the enemy's fifteen
+(`palette`): an enemy whose colours are edited in `mods/data/battle.json`
+matches none of its frames and is drawn from its tiles, in the edited
+colours, as before 197. An enemy's pictures are read the first time a
+battle shows it.
+
+(build 198) The party's battle poses and the weapons' and techniques'
+effects the same way, each frame cut to what it draws:
+
+    art/battle_party/<character>/<character>_<n>.png
+                                               frame n of the character's
+                                               battle map (its standing,
+                                               raised arm, attacks)
+    art/effects/<effect>/<effect>_<n>.png      frame n of an effect's map
+                                               (a sword's swing, Foi's
+                                               fire, a shot's flight)
+
+An effect is a map in one palette line, named after it (`foi`,
+`zan_cast`, `zan_attack`, `knife`, `pulse_cannon`); every weapon or
+technique that draws the map shows its frames, so painting `shift_cast`
+repaints what Res, Shift, Fanbi, Deban and Sak all cast with. The
+Slasher's attack is two, `slasher_attack_line_0` and
+`slasher_attack_line_1` (the AC and Nei Slashers'). The colours are
+the battle palette's lines 0 and 1 (`palettes/battle.png`): edited
+there, no frame matches and the party and the effects are drawn from
+their tiles in the edited colours. Each is read the first time a battle
+shows it.
+
+(build 199) Every sprite frame has an entry map beside it, and a thing
+with frames is drawn from them always, never from its tiles:
+
+    art/<kind>/<thing>/<thing>_<n>_entries.png  frame n's entry map
+
+An indexed PNG of the frame's size (grey so it can be looked at; the
+index is what counts): at each pixel the palette entry, 1 to 15, the
+frame was drawn with there, 0 where it draws nothing. Every thing's
+description has its `palette` now (the field's things too: the colours
+of the line they were made in; the Gaira ring's line-1 frames give their
+own). A pixel shows its own colour while the line it is drawn in holds,
+at the pixel's entry, the colour the frame was made in there; otherwise
+the line's colour; and where an effect lights its entry (Mother Brain's
+lights), the effect's. So:
+
+* a painted frame shows as painted while its line holds the game's own
+  colours -- with the game's own palettes, always but on a tick or two
+  the screen is covered (a battle's first tick from the field);
+* a palette edited in `mods/palettes/`, or an enemy's colours in
+  `mods/data/battle.json`, recolours each pixel whose entry it changed,
+  painted or not, as it recoloured the tiles; set a pixel's entry to 0 in
+  the entry map and it keeps its own colour under any palette (and no
+  effect lights it);
+* a frame painted a new shape wants its entry map painted to match: each
+  new pixel the entry it should follow, or 0.
+
+An entry map that is not the frame's size, or holds an index past 15,
+is refused and the thing's folder set aside, as a frame of the wrong
+size is. A frame with no `entries` took each pixel's entry from the
+tile under it while the tiles were still drawn; (build 201) since the
+loader went (docs/asset_format.md's step 3) there are no tiles under a
+sprite -- the frame alone says where it draws, its entry map each
+pixel's entry -- and a frame with no `entries` shows its own colours
+always, as if its every pixel were entry 0 (no palette recolours it, no
+effect lights it). tools/mods_check.py's `door_no_entries`: the Tubes'
+door's description with its `entries` taken out, under the Tubes'
+palette inverted, keeps the door's own colours where
+`door_palette_edited` shows it in the inverted ones.
+
 ## When a mod is refused
 
 The music is guarded: if the song text refuses a mod (a word it does not

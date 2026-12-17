@@ -6,12 +6,12 @@
 # Run it when the disassembly changes (a label renamed or added, a constant
 # changed): the extractors find everything through the map.
 #
-# 1. Assembles a copy of the disassembly in WORK_DIR with `cpu 68020` in
-#    place of `cpu 68000`, for its listing. Today's AS (1.42 Bld 306) treats
-#    a 68000's addresses as 24-bit and so codes `$FFxxxx` as a short
-#    address; the original assembler did not, and the sound driver's input
-#    code came out 160 bytes short. On a 68020 nothing is shortened, and the
-#    change moves no line, so the listing lines up with the real ps2.asm.
+# 1. Assembles a copy of the disassembly in WORK_DIR as it stands, for its
+#    listing. (Builds 185-201 swapped in `cpu 68020`: today's AS (1.42 Bld
+#    306) codes a bare `$FFxxxx` address short on a 68000, where the
+#    original assembler did not, and lory90's sound driver had 80 such
+#    operands, 160 bytes short. Build 202 wrote them `(X).l` in the
+#    disassembly itself, PSII_Disasm/CHANGES.txt; it builds as shipped now.)
 # 2. Links it with the disassembly's own AS/ps2p2bin.c (the stock p2bin
 #    places the Z80 driver wrongly) and checks the result is the ROM, byte
 #    for byte: otherwise the listing's addresses are not the ROM's.
@@ -26,9 +26,6 @@ py=${PYTHON:-python3}
 
 mkdir -p "$work"
 cp -r "$disasm/." "$work/"
-n=$(grep -c -E '^[[:space:]]+cpu[[:space:]]+68000[[:space:]]*$' "$work/ps2.asm" || true)
-[ "$n" = 1 ] || { echo "expected one 'cpu 68000' line, found $n" >&2; exit 1; }
-sed -i -E 's/^([[:space:]]+cpu[[:space:]]+)68000([[:space:]]*)$/\168020\2/' "$work/ps2.asm"
 
 (cd "$work" &&
  asl -xx -c -A -L -olist ps2.lst ps2.asm > asl.out 2>&1 || { cat asl.out; exit 1; }

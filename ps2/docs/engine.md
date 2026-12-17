@@ -52,6 +52,22 @@ backdrop blocks are drawn with it -- every tileset 1, 3 and 6 level's plane
 A backdrop but Noah's and the underwater passage's is mist -- and game.c's
 `level_mist` places it, extracted as `assets/tiles/level_mist.png`.
 
+(build 203) LoadLevelData's next step, `loc_923C` (ps2.asm:13383), does
+the same for Noah: on every level from NoahGroundF on, whatever the
+tileset, `loc_39E9C`'s six tiles go to VRAM `$1E20` (the VDP command
+`$5E200000`), tiles $F1-$F6. They are the tiles of tileset 6's blocks 69
+and 70, which Noah's plane B backdrop is drawn from alone: a star field
+in line 3, whose entries 3, 8 and 10 are the three the level's colour
+cycle twinkles (`loc_64E8`), drifting up a line a frame. Until build 203
+the port never placed them and drew that backdrop empty, the space round
+the station black. game.c's `level_noah_stars` places them, extracted as
+`assets/tiles/level_noah_stars.png`; the route `noah_stars` holds two of
+the stars' pixels. Found by step 4's survey of the tiles the blocks draw
+(docs/asset_format.md, "World maps"): with them, every tile a block of a
+level's map draws is one the game places -- the tileset's own, the mist,
+the underwater passage's animation (tileset 3's block 100, at $10E-$11D,
+used by that level alone) and Noah's stars.
+
 **A plane can be a backdrop rather than a map.** `btst #6, ($FFFFF712).w`
 is a byte operation on the high byte, so it tests bit 14, not bit 6; read
 as bit 6 it looks dead, since nothing ever sets that bit. What it means:
