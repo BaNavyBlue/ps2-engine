@@ -174,6 +174,41 @@ page; this file holds the decisions, what is proved and what is next.
   synced again gives its ps2/ file for file (modes aside), so nothing of
   it is lost. Not run: the first-start window (it needs a person), the
   packages, macOS, Windows.
+* (2026-12-20) Synced at the private tree's build 207, on the owner's word
+  ("sync ps2-engine"), on the Windows desktop. Builds 205-207 bring the
+  world maps' block sheets, `assets/art/levels/<thing>/` (24 things, 27
+  sheets: each sheet's picture, its `_over` picture and its entry map, and
+  a JSON a thing), made by the extraction's pictures step
+  (`ps2/src/extract/ex_pictures.c`, its Python twin
+  `ps2/tools/extract_pictures.py`); the levels drawn from them, the tiles
+  still the reference; and `ps2/tools/level_sheets_check.py`, which draws
+  every block of every sheet under the colour check. After the sync:
+  `make -j4 all headless route_probe patches_check ps2_extract` with no
+  warning, patches_check PASS; `./ps2_extract assets` on the raw image
+  made 8,279 files, each the private tree's (1,046 the same bytes, 7,231
+  PNGs the same picture) but the engine's icon and the preload list,
+  which leaves out the 32 Japanese files; the 106 new files among them.
+  `make routes` 165 of 174, the 9 Japanese routes failing (no Japanese
+  cartridge on this machine); the 165's 779 files byte for byte the
+  private tree's proof of build 207. `level_sheets_check.py`: 24 routes,
+  12,176 frames, 0 differ, 27 of 27 sheets with every block on screen
+  whole, its whole output (the colour hashes too) the private tree's
+  proof's. `make_expected.py`: 8,279 files (us), 33 (ja). It sorts the
+  paths by their parts as spelt now, so Windows and Linux write the same
+  list: on Windows they had sorted with their case folded, which moved 40
+  lines of the list the Linux sync wrote. Against that list the change is
+  the 106 new files and the preload list's two lines. In a copy of the
+  files to commit, `./ps2_extract assets` on the zipped image: 8,279 of
+  8,279 as proved, exit 0. The leak check (the US cartridge, the private
+  assets, the US and Japanese script) over the 25 files new or changed:
+  the same findings as their committed versions (docs/game.md,
+  docs/harness.md, docs/history.md, src/game/game.c), and one line of the
+  game's text in the new route's `expect text`
+  (routes/passage_first_water.route). The private tree's commit compiled
+  on glibc with no warning (its build 207). Not run: the Japanese files
+  and routes (no Japanese cartridge here), `extract_c_check.py` and
+  `make_assets_c_check.py` (the private tree ran both at its build 205),
+  the first-start window, the packages, macOS, GCC 16.
 
 ## How the tree is made
 
@@ -397,7 +432,9 @@ Windows's does).
    supporting one means a map of its own).
 6. (2026-12-16) The build 204 sync's push: read its CI run, the first
    build of builds 195-204 on Windows and macOS. A release with them when
-   the owner says.
+   the owner says. (2026-12-20) The build 207 sync's too, once pushed: the
+   first build of builds 205-207 on macOS, and the first linked with SDL3
+   on Linux.
 
 ## Open
 

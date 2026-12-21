@@ -85,8 +85,21 @@ void level_free(Level *lv);
  * 64 x 32 window is rebuilt each frame. The result is identical -- the
  * plane is a sliding window either way -- and it removes the four
  * direction cases, their dirty-bit flags and the wrap bookkeeping that
- * goes with them. */
+ * goes with them.
+ *
+ * (build 206) Each cell names its block and its place in it (Cell's
+ * `from_block`, `block`, `block_cell`), so the compositor draws it from
+ * the level's sheet (Video's `level_sheet`, which the caller sets). */
 void level_draw_plane(Video *v, LayerId layer, const Level *lv,
                       const BlockSet *bs, int cam_x, int cam_y);
+
+/* (build 207) Fills one plane with the block set laid out as its sheet is
+ * (assets/art/levels/<thing>/: 16 blocks across, a block 4 x 4 cells),
+ * from block `first`: a plane holds 16 x 8 blocks, and the cells past
+ * the last block are empty. Each cell names its block and place, as
+ * level_draw_plane's do. For the check that draws every block of every
+ * sheet (tools/level_sheets_check.py); the game never lays them out so. */
+void level_draw_blocks(Video *v, LayerId layer, const BlockSet *bs,
+                       int first);
 
 #endif /* PS2_LEVEL_H */

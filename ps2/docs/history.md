@@ -17062,3 +17062,348 @@ compare.py exit 0. Compiled on Linux (GCC 16.2.1, glibc) only: not on
 Windows or macOS. Not run: the first-start window with these files (its
 lines are ex_make's, held above), extract_c_check (no step changed).
 `make ps2_extract` (and `make`, which links it).
+
+## Build 205: the world maps' block sheets, the extractor (2026-12-17)
+
+The owner: "continue ps2". The re-release waits on his talk with the
+Phantasy Star Cave (NOTES' "Next"), so the queued work: docs/
+asset_format.md's step 4, the world maps, its first build -- the
+extractor, as steps 2 and 3 began (the pictures made and held to the
+tiles before the game draws from them).
+
+**What a sheet is.** Build 203's survey settled the facts; this build
+the layout (asset_format.md, "World maps", as built). A thing a level
+palette: each of the 24 is used with one tileset alone, so the palette
+names the pair (`level_guaron` -> `guaron`), `assets/art/levels/<thing>/`,
+kind `level`. A sheet is every block of the tileset, 16 across as
+`assets/levels/blocks_<tileset>.png` lays them out, so a Tiled map's gid
+is still the block + 1, each cell its tile flipped as its word says:
+`<thing>.png` the low cells' pixels and `<thing>_over.png` the high
+cells' (what draws over the party), RGBA, transparent where nothing is
+drawn; `<thing>_entries.png` each pixel's palette line * 16 + entry (0
+where nothing is drawn: the two pictures never overlap), its PNG palette
+the 64 colours, so it is also the whole sheet in the pair's colours. The
+description: `tileset`, `size`, `block` (32 x 32), `blocks`, `across`,
+`levels` (the level numbers drawn in it), `frames`, `palette` (the 64
+colours) and `source`; `levels.json` beside the folders names each
+level's thing by its number, in the levels' order.
+
+The tiles are the pool the game has while the level shows (LoadLevelData):
+the tileset's art at tile 0; the mist (loc_412F8) at $181 on the level
+types 1, 3 and 6 (loc_9222); Noah's stars (loc_39E9C) at $F1 from
+NoahGroundF on (loc_923C, `LevelID_NoahGroundF` from the ROM map); and a
+tile animation's frame at its tile (loc_118F4, assets/data/
+level_anims.json: the sea at 1 on Motavia, the passage's water at $10E).
+Those two palettes each belong to their animated level alone, so
+`motavia_outside` has a sheet each of the sea's two frames and
+`underwater_passage` each of its three (`<thing>_<n>.png` and the rest,
+keyed by the frame's number as tyler_monitor's are); the other 22 one,
+keyed "1" as a one-frame scene's. The frame size comes from the art: its
+blob is the frames end to end (512 bytes for 2, 1,536 for 3; anything
+else a problem). Motavia's frame 0 is the tileset's own art at tiles 1-8,
+so the screen shows frame 0's sheet before the first step too. The
+colours as loaded: PalettePtrs 2 in lines 0 and 1, the level's palette in
+2 and 3, line 1 entry 7 $ECA on the mist's types. The blocks draw in
+lines 2 and 3, in line 1 for the mist alone, and in line 0 only the
+blank word (every line-0 cell of every tileset is $0000, tile 0, blank in
+all six tilesets).
+
+A tile the pool does not hold draws nothing. Only blocks no level of the
+pair draws name one: 69 and 70 of tileset 6 (Noah's stars) in its five
+other pairs, 100 of tileset 3 (the passage's water) in uzo and crevice --
+the extractor says so in a note. A block that a level of the pair draws
+(its Tiled maps, and the map patches' blocks on it, loc_9258) naming one
+would be a problem; none does.
+
+**The code.** tools/extract_pictures.py's `level_pictures` (last in
+main; it reads assets/levels/levels.json, level_anims.json,
+map_patches.json and the palette PNGs, and the art from the cartridge
+through extract_levels' decoders), and its C twin in
+src/extract/ex_pictures.c (`level_pictures`, `level_sheet`, the pool a
+tile number's packed tile), calling ex_levels.c's decoders. The entry
+map is written by ps2png.write_flat and ex_png_flat, the writers of
+blocks_<tileset>.png. 27 sheets, 81 PNGs and 24 descriptions: 106 files,
+1.3 MB, all in the manifest (8,305 files). Nothing under src/ but
+src/extract/ changed: the game does not read them yet.
+
+**Held to the tiles** (a scratch script, not kept: the drawing build's
+colour check is the lasting one). For every sheet: each entry map
+pixel equals the old blocks_<tileset>.png's index wherever the cell's
+tile is the tileset's own art (and the old render drew nothing past it),
+and differs only in the cells drawn from the mist (23 tiles), the stars
+(6) and an animation frame (8 or 16); in those cells every pixel is the
+game's own sheets' (level_mist.png, level_noah_stars.png, anim_*.png),
+flipped as the word says -- 70,656 pixels, 2,944 to 15,104 a sheet that
+has any, 0 differ;
+every drawn pixel's colour is its entry's in the description's palette
+and sits in `_over` exactly when its cell's word has the priority bit,
+0 differ in all 27.
+
+
+**Checks.** tools/extract_c_check.py PASS, all 21 steps in C: 8,244
+files the Python's (8,138 and the 106 new), the whole extraction 0
+differ; (with only the pictures step in C, the step's 7,323 files the
+same). `tools/roundtrip.py` (`make roundtrip`) PASS: level 1 8,244 of
+8,244 files the same bytes as assets/, level 2's flat pictures 33 of 33
+(the six block renders and the 27 entry maps, each read back as the
+indices it was written from), every other kind as before.
+tools/make_assets_c_check.py PASS without a retranslation here (20
+runs, 107,990 files compared; digests 8,327 of 8,331 the Python's, the 4
+unread as they should be). tools/gen_asset_names.py --check current (no
+new name: a thing's name is its palette's). tools/rom_left.py exit 0;
+its routines.tsv gains the two extractors in LoadLevelData's and
+loc_118F4's `tools_cite`.
+
+**Proof** (b205 against b204base, this machine, 4 jobs, PROOF_COLOUR=1;
+b204base is build 204's files from `git archive HEAD`, every file and
+hash this machine's b203, as build 204 found on Linux): 173 PASS, 819
+files, every one b204base's; colour hashes 173 of 173, sprite things'
+101 of 101, the attract WAV, the Dark Force trial, crt 27, crt_sim 40,
+patches 14, audio, probe 8, mods_check 29, colour and sprite_things
+SAME, no build warning -- compare.py exit 0. The manifest's 106 new
+files are preloaded and read by nothing.
+
+glibc: `make -k Q=0 headless route_probe ps2_extract` on the server (GCC
+13.3, `-Werror=implicit-function-declaration`) clean. Not compiled:
+macOS; GCC 16 on Linux. Nothing to look at in the window: the game
+draws as before. The sheets can be looked at as files (the entry map is
+the whole sheet in colour; an editor that paints transparency as a
+checkerboard shows the low and over pictures as they are). `make
+ps2_extract` (ex_pictures.c).
+
+## Build 206: the world maps drawn from their block sheets, the tiles still the reference (2026-12-19)
+
+The owner: "continue phantasy star 2". The re-release still waits on
+his talk with the Phantasy Star Cave (NOTES' "Next"), so the queued
+work: docs/asset_format.md's step 4, its second build -- the planes drawn
+from build 205's sheets, the index plane as it was so the routes stay
+byte for byte, the colour from the sheet, and the colour check holding
+every sheet pixel to its tile, as build 195 began step 3's sprites.
+
+**The cells.** Every level cell is made in one place, core/level.c's
+level_draw_plane, from the block map and the block's word. A cell could
+not name its picture through `Cell.art` (a u8 into at most 255
+VideoCellArts a frame, where a plane has 4,096 cells), so it carries its
+block and its place in it: video.h's Cell gains `from_block`, `block`
+(a u16, no new limit) and `block_cell` (0-15, row by row). The sheet
+pixel is the block's corner (column `block % across`, row `block /
+across`, 32 pixels each) plus the cell's 8 x 8 place plus the pixel's:
+the sheet has the flips already.
+
+**The sheet.** core/art.c's `art_level_sheet(level, frame)`: the
+level's thing from `assets/art/levels/levels.json`, the description read
+and held to the format (a `size`, `block` 32 x 32, `across` and `blocks`
+that fit it, a `palette` of 64 colours, the frame's key) and its three
+PNGs to its size (the entry map's indices below 64), read the first
+time a level of the thing is drawn and kept; one it refuses is
+remembered and not read again. A mod it refuses sets the thing's folder
+aside and the game's own is read (assetfs_mods_refused_under, as the
+sprites'). The 16-colour reader became `colours_read`, the sprites' and
+the sheets' alike. Whoever draws the level's planes names the frame's
+sheet (Video's `level_sheet`, cleared with the pictures each frame):
+game.c's render_level and render_level_walk, through `level_sheet_set`
+-- the frame "1", or on Motavia and in the passage the tile animation's
+frame last placed (`g_tile_anim_shown`: level_tile_anim's `k`, 0 when
+the level's art is loaded, Motavia's frame 0 being the tileset's own
+art).
+
+**The pixel.** video.c's `sheet_pixel`, where draw_plane meets a cell
+from a block while a sheet is named: the pixel from `_over` for a high
+cell and from the low picture else, its entry from `_entries.png`. The
+index plane takes the tile's line and index as before (so every route
+file is the same); the colour plane takes the sheet's, by the sprites'
+rule (build 199): the effect's colour where a palette animation lights
+the entry, the line's colour where the line does not hold, at that
+entry, the colour the sheet was made in (a palette mod; a line loaded
+over the level), and the sheet's own otherwise. With no sheet (a level
+with none, or one refused with no game's own to fall back on) the cell
+is drawn from its tile and counted (`level_tile_pixels`). Every other
+cell over a level -- the windows' text and frames, the scenes' pictures
+-- is drawn from its tile as before. Map patches change the block map,
+which level_draw_plane reads, so the cells follow them; the scrolls and
+Noah's drift move cells, not pixels; the mist's colour is in the sheets
+(line 1 entry 7 $ECA).
+
+**The game over's erase**, found by the colour check: GameOverScreen's
+erase takes pixel pairs from every tile below $5C0 (gameover_erase_step),
+so a sheet drawing the level's planes still drew them -- map_wipeout's
+and rumble_floor's erasing frames. The cells get the reveal mask the
+sprites got in build 195 (Video's `level_hidden`, `g_erase_hidden` set
+by render_gameover, bit y * 8 + x of the tile's pixel before the cell's
+flip): every tile a block names is below it (the highest, 569, in the
+Motavia dungeons' tileset; the mist's and the stars' lower still).
+
+**The tile animation a field late**, found by the colour check:
+gum_way_out's first 21 frames in the Underwater Passage, and its shot,
+drew the sheet's water where the tiles held green. LevelScreen waits one
+field between its loads and its fade in (ps2.asm:11433-11434,
+`vblank_routine` $10), and VBlankSub_10's loc_118F4 puts the animation's
+first frame up in it ($F63C and $F63E are zeroed just before); the fade
+in's fields (PaletteFadeTo, loc_62CC) run VBlankSub_1C_24, the joypads
+and the palette and sprite tables alone. The port ran loc_118F4's step
+from the loop's first tick, so every frame went up a field late, and
+the passage faded in, and stood until the loop's first tick, over the
+cave tileset's own tiles at $10E: a green field where its water is.
+game.c's enter_level now runs that field's step (level_tile_anim) once
+the level is loaded, before the fade (docs/game.md, "Tile animation").
+routes/passage_first_water.route: gum_way_out's way into the passage,
+then `expect pixel 66 61 $C80` at the first moment after the fade -- the
+water; build 205's code gives $060 (index 56) and fails it. On Motavia
+the sea's frames change a field earlier. Proved alone first (below):
+two shots (gum_way_out's underwater, mount_uzo's mountain) and 16
+routes' colour hashes changed, and they are exactly the routes that
+draw Motavia's second sea frame or the passage.
+
+**The check.** route_probe's colour check (PROOF_COLOUR=1) holds every
+sheet pixel to its tile: the compositor counts those whose entry map is
+not the tile's line and index, or that draw where the tile does not or
+the reverse (Framebuffer's `level_strays`), and a tick with any fails,
+but where the screen is covered (video_covered, as 199-200's), where it
+is counted. The report line goes on after the frames' colours hash: the
+pixels from sheets and the frames they were in, the sheets by name, the
+covered frames, and the level pixels drawn from tiles; colour_check.py
+totals them (docs/harness.md, "(build 206)").
+
+**mods_check** 31 of 31 (29): `level_sheet_png_size`, Motavia's sheet
+another size than its description's -- refused, set aside, the crawl as
+with no mods; `level_sheet_painted`, Motavia's two pictures with every
+colour inverted -- both in use, the crawl's last frame changed, the
+sound the same; and `palette_edited` now also says the crawl under
+Motavia's palette inverted is the same drawn the palette's way
+(`PS2_DRAW=palette`), so a palette mod still recolours a level drawn
+from its sheet. docs/mods.md, "The world maps as pictures".
+
+**Planted faults** (a scratch copy of assets/, tools/ and routes/ with
+this build's route_probe; the tree's files untouched), on
+earthman_leader and noah_stars, the two short routes on Noah: Noah's low
+picture with every colour inverted -- DIFF, 196 frames of 196 and 5
+shots of 5; every entry of Noah's entry map moved to the next in its
+line -- DIFF, every frame, the first difference "level pixels whose
+sheet's entry map is not their tile's line and index" (on Noah up to
+143,360 a frame: both planes, every pixel). Clean: SAME, 0 differ.
+
+**Proof**, in two stages as 201's, this machine, 8 jobs, PROOF_COLOUR=1.
+The first try (b206a, the sheets with neither fix) found the two above:
+74 frames and 3 shots in gum_way_out, map_wipeout and rumble_floor, every
+other route SAME and every route file b205's.
+- b206anim, build 205's files (`git archive HEAD`) with the animation
+  fix and the new route alone, against b205: 174 PASS, 824 files, every
+  one b205's but gum_way_out's 02_underwater.png (the water, 27,088
+  pixels) and mount_uzo's 01_mountain.png (the sea's other frame, 13,658
+  pixels, its two colours swapped) and the new route's five; colour
+  hashes 157 of 173 the same, the 16 others exactly the routes that draw
+  Motavia's second sea frame or the passage (by b206a's lists); sprite
+  things' 101 of 101; the attract WAV, the Dark Force trial, crt 27,
+  crt_sim 40, patches 14, audio, probe 8, mods_check 29, colour and
+  sprite_things SAME, no build warning.
+- b206b, this build, against b206anim: every file (824 of 824), every
+  colour hash (174 of 174), sprite things' 101 of 101, every check the
+  same but mods_check's three new lines; the colour check SAME, 286,973
+  frames and 435 shots drawn both ways, 0 differ, 7,242,812,278 pixels
+  from 25 sheets in 76,488 frames, 51 frames covered, 0 level pixels
+  from tiles. compare.py's one DIFF is mods_check.txt.
+
+`make -j8 all` builds every target with no warning. glibc: `make -B -k
+Q=0 headless route_probe ps2_extract` on the server (GCC 13.3,
+`-Werror=implicit-function-declaration`) clean. Not compiled: macOS; GCC
+16 on Linux. Nothing under src/extract/ changed, so extract_c_check was
+not re-run. In the window the levels look as before; what changes is the
+passage's water as it fades in (gum_way_out, or the Mrura gum on the
+ocean floor) and the sea's frames a field earlier on Motavia -- not
+looked at here in the real window. `make ps2`.
+
+## Build 207: every block of every level sheet drawn under the colour check (2026-12-19)
+
+The owner: "continue", after asking what was outstanding. The
+re-release still waits on the owner's talk with the Phantasy
+Star Cave, so the queued work: docs/asset_format.md's step 4, its
+third build -- the
+committed check that draws every block of every level sheet the game
+can show, as build 200's sprite_things_check drew every sprite thing,
+before the tiles go. Build 206's colour check held 7.2 billion sheet
+pixels to their tiles over the routes, but from 25 of the 27 sheets
+(no route goes into the blue or the yellow dam), and of those only the
+blocks their maps put on screen.
+
+**The way, with no route through the game.** NOTES' "Next" proposed it:
+a level of each thing loaded as the game loads it, and its plane laid
+with every block of the tileset in turn, the sheet's own layout. The
+level screen draws its planes in one place, game.c's render_level_walk;
+`game_debug_blocks(g, first, x, y)` (game.h, the probes' only) makes it
+lay plane A with the level's blocks as the sheet lays them out instead
+of the map -- core/level.c's new `level_draw_blocks`, 16 blocks across
+and 8 rows a plane from block `first`, every cell made by the same
+`block_cell` that level_draw_plane's are now made by (its cell code
+moved into it, nothing else changed) -- with plane B empty, plane A
+scrolled to x, y, nobody drawn and no window; `first` below 0 the level
+again, and the console's reset (game_debug_reset) clears it. The game
+runs on beneath it: the palette's animation, the tile animation, the
+people (not drawn). The route command is `blocks FIRST X Y` / `blocks
+off` (src/harness/probe.c, C_BLOCKS, not a player's command).
+
+**What was drawn.** A frame's report counted the sheets' pixels and
+named the sheets, not the blocks. route_probe under PS2_COLOUR_BLOCKS=1
+keeps, for each sheet drawn, a mask of each block's 16 cells that were
+on screen on either plane -- each such cell drawn from the sheet and
+held to its tile pixel for pixel, transparent or not (video.c's
+sheet_pixel is called for every pixel of a block's cell) -- and the
+report gains a second line, `level blocks: THING FRAME B of N, ...`, B
+the blocks whose cells were all on screen. Without the variable nothing
+changes: no route's report or file.
+
+**tools/level_sheets_check.py** writes a route for each of the 24
+things from the game's tables: `start level` on the first of the
+thing's levels a door leads into, at that door's cell (the levels'
+doors.json; a building's door has no level), Gaira -- which no door
+leads into, the teleport does -- at 3, 5, where map_wipeout starts;
+then a plane from block 0, and from 128 on the sheets with more
+(Motavia's 170, the towns' 134 and eleven of 129), each in the views
+that show all it holds (x 0 and 192, y 0 and 32, by whole cells: 2 to
+6 views a thing), each held 128 ticks -- the longest palette animation
+(the Motavia dungeons' light ramp, 16 steps of 8 ticks) and the
+passage's tile animation (0, 1, 2, 1, 32 ticks each), so every block is
+drawn in every state of its level's colours and in every frame of the
+two tile animations, which are sheets of their own (motavia_outside
+0-1, underwater_passage 0-2). (Gaira's alarm is not among them: a new
+game has its flag clear. A lit entry's colour is the glow's both ways,
+so the alarm's colours are no test of a sheet.) PASS when every route passes, no frame
+differs, no level pixel is drawn from its tiles and all 27 sheets had
+every block on screen whole. proof.sh runs it under PROOF_COLOUR=1
+after sprite_things_check (`level_sheets.txt`, `level_sheets_full.txt`
+with each route's colour hash), and compare.py compares both.
+
+**The result**: 24 routes, 12,176 frames, 0 differ, 576,217,836 sheet
+pixels, 0 frames covered, 0 level pixels from tiles; 27 of 27 sheets
+with every block on screen whole, 3,083 blocks; 10 s at 4 jobs. The two
+sheets no route draws, blue_dam and yellow_dam, every block of them;
+and the blocks no level of a pair draws -- tileset 6's 69 and 70
+(Noah's stars) in its four pairs before Noah, tileset 3's 100 (the
+passage's animated tiles) in its other three -- empty in the sheet over
+tiles the level's pool has empty, as the extractor says. Nothing found:
+the sheets were right.
+
+**Shown to catch** (a scratch copy of assets/, tools/ and routes/ with
+this build's route_probe; the tree's files untouched): one pixel of
+the blue dam's block 128 -- the one block on its second plane -- with
+its red inverted: blue_dam DIFF, 128 frames (that plane's one view),
+the first `(0,0) index 63 palette #007490 colour plane #FF7490`; one
+pixel of the passage's third frame's entry map moved to the next entry:
+underwater_passage DIFF, 32 frames (the 32 ticks frame 2 shows in the
+first view), "level pixels whose sheet's entry map is not their tile's
+line and index". Every other route SAME.
+
+**Proof**, this machine, 4 jobs, PROOF_COLOUR=1, b207 against b206b
+(build 206's): 174 PASS, every route file (824 of 824), every colour
+hash (174 of 174), the sprite things' colour hashes (101 of 101) and
+verdict, the attract WAV, the Dark Force trial, crt 27, crt_sim 40,
+patches 14, audio, probe 8, mods_check 31, no build warning; the colour
+check SAME, 286,973 frames and 435 shots drawn both ways, 0 differ.
+compare.py's one DIFF is level_sheets.txt, which b206b has not: the new
+check, SAME, 27 of 27 sheets whole. Its 24 routes give the same colour
+hashes at 2 jobs and at 4. The whole set 745 s at 4 jobs.
+
+Linux: `make -k -j4 Q=0 headless route_probe ps2_extract` on the server
+(GCC 13, `-Werror=implicit-function-declaration`) clean. Not compiled:
+macOS; GCC 16 on Linux. Nothing under src/extract/ changed. In the game
+nothing changes (the view is the probes' alone); nothing to look at in
+the window. `make route_probe` (and `make` for the rest).

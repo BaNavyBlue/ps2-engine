@@ -224,6 +224,54 @@ door's description with its `entries` taken out, under the Tubes'
 palette inverted, keeps the door's own colours where
 `door_palette_edited` shows it in the inverted ones.
 
+## The world maps as pictures (build 206)
+
+The levels' planes are drawn from block sheets since build 206
+(docs/asset_format.md, "World maps"), one folder for each level palette:
+
+    art/levels/<thing>/<thing>.png            the blocks' low pixels
+    art/levels/<thing>/<thing>_over.png       the pixels that draw over
+                                              the party (the overhead
+                                              pipes)
+    art/levels/<thing>/<thing>_entries.png    each pixel's palette line
+                                              * 16 + entry, 0 where
+                                              nothing is drawn
+    art/levels/<thing>/<thing>.json           the size, the blocks, the
+                                              64 colours it was made in
+    art/levels/levels.json                    which thing is each level's
+
+A sheet is every block of the level's tileset, 32 x 32 pixels each, 16
+to a row: block `n` is at column `n % 16`, row `n / 16` -- the block a
+Tiled map's gid `n + 1` names (`assets/levels/*.tmx`), so a sheet and a
+map are edited side by side. Motavia's two sheets (`motavia_outside_0`
+and `_1`) are the sea's two frames, and the underwater passage's three
+its water's; every other is one (`<thing>.png`). Paint a block and copy
+the sheet to the same place under `mods/`: every level of that palette
+draws the block as painted, inside the block's cells (a block's 16 cells
+draw whatever the map's block names there). A pixel keeps to the low or
+the over picture its cell is in: a high cell's pixels are drawn from
+`_over`, a low one's from the low picture. While the tiles are still the
+reference (the next builds take them out), the palette path
+(`PS2_DRAW=palette`) and the checks still draw the tiles, and the
+colour check counts a painted pixel as one that differs.
+
+The colours follow the sprites' rule (build 199, above): a pixel shows
+its own colour while the line it is in holds, at its entry, the colour
+the sheet was made in there (the description's `palette`, the four
+lines as the level loads them), the line's colour otherwise, and the
+effect's where a palette animation lights its entry (a town's lamps,
+Noah's glow). So a level palette edited in `mods/palettes/` recolours
+every pixel whose entry it changed, painted or not, as it recoloured the
+tiles; and an entry of 0 in the entry map keeps the pixel's own colour
+under any palette. A sheet whose pictures or entry map are not the
+description's `size`, an entry map holding an index past 63, a
+`palette` that is not 64 colours or a `block` that is not 32 x 32 is
+refused, and the thing's folder set aside. tools/mods_check.py:
+`level_sheet_png_size` (Motavia's sheet the wrong size: the crawl as
+with no mods), `level_sheet_painted` (Motavia's two pictures inverted:
+the crawl drawn from them) and `palette_edited` (Motavia's palette
+inverted: the crawl the same as the palette's way draws it).
+
 ## When a mod is refused
 
 The music is guarded: if the song text refuses a mod (a word it does not

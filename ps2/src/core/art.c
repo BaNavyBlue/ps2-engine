@@ -515,13 +515,15 @@ static int hex_digit(char c)
 
 /* (build 196) A description's colours under `key`, sixteen "#rrggbb",
  * into `out`: `*present` whether it has them; false, said on stderr, for
- * anything but none or sixteen. */
-static bool palette_colours(const JsonValue *desc, const char *json,
-                            const char *key, Rgb8 *out, bool *present)
+ * anything but none or sixteen. (build 206) `count` of them: a level
+ * sheet's are the 64 of the four lines. */
+static bool colours_read(const JsonValue *desc, const char *json,
+                         const char *key, Rgb8 *out, int count,
+                         bool *present)
 {
     const JsonValue *pal = (desc != NULL) ? json_get(desc, key) : NULL;
     bool ok = pal == NULL || (pal->type == JSON_ARRAY
-                              && json_length(pal) == PAL_ENTRIES);
+                              && json_length(pal) == count);
     *present = pal != NULL;
     int k = 0;
     for (const JsonValue *c = (ok && pal != NULL) ? pal->child : NULL;
@@ -540,10 +542,17 @@ static bool palette_colours(const JsonValue *desc, const char *json,
         }
     }
     if (!ok) {
-        fprintf(stderr, "art: %s: its \"%s\" is not sixteen \"#rrggbb\" "
-                        "colours\n", json, key);
+        fprintf(stderr, "art: %s: its \"%s\" is not %s \"#rrggbb\" "
+                        "colours\n", json, key,
+                (count == PAL_ENTRIES) ? "sixteen" : "64");
     }
     return ok;
+}
+
+static bool palette_colours(const JsonValue *desc, const char *json,
+                            const char *key, Rgb8 *out, bool *present)
+{
+    return colours_read(desc, json, key, out, PAL_ENTRIES, present);
 }
 
 /* (build 196) The description's "palette" into `st`: true with none (a
@@ -933,4 +942,234 @@ const Picture *art_effect_frame(const char *map, int frame, const Rgb8 *line,
 unsigned long long art_colour_misses(void)
 {
     return g_colour_misses;
+}
+
+/* ------------------------------------------------------------------ */
+/* (build 206) The world maps' block sheets                           */
+/* ------------------------------------------------------------------ */
+
+#define ART_LEVELS       256    /* past any level number (101 levels) */
+#define ART_LEVEL_SHEETS 64     /* a thing's frame each: 27 at build 205 */
+
+/* Each (thing, frame) asked for, loaded or not: one that did not load
+ * (`low` NULL) is said once, and not read again. */
+static LevelSheet g_level_sheets[ART_LEVEL_SHEETS];
+static int        g_level_sheet_count;
+static char       g_level_thing[ART_LEVELS][32];
+static bool       g_levels_read;
+
+static void level_sheet_free(LevelSheet *s)
+{
+    free(s->low);
+    free(s->over);
+    free(s->entries);
+    memset(s, 0, sizeof *s);
+}
+
+void art_levels_free(void)
+{
+    for (int i = 0; i < g_level_sheet_count; i++) {
+        level_sheet_free(&g_level_sheets[i]);
+    }
+    g_level_sheet_count = 0;
+    memset(g_level_thing, 0, sizeof g_level_thing);
+    g_levels_read = false;
+}
+
+/* assets/art/levels/levels.json: each level's thing, by its number. */
+static void levels_index_read(void)
+{
+    static const char INDEX[] = "assets/art/levels/levels.json";
+
+    g_levels_read = true;
+    JsonValue *root = json_parse_file(INDEX);
+    const JsonValue *levels = json_get(root, "levels");
+    if (levels == NULL || levels->type != JSON_OBJECT) {
+        fprintf(stderr, "art: cannot read %s's \"levels\": the levels draw "
+                        "from their tiles\n", INDEX);
+        json_free(root);
+        return;
+    }
+    for (const JsonValue *e = levels->child; e != NULL; e = e->next) {
+        char *end = NULL;
+        long  n   = strtol(e->key, &end, 10);
+        const char *thing = (e->type == JSON_STRING) ? e->string : NULL;
+        if (end == e->key || *end != '\0' || n < 0 || n >= ART_LEVELS
+            || !thing_name(thing)) {
+            fprintf(stderr, "art: %s: \"%s\" is not a level's number naming "
+                            "a thing\n", INDEX, e->key);
+            continue;
+        }
+        snprintf(g_level_thing[n], sizeof g_level_thing[n], "%s", thing);
+    }
+    json_free(root);
+}
+
+/* One of a sheet's two pictures, RGBA of the sheet's size; NULL, said on
+ * stderr naming it, when it does not load or is another size. */
+static u8 *level_picture_load(const char *json, const char *path, int w,
+                              int h)
+{
+    PngRgba img;
+    if (!png_load_rgba(&img, path)) {
+        fprintf(stderr, "art: %s: its picture %s does not load\n", json,
+                path);
+        return NULL;
+    }
+    if (img.width != w || img.height != h) {
+        fprintf(stderr, "art: %s is %dx%d, its description says %dx%d\n",
+                path, img.width, img.height, w, h);
+        png_rgba_free(&img);
+        return NULL;
+    }
+    return img.rgba;    /* taken over: png_rgba_free not called */
+}
+
+/* The sheet's entry map: an indexed PNG of its size, each index a line *
+ * 16 + entry, 0-63; NULL, said on stderr naming it, otherwise. */
+static u8 *level_entries_load(const char *json, const char *path, int w,
+                              int h)
+{
+    PngImage map;
+    if (!png_load_indexed(&map, path)) {
+        fprintf(stderr, "art: %s: its entry map %s does not load\n", json,
+                path);
+        return NULL;
+    }
+    bool good = map.width == w && map.height == h;
+    if (!good) {
+        fprintf(stderr, "art: %s is %dx%d, its sheet %dx%d\n", path,
+                map.width, map.height, w, h);
+    }
+    for (int i = 0; good && i < w * h; i++) {
+        if (map.px[i] >= PAL_TOTAL) {
+            fprintf(stderr, "art: %s: index %u at (%d,%d) is past the "
+                            "palette's 63\n", path, (unsigned)map.px[i],
+                    i % w, i / w);
+            good = false;
+        }
+    }
+    if (!good) {
+        png_free(&map);
+        return NULL;
+    }
+    return map.px;      /* taken over: png_free not called */
+}
+
+/* assets/art/levels/<thing>/<thing>.json's frame `frame` into `s`; false,
+ * said on stderr naming the file and why, for a description without its
+ * "size", a "block" not [32, 32], an "across" and "blocks" that do not fit
+ * the size, a "palette" not 64 colours, no such frame, or a frame's
+ * picture or entry map that does not load or is another size. */
+static bool level_sheet_read(LevelSheet *s, const char *thing, int frame)
+{
+    memset(s, 0, sizeof *s);
+    char json[160];
+    snprintf(json, sizeof json, "assets/art/levels/%s/%s.json", thing, thing);
+    JsonValue *desc = json_parse_file(json);
+    if (desc == NULL) {
+        fprintf(stderr, "art: cannot read %s\n", json);
+        return false;
+    }
+    bool ok = true;
+    int  bw = 0, bh = 0;
+    if (!json_pair(desc, "size", &s->w, &s->h) || s->w <= 0 || s->h <= 0) {
+        fprintf(stderr, "art: %s has no \"size\": [w, h]\n", json);
+        ok = false;
+    }
+    if (ok && (!json_pair(desc, "block", &bw, &bh)
+               || bw != LEVEL_SHEET_BLOCK || bh != LEVEL_SHEET_BLOCK)) {
+        fprintf(stderr, "art: %s: its \"block\" is not [%d, %d]\n", json,
+                LEVEL_SHEET_BLOCK, LEVEL_SHEET_BLOCK);
+        ok = false;
+    }
+    s->across = (int)json_int(desc, "across", 0);
+    s->blocks = (int)json_int(desc, "blocks", 0);
+    if (ok && (s->across <= 0 || s->blocks <= 0
+               || s->across * LEVEL_SHEET_BLOCK > s->w
+               || (s->blocks + s->across - 1) / s->across * LEVEL_SHEET_BLOCK
+                  > s->h)) {
+        fprintf(stderr, "art: %s: its \"across\" and \"blocks\" do not fit "
+                        "its \"size\"\n", json);
+        ok = false;
+    }
+    bool present = false;
+    if (ok && !colours_read(desc, json, "palette", s->palette, PAL_TOTAL,
+                            &present)) {
+        ok = false;
+    } else if (ok && !present) {
+        fprintf(stderr, "art: %s has no \"palette\"\n", json);
+        ok = false;
+    }
+    char key[12];
+    snprintf(key, sizeof key, "%d", frame);
+    const JsonValue *f = json_get(json_get(desc, "frames"), key);
+    static const char *const PART[3] = { "file", "over", "entries" };
+    char path[3][256];
+    if (ok && f == NULL) {
+        fprintf(stderr, "art: %s has no frame \"%s\"\n", json, key);
+        ok = false;
+    }
+    const char *slash = strrchr(json, '/');
+    int dir = (slash != NULL) ? (int)(slash - json) + 1 : 0;
+    for (int i = 0; i < 3 && ok; i++) {
+        const char *name = json_str(f, PART[i], NULL);
+        if (!beside(name)) {
+            fprintf(stderr, "art: %s: frame \"%s\" has no \"%s\" beside it\n",
+                    json, key, PART[i]);
+            ok = false;
+        } else if (snprintf(path[i], sizeof path[i], "%.*s%s", dir, json,
+                            name) >= (int)sizeof path[i]) {
+            fprintf(stderr, "art: %s: the frame's path is too long\n", json);
+            ok = false;
+        }
+    }
+    json_free(desc);
+    if (ok) {
+        s->low     = level_picture_load(json, path[0], s->w, s->h);
+        s->over    = level_picture_load(json, path[1], s->w, s->h);
+        s->entries = level_entries_load(json, path[2], s->w, s->h);
+        ok = s->low != NULL && s->over != NULL && s->entries != NULL;
+    }
+    if (!ok) {
+        level_sheet_free(s);
+        return false;
+    }
+    snprintf(s->thing, sizeof s->thing, "%s", thing);
+    s->frame = frame;
+    return true;
+}
+
+const LevelSheet *art_level_sheet(int level, int frame)
+{
+    if (!g_levels_read) {
+        levels_index_read();
+    }
+    if (level < 0 || level >= ART_LEVELS || g_level_thing[level][0] == '\0') {
+        return NULL;
+    }
+    const char *thing = g_level_thing[level];
+    for (int i = 0; i < g_level_sheet_count; i++) {
+        LevelSheet *s = &g_level_sheets[i];
+        if (s->frame == frame && strcmp(s->thing, thing) == 0) {
+            return (s->low != NULL) ? s : NULL;
+        }
+    }
+    if (g_level_sheet_count >= ART_LEVEL_SHEETS) {
+        return NULL;
+    }
+    LevelSheet *s = &g_level_sheets[g_level_sheet_count++];
+    if (!level_sheet_read(s, thing, frame)) {
+        /* A mod it refuses: the thing's folder set aside, the game's own
+         * read in its place (picture_load_frame's way). */
+        char folder[160];
+        snprintf(folder, sizeof folder, "assets/art/levels/%s/", thing);
+        if (assetfs_mods_refused_under(folder) == 0
+            || !level_sheet_read(s, thing, frame)) {
+            snprintf(s->thing, sizeof s->thing, "%s", thing);
+            s->frame = frame;       /* remembered: not read again */
+            return NULL;
+        }
+    }
+    return s;
 }

@@ -184,6 +184,45 @@ const Picture *art_battle_party_frame(int character, int frame,
 const Picture *art_effect_frame(const char *map, int frame,
                                 const Rgb8 *line, const Rgb8 **made);
 
+/* (build 206) The world maps' block sheets (docs/asset_format.md, step 4;
+ * build 205's extractor): assets/art/levels/<thing>/, one thing a level
+ * palette, `levels.json` naming each level's thing by the level's number.
+ * A sheet is every block of the level's tileset, `across` to a row, a
+ * block LEVEL_SHEET_BLOCK pixels square with every flip and palette line
+ * applied, so a cell's pixel (x, y) is the sheet's at the block's corner
+ * plus the cell's 8 x 8 place in it plus (x, y). `low` holds the pixels of
+ * the low-priority cells and `over` the high ones' (RGBA, transparent
+ * where nothing is drawn; the two never overlap), `entries` each pixel's
+ * palette line * 16 + entry (0 where nothing is drawn), and `palette` the
+ * 64 colours the sheet was made in, as the level loads them: a pixel shows
+ * its own colour while its line holds the colour it was made in at its
+ * entry, the line's otherwise, and the glow where an effect has lit it --
+ * the sprites' rule (video.c). `frame` is its key in the description's
+ * "frames": 1, or the tile animation's frame on the two levels that have
+ * one (Motavia's sea 0-1, the underwater passage's 0-2). */
+#define LEVEL_SHEET_BLOCK 32
+
+typedef struct {
+    char  thing[32];
+    int   frame;
+    int   w, h;
+    int   across;
+    int   blocks;
+    u8   *low;
+    u8   *over;
+    u8   *entries;
+    Rgb8  palette[PAL_TOTAL];
+} LevelSheet;
+
+/* Level `level`'s sheet, frame `frame`: the description's key "<frame>"
+ * of the thing levels.json names for the level. Loaded the first time it
+ * is asked for and kept; NULL, said on stderr once, when the index or the
+ * frame does not load -- the level is then drawn from its tiles. A mod's
+ * thing it refuses is set aside and the game's own read in its place
+ * (docs/mods.md, "When a mod is refused"). */
+const LevelSheet *art_level_sheet(int level, int frame);
+void art_levels_free(void);
+
 /* (build 196) How many times art_object_frame found an object's things
  * and none in the colours its line held: the run's count, for the
  * colour check's report (route_probe). (build 197, 198) And the monsters',

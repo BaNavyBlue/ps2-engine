@@ -151,6 +151,10 @@ CASES = [
     # (build 199) A sprite frame's entry map another size than the frame.
     ("sprite_entries_size", {"art/party/rolf/rolf_4_entries.png": None},
      "art"),
+    # (build 206) A level's block sheet another size than its
+    # description's: Motavia's, which the crawl is drawn from.
+    ("level_sheet_png_size",
+     {"art/levels/motavia_outside/motavia_outside_0.png": None}, "art"),
 ]
 MAKE = {
     "tile_sheet_grid": lambda: indexed_png(7, 7),
@@ -168,10 +172,22 @@ MAKE = {
     "sprite_png_size": lambda: rgba_png(16, 16),
     "sprite_palette_short": lambda: palette_short("art/objects/pump/pump.json"),
     "sprite_entries_size": lambda: indexed_png(8, 8),
+    "level_sheet_png_size": lambda: rgba_png(8, 8),
     "credits_no_end": credits_no_end,
     "level_no_plane_a": level_no_plane_a,
 }
 CONTROL = ("palette_edited", {"palettes/level_motavia_outside.png": None})
+# (build 206) The level's planes are drawn from its block sheet, made in
+# the colours the level loads (its description's "palette"): under
+# Motavia's palette edited no line holds them, so the crawl is drawn in
+# the edited colours -- the last frame the same drawn the palette's way
+# (PS2_DRAW=palette). And the sheet painted: Motavia's two pictures, each
+# colour inverted, taken and drawn in the crawl (the last frame changed,
+# the sound the same).
+LEVEL_CONTROL = ("level_sheet_painted",
+                 {"art/levels/motavia_outside/motavia_outside_0.png": None,
+                  "art/levels/motavia_outside/motavia_outside_0_over.png":
+                  None})
 # (build 195) And a sprite's frames painted: Rolf's, each colour inverted,
 # taken and drawn. The crawl shows no sprite, so this one and a run with no
 # mods start on the map (PS2_LEVEL: Paseo, Rolf at cell 24,24, a
@@ -335,6 +351,7 @@ def main():
                 for rel, data in files.items()}
         cases.append((name, mods, kind))
     control_mods = {rel: palette_inverted() for rel in CONTROL[1]}
+    level_mods = {rel: sprite_inverted(rel) for rel in LEVEL_CONTROL[1]}
     sprite_mods = {rel: sprite_inverted(rel) for rel in SPRITE_CONTROL[1]}
     door_mods = {rel: sprite_inverted(rel) for rel in DOOR_CONTROL[1]}
     tubes_mods = {DOOR_PALETTE: palette_inverted(DOOR_PALETTE)}
@@ -350,6 +367,10 @@ def main():
     jobs = [("none", {}, a.frames, None, None, None)] \
         + [(n, m, a.frames, None, None, None) for n, m, _ in cases] \
         + [(CONTROL[0], control_mods, a.frames, None, None, None),
+           # (build 206) the level's sheet
+           ("palette_edited_drawn_by_palette", control_mods, a.frames,
+            None, "palette", None),
+           (LEVEL_CONTROL[0], level_mods, a.frames, None, None, None),
            ("none_on_the_map", {}, SPRITE_FRAMES, SPRITE_LEVEL, None, None),
            (SPRITE_CONTROL[0], sprite_mods, SPRITE_FRAMES, SPRITE_LEVEL,
             None, None),
@@ -410,10 +431,30 @@ def main():
     rel = next(iter(CONTROL[1]))
     in_use = f"{rel} in place of the game's own" in err.replace("\\", "/")
     aside = "set aside" in err
-    ok = rc == 0 and in_use and not aside and dig["out.ppm"] != base["out.ppm"]
+    # (build 206) The crawl is drawn from Motavia's sheet: in the edited
+    # colours, as the palette's way draws it.
+    rc_p, _, by_palette = results["palette_edited_drawn_by_palette"]
+    same = dig["out.ppm"] == by_palette["out.ppm"]
+    ok = (rc == 0 and rc_p == 0 and in_use and not aside
+          and dig["out.ppm"] != base["out.ppm"] and same)
     good = good and ok
     print(f"{'ok  ' if ok else 'FAIL'} {CONTROL[0]} (taken): {rel} in use, "
-          f"the last frame {'changed' if dig['out.ppm'] != base['out.ppm'] else 'the same'}")
+          f"the last frame {'changed' if dig['out.ppm'] != base['out.ppm'] else 'the same'}, "
+          f"{'the same' if same else 'not the same'} drawn the palette's way")
+    # (build 206) Motavia's sheet painted, taken and drawn.
+    rc, err, dig = results[LEVEL_CONTROL[0]]
+    used = sum(f"{r} in place of the game's own" in err.replace("\\", "/")
+               for r in LEVEL_CONTROL[1])
+    aside = "set aside" in err
+    changed = dig["out.ppm"] != base["out.ppm"]
+    same_wav = dig["out.wav"] == base["out.wav"]
+    ok = (rc == 0 and used == len(LEVEL_CONTROL[1]) and not aside
+          and changed and same_wav)
+    good = good and ok
+    print(f"{'ok  ' if ok else 'FAIL'} {LEVEL_CONTROL[0]} (taken): "
+          f"{used} of {len(LEVEL_CONTROL[1])} pictures in use, the last "
+          f"frame {'changed' if changed else 'the same'}, the sound "
+          f"{'the same' if same_wav else 'changed'}")
     rc_map, _, on_map = results["none_on_the_map"]
     rc, err, dig = results[SPRITE_CONTROL[0]]
     used = sum(f"{r} in place of the game's own" in err.replace("\\", "/")

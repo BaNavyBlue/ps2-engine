@@ -16,7 +16,10 @@ Prints one line a route and a total; exit 0 when every frame and every shot
 is the same both ways and every route passes. (build 142) Each route's line
 and the total also say how many pixels were drawn from pictures (full
 colour's art, the portraits first) and which: a portrait route whose count
-is 0 drew its portraits from their tiles. The routes' own files are
+is 0 drew its portraits from their tiles. (build 206) And the level
+sheets the world maps' planes were drawn from, the frames covered over
+tiles not their sheets' (counted, not failed) and the blocks' pixels
+drawn from their tiles for want of a sheet. The routes' own files are
 written as `make routes` writes them (the check adds nothing to them; take
 tools/proofs/proof.sh after to see so). Build route_probe first.
 """
@@ -92,6 +95,9 @@ def main():
     picture_pixels = picture_frames = 0
     sprite_pixels = sprite_frames = 0      # (build 195)
     no_set = 0                             # (build 196)
+    level_pixels = level_frames = 0        # (build 206)
+    level_covered = level_from_tiles = 0
+    sheets = set()
     sprite_things = set()
     things = set()
     for name, passed, report, shot_results, _code in jobs.ordered(
@@ -123,6 +129,22 @@ def main():
             no_set += int(m.group(1))
         # (builds 199-200 counted the frames covered over tiles not their
         # frames'; since 201 there are no tiles under a sprite's frame.)
+        # (build 206) The level sheets drawn over their tiles.
+        head = report.splitlines()[0]
+        m = re.search(r"(\d+) pixels from level sheets in (\d+) frames"
+                      r"(?: \(([^)]*)\))?", head)
+        if m:
+            level_pixels += int(m.group(1))
+            level_frames += int(m.group(2))
+            if m.group(3):
+                sheets.update(t.strip() for t in m.group(3).split(","))
+        m = re.search(r"(\d+) frames covered over tiles not their sheets'",
+                      head)
+        if m:
+            level_covered += int(m.group(1))
+        m = re.search(r"(\d+) level pixels from tiles", head)
+        if m:
+            level_from_tiles += int(m.group(1))
         bad =[f"{s}: {why}" for s, why in shot_results if why is not None]
         shots += len(shot_results)
         shots_bad += len(bad)
@@ -145,7 +167,12 @@ def main():
           f" {sprite_pixels} pixels from sprite frames in {sprite_frames}"
           f" frames ({len(sprite_things)} sprite things: "
           f"{', '.join(sorted(sprite_things)) or 'none'});"
-          f" {no_set} sprites in no colour set")
+          f" {no_set} sprites in no colour set;"
+          f" {level_pixels} pixels from level sheets in {level_frames}"
+          f" frames ({len(sheets)} sheets: "
+          f"{', '.join(sorted(sheets)) or 'none'});"
+          f" {level_covered} frames covered over tiles not their sheets';"
+          f" {level_from_tiles} level pixels from tiles")
     return 0 if ok else 1
 
 

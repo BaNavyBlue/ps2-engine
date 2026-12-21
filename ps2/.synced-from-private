@@ -1,2 +1,2 @@
-ps2/ is the private port's, as of: Build 204: the retranslation's newer commits make the proved JAPANESE files
+ps2/ is the private port's, as of: Build 207: every block of every level sheet drawn under the colour check (docs/asset_format.md step 4)
 Made by tools/sync_private.py; it empties this folder each time.

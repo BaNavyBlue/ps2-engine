@@ -2289,6 +2289,543 @@ static int sprite_pictures(Ctx *c, ExStr *notes, JOut *monsters, JOut *poses,
     return things;
 }
 
+/* ---- (build 205) the world maps' block sheets: extract_pictures.py's
+ * level_pictures, whose comment says what each is. A thing a level
+ * palette: every block of its tileset drawn 16 across over the tile pool
+ * the game has while the level shows, in the level's colours as loaded,
+ * the low cells' pixels and the high cells' apart, with an entry map; a
+ * sheet a tile animation frame where its level has one. ---- */
+
+#define LEVEL_TILES         0x800       /* a word's tile field, 11 bits */
+#define LEVEL_TILESET_TABLE "loc_9342"
+#define LEVEL_MIST_ART      "loc_412F8" /* loc_9222, on the level types */
+#define LEVEL_MIST_TILE     0x181       /* 1, 3 and 6 */
+#define LEVEL_MIST_ENTRY    (1 * 16 + 7)
+#define LEVEL_MIST_COLOUR   0x0ECA
+#define LEVEL_STARS_ART     "loc_39E9C" /* loc_923C, from NoahGroundF on */
+#define LEVEL_STARS_TILE    0xF1
+#define LEVEL_STARS_FROM    "LevelID_NoahGroundF"
+#define LEVEL_BLOCK_PX      32
+#define LEVEL_SHEET_BLOCKS  16          /* extract_levels' SHEET_BLOCKS */
+#define LEVEL_FIELD_COMMON  0x02        /* FIELD_COMMON */
+
+static bool level_mist_tileset(long long ts)
+{
+    return ts == 1 || ts == 3 || ts == 6;
+}
+
+/* extract_levels.stream: every byte from a label to the end of the ROM */
+static const u8 *level_stream(Extract *x, const char *label, size_t *len)
+{
+    long long at = ex_addr(x, label);
+    *len = x->map.size - (size_t)at;
+    return ex_read(x, at, (long long)*len);
+}
+
+/* extract_levels.tileset_pointers' pair n: every pointer in the table
+ * named by its label, as the Python reads them all */
+static void level_tileset(Extract *x, long long n, const char **art,
+                          const char **defs)
+{
+    size_t len = 0;
+    const u8 *raw = ex_blob(x, LEVEL_TILESET_TABLE, &len);
+    const char *names[2] = { NULL, NULL };
+    int k = 0;
+    for (size_t i = 0; i + 3 < len; i += 4, k++) {
+        u32 v = (u32)raw[i] << 24 | (u32)raw[i + 1] << 16
+              | (u32)raw[i + 2] << 8 | raw[i + 3];
+        const char *name = ex_label_closing_at(x, v & 0xFFFFFF);
+        if (name == NULL) {
+            ex_fail(x, "%s: $%08X points where no label is",
+                    LEVEL_TILESET_TABLE, (unsigned)v);
+        }
+        if (k / 2 == n) {
+            names[k % 2] = name;
+        }
+    }
+    if (names[0] == NULL || names[1] == NULL) {
+        ex_fail(x, "%s has no tileset %lld", LEVEL_TILESET_TABLE, n);
+    }
+    *art  = names[0];
+    *defs = names[1];
+}
+
+static const char *level_tileset_name(Extract *x, long long n)
+{
+    for (int i = 0; EX_TILESET_NAMES[i].name != NULL; i++) {
+        if (EX_TILESET_NAMES[i].index == n) {
+            return EX_TILESET_NAMES[i].name;
+        }
+    }
+    ex_fail(x, "tileset %lld has no name in tools/asset_names.py", n);
+}
+
+/* A packed tile's pixel k (high nibble first). */
+static int tile_px(const u8 *tile, int k)
+{
+    return (k % 2 == 0) ? tile[k / 2] >> 4 : tile[k / 2] & 0x0F;
+}
+
+typedef struct {
+    int  w;
+    int  h;
+    u8  *low;                   /* RGBA, the low cells' pixels */
+    u8  *high;                  /* RGBA, the high cells' */
+    u8  *entries;               /* line * 16 + entry, 0 where none */
+} LevelSheet;
+
+/* level_sheet: a tileset's blocks drawn over `pool` (a packed tile a tile
+ * number, NULL where it holds none) in `colours`; lacking[b] set for a
+ * block that names a tile the pool lacks */
+static LevelSheet level_sheet(Extract *x, const u8 *defs, int count,
+                              const u8 *const *pool, const u8 (*colours)[3],
+                              int across, bool *lacking)
+{
+    LevelSheet s;
+    int down = (count + across - 1) / across;
+    s.w = across * LEVEL_BLOCK_PX;
+    s.h = down * LEVEL_BLOCK_PX;
+    size_t n = (size_t)s.w * (size_t)s.h;
+    s.low     = ex_alloc(x, n * 4);
+    s.high    = ex_alloc(x, n * 4);
+    s.entries = ex_alloc(x, n);
+    for (int b = 0; b < count; b++) {
+        int bx = (b % across) * LEVEL_BLOCK_PX;
+        int by = (b / across) * LEVEL_BLOCK_PX;
+        for (int r = 0; r < 4; r++) {
+            for (int c = 0; c < 4; c++) {
+                size_t o = (size_t)b * 32 + (size_t)(r * 4 + c) * 2;
+                int word = defs[o] << 8 | defs[o + 1];
+                const u8 *tile = pool[word & 0x7FF];
+                if (tile == NULL) {
+                    lacking[b] = true;
+                    continue;
+                }
+                int hf   = (word >> 11) & 1;
+                int vf   = (word >> 12) & 1;
+                int line = (word >> 13) & 3;
+                u8 *out  = (word & 0x8000) ? s.high : s.low;
+                for (int y = 0; y < 8; y++) {
+                    int sy = vf ? 7 - y : y;
+                    for (int xx = 0; xx < 8; xx++) {
+                        int sx = hf ? 7 - xx : xx;
+                        int k  = tile_px(tile, sy * 8 + sx);
+                        if (k == 0) {
+                            continue;
+                        }
+                        size_t i = (size_t)(by + r * 8 + y) * (size_t)s.w
+                                 + (size_t)(bx + c * 8 + xx);
+                        memcpy(out + i * 4, colours[line * 16 + k], 3);
+                        out[i * 4 + 3] = 0xFF;
+                        s.entries[i] = (u8)(line * 16 + k);
+                    }
+                }
+            }
+        }
+    }
+    return s;
+}
+
+/* tmx_layers_gids: every gid of every layer of a Tiled map, set in
+ * `used` as its block (gid - 1) */
+static void level_tmx_blocks(Extract *x, const char *path, bool *used,
+                             int nused)
+{
+    char *text = (char *)ex_read_file(x, path, NULL);
+    if (text == NULL) {
+        ex_fail(x, "%s: no such file", path);
+    }
+    static const char OPEN[] = "<data encoding=\"csv\">";
+    for (const char *p = text;;) {
+        const char *at = strstr(p, OPEN);
+        if (at == NULL) {
+            break;
+        }
+        at += strlen(OPEN);
+        const char *stop = strstr(at, "</data>");
+        if (stop == NULL) {
+            ex_fail(x, "%s: a layer's data has no end", path);
+        }
+        for (const char *q = at; q < stop;) {
+            long long v = 0;
+            const char *end = NULL;
+            if (digits_at(q, &v, &end) && end <= stop) {
+                if (v >= 1 && v - 1 < nused) {
+                    used[v - 1] = true;
+                }
+                q = end;
+            } else {
+                q++;
+            }
+        }
+        p = stop;
+    }
+}
+
+/* level_blocks_used: the blocks a level's maps draw and the map patches'
+ * on it */
+static void level_blocks_used(Ctx *c, const JsonValue *lv,
+                              const JsonValue *patches, bool *used,
+                              int nused)
+{
+    Extract *x = c->x;
+    const JsonValue *files = json_get(lv, "files");
+    const JsonValue *map = json_get(files, "map");
+    char *dir = ex_path(x, c->assets, "levels");
+    if (map != NULL && map->type == JSON_STRING) {
+        level_tmx_blocks(x, ex_path(x, dir, map->string), used, nused);
+    }
+    const JsonValue *back = json_get(files, "backdrop");
+    for (const JsonValue *b = (back != NULL) ? back->child : NULL; b != NULL;
+         b = b->next) {
+        if (b->type == JSON_STRING) {
+            level_tmx_blocks(x, ex_path(x, dir, b->string), used, nused);
+        }
+    }
+    long long index = num(x, lv, "index");
+    for (const JsonValue *p = patches->child; p != NULL; p = p->next) {
+        if (num(x, p, "level") != index) {
+            continue;
+        }
+        long long blocks[2] = { -1, -1 };
+        const JsonValue *rep = json_get(p, "replace");
+        const JsonValue *set = json_get(p, "set");
+        const JsonValue *runs = json_get(p, "runs");
+        if (rep != NULL) {
+            blocks[0] = num(x, rep, "to");
+        }
+        if (set != NULL) {
+            blocks[1] = num(x, set, "block");
+        }
+        for (int k = 0; k < 2; k++) {
+            if (blocks[k] >= 0 && blocks[k] < nused) {
+                used[blocks[k]] = true;
+            }
+        }
+        if (runs != NULL) {
+            long long block = num(x, runs, "block");
+            if (block >= 0 && block < nused) {
+                used[block] = true;
+            }
+            const JsonValue *es = json_get(runs, "entries");
+            for (const JsonValue *e = (es != NULL) ? es->child : NULL;
+                 e != NULL; e = e->next) {
+                const JsonValue *n = (json_length(e) == 3)
+                                   ? e->child->next->next : NULL;
+                if (n == NULL || n->type != JSON_NUMBER) {
+                    ex_fail(x, "map_patches.json: a run is not three numbers");
+                }
+                long long v = (long long)n->number;
+                if ((v & 0x80) && v < nused) {
+                    used[v] = true;
+                }
+            }
+        }
+    }
+}
+
+/* Python's str of a sorted list of ints: "[69, 70]" */
+static char *level_list(Extract *x, const bool *set, int n)
+{
+    ExStr s;
+    ex_str_init(x, &s);
+    ex_str_addc(&s, '[');
+    bool first = true;
+    for (int i = 0; i < n; i++) {
+        if (set[i]) {
+            ex_str_addf(&s, "%s%d", first ? "" : ", ", i);
+            first = false;
+        }
+    }
+    ex_str_addc(&s, ']');
+    return s.buf;
+}
+
+/* level_pictures: the sheets and their index, levels/levels.json; the
+ * count of things */
+static int level_pictures(Ctx *c, ExStr *notes)
+{
+    Extract *x = c->x;
+    const JsonValue *levels = json_get(ex_read_json(x, ex_path(x, c->assets,
+                                       "levels/levels.json")), "levels");
+    const JsonValue *anims = json_get(ex_read_json(x, ex_path(x, c->assets,
+                                      "data/level_anims.json")), "anims");
+    const JsonValue *patches = json_get(ex_read_json(x, ex_path(x, c->assets,
+                                        "data/map_patches.json")), "patches");
+    if (levels == NULL || levels->type != JSON_ARRAY || anims == NULL
+        || anims->type != JSON_ARRAY || patches == NULL
+        || patches->type != JSON_ARRAY) {
+        ex_fail(x, "levels.json, level_anims.json or map_patches.json has "
+                   "no list");
+    }
+    long long stars_from = ex_const(x, LEVEL_STARS_FROM);
+
+    size_t len = 0;
+    const u8 *s = level_stream(x, LEVEL_MIST_ART, &len);
+    ExTiles mist = ex_art(x, s, len);
+    s = level_stream(x, LEVEL_STARS_ART, &len);
+    ExTiles stars = ex_art(x, s, len);
+    Line common[2];
+    for (int line = 0; line < 2; line++) {
+        common[line] = palette(x, c->assets, c->ptrs, LEVEL_FIELD_COMMON,
+                               line);
+    }
+
+    /* the palettes, in the order their first levels come */
+    int nlevels = json_length(levels);
+    long long *pals = ex_alloc(x, sizeof *pals * (size_t)(nlevels + 1));
+    int npals = 0;
+    for (const JsonValue *lv = levels->child; lv != NULL; lv = lv->next) {
+        long long pal = num(x, lv, "palette");
+        bool seen = false;
+        for (int i = 0; i < npals; i++) {
+            seen = seen || pals[i] == pal;
+        }
+        if (!seen) {
+            pals[npals++] = pal;
+        }
+    }
+
+    char *folder = ex_path(x, c->out, "levels");
+    const char **made = ex_alloc(x, sizeof *made * (size_t)(npals + 1));
+    for (int pi = 0; pi < npals; pi++) {
+        long long pal = pals[pi];
+        const JsonValue *lvs[256];
+        int nlvs = 0;
+        for (const JsonValue *lv = levels->child; lv != NULL; lv = lv->next) {
+            if (num(x, lv, "palette") == pal) {
+                if (nlvs == 256) {
+                    ex_fail(x, "PalettePtrs %lld: more than 256 levels", pal);
+                }
+                lvs[nlvs++] = lv;
+            }
+        }
+        long long ts = num(x, lvs[0], "tileset");
+        Line lines[4] = { common[0], common[1],
+                          palette(x, c->assets, c->ptrs, pal, 2),
+                          palette(x, c->assets, c->ptrs, pal, 3) };
+        const char *pname = lines[2].name;
+        const char *thing = ex_starts(pname, "level_") ? pname + 6 : pname;
+        bool one_set = true;
+        for (int i = 0; i < nlvs; i++) {
+            one_set = one_set && num(x, lvs[i], "tileset") == ts;
+        }
+        if (!one_set) {
+            problem(c, ex_fmt(x, "%s: its levels are on more than one "
+                                 "tileset", thing));
+            continue;
+        }
+        bool loaded = true;
+        u8 colours[64][3];
+        for (int line = 0; line < 4; line++) {
+            for (int k = 0; k < 16; k++) {
+                loaded = loaded && lines[line].have[k];
+                memcpy(colours[line * 16 + k], lines[line].rgb[k], 3);
+            }
+        }
+        if (!loaded) {
+            problem(c, ex_fmt(x, "%s: a palette line is not loaded", thing));
+            continue;
+        }
+        const char *art_sym = NULL;
+        const char *def_sym = NULL;
+        level_tileset(x, ts, &art_sym, &def_sym);
+        s = level_stream(x, art_sym, &len);
+        ExTiles art = ex_nemesis(x, s, len);
+        s = level_stream(x, def_sym, &len);
+        ExTiles defs = ex_art(x, s, len);
+        int blocks = defs.count;    /* a block's 16 words, a "tile" each */
+
+        const u8 **pool = ex_alloc(x, sizeof *pool * LEVEL_TILES);
+        for (int t = 0; t < art.count && t < LEVEL_TILES; t++) {
+            pool[t] = art.data + (size_t)t * EX_TILE_BYTES;
+        }
+        ExStr source;
+        ex_str_init(x, &source);
+        ex_str_addf(&source, "tileset %lld (%s: %s at tile 0, blocks %s)", ts,
+                    level_tileset_name(x, ts), art_sym, def_sym);
+        if (level_mist_tileset(ts)) {
+            for (int t = 0; t < mist.count; t++) {
+                pool[(LEVEL_MIST_TILE + t) % LEVEL_TILES]
+                    = mist.data + (size_t)t * EX_TILE_BYTES;
+            }
+            ex_cram_rgb(LEVEL_MIST_COLOUR, colours[LEVEL_MIST_ENTRY]);
+            ex_str_addf(&source, "; the mist (%s) at tile 0x%x",
+                        LEVEL_MIST_ART, LEVEL_MIST_TILE);
+        }
+        int late = 0;
+        for (int i = 0; i < nlvs; i++) {
+            late += (num(x, lvs[i], "index") >= stars_from) ? 1 : 0;
+        }
+        if (late > 0 && late < nlvs) {
+            problem(c, ex_fmt(x, "%s: levels before and after %s", thing,
+                              LEVEL_STARS_FROM));
+        }
+        if (late == nlvs) {
+            for (int t = 0; t < stars.count; t++) {
+                pool[(LEVEL_STARS_TILE + t) % LEVEL_TILES]
+                    = stars.data + (size_t)t * EX_TILE_BYTES;
+            }
+            ex_str_addf(&source, "; Noah's stars (%s) at tile 0x%x",
+                        LEVEL_STARS_ART, LEVEL_STARS_TILE);
+        }
+        ex_str_addf(&source, "; lines 0 and 1 PalettePtrs %d (field_common)",
+                    LEVEL_FIELD_COMMON);
+        if (level_mist_tileset(ts)) {
+            ex_str_addf(&source, "; line 1 entry 7 $%03X", LEVEL_MIST_COLOUR);
+        }
+        ex_str_addf(&source, "; lines 2 and 3 PalettePtrs %lld (%s)", pal,
+                    pname);
+
+        /* the tile animation on one of the palette's levels, if any */
+        const JsonValue *anim = NULL;
+        int nanim = 0;
+        for (const JsonValue *an = anims->child; an != NULL; an = an->next) {
+            bool here = false;
+            for (int i = 0; i < nlvs; i++) {
+                here = here || num(x, lvs[i], "index") == num(x, an, "level");
+            }
+            if (here) {
+                anim = (anim == NULL) ? an : anim;
+                nanim++;
+            }
+        }
+        int nframes = 1;
+        const u8 *raw = NULL;
+        size_t frame_bytes = 0;
+        long long anim_tile = 0;
+        if (anim != NULL) {
+            if (nanim > 1 || nlvs > 1) {
+                problem(c, ex_fmt(x, "%s: a tile animation on a palette more "
+                                     "than one level uses", thing));
+            }
+            const char *art_name = json_str(anim, "source", "");
+            size_t rlen = 0;
+            raw = ex_blob(x, art_name, &rlen);
+            nframes = json_length(json_get(anim, "frames"));
+            if (nframes < 1) {
+                ex_fail(x, "level_anims.json: %s has no frames", art_name);
+            }
+            frame_bytes = rlen / (size_t)nframes;
+            if (frame_bytes * (size_t)nframes != rlen
+                || frame_bytes % 32 != 0) {
+                problem(c, ex_fmt(x, "%s: %s is not %d frames of whole tiles",
+                                  thing, art_name, nframes));
+            }
+            anim_tile = num(x, anim, "tile");
+            ex_str_addf(&source, "; the tile animation's frame (%s) at tile "
+                                 "0x%llx, a frame each", art_name, anim_tile);
+        }
+
+        int across = (blocks < LEVEL_SHEET_BLOCKS) ? blocks
+                                                   : LEVEL_SHEET_BLOCKS;
+        if (across == 0) {
+            across = 1;
+        }
+        bool *used = ex_alloc(x, (size_t)blocks + 1);
+        for (int i = 0; i < nlvs; i++) {
+            level_blocks_used(c, lvs[i], patches, used, blocks);
+        }
+        char *tdir = ex_path(x, folder, thing);
+        ex_mkdirs(x, tdir);
+        bool *lacking = ex_alloc(x, (size_t)blocks + 1);
+        JOut *desc_frames = jo_obj(x);
+        LevelSheet sheet;
+        memset(&sheet, 0, sizeof sheet);
+        ExRgb rgb;
+        memset(&rgb, 0, sizeof rgb);
+        for (int k = 0; k < 64; k++) {
+            ex_rgb_add(&rgb, colours[k][0], colours[k][1], colours[k][2]);
+        }
+        for (int f = 0; f < nframes; f++) {
+            const u8 **p = pool;
+            char *stem = ex_fmt(x, "%s", thing);
+            char *key = ex_fmt(x, "1");
+            if (anim != NULL) {
+                p = ex_alloc(x, sizeof *p * LEVEL_TILES);
+                memcpy(p, pool, sizeof *p * LEVEL_TILES);
+                for (size_t t = 0; t < frame_bytes / 32; t++) {
+                    p[(anim_tile + (long long)t) % LEVEL_TILES]
+                        = raw + (size_t)f * frame_bytes + t * 32;
+                }
+                stem = ex_fmt(x, "%s_%d", thing, f);
+                key  = ex_fmt(x, "%d", f);
+            }
+            sheet = level_sheet(x, defs.data, blocks, p,
+                                (const u8 (*)[3])colours, across, lacking);
+            char *file  = ex_fmt(x, "%s.png", stem);
+            char *over  = ex_fmt(x, "%s_over.png", stem);
+            char *efile = ex_fmt(x, "%s_entries.png", stem);
+            write_rgba(x, ex_path(x, tdir, file), sheet.w, sheet.h, sheet.low);
+            write_rgba(x, ex_path(x, tdir, over), sheet.w, sheet.h,
+                       sheet.high);
+            ex_png_flat(x, ex_path(x, tdir, efile), sheet.w, sheet.h,
+                        sheet.entries, &rgb);
+            JOut *fr = jo_obj(x);
+            jo_sets(x, fr, "file", file);
+            jo_sets(x, fr, "over", over);
+            jo_sets(x, fr, "entries", efile);
+            jo_set(x, desc_frames, key, fr);
+        }
+        bool *drawn = ex_alloc(x, (size_t)blocks + 1);
+        bool any_drawn = false;
+        bool any_lacking = false;
+        for (int b = 0; b < blocks; b++) {
+            drawn[b] = lacking[b] && used[b];
+            any_drawn = any_drawn || drawn[b];
+            any_lacking = any_lacking || lacking[b];
+        }
+        if (any_drawn) {
+            problem(c, ex_fmt(x, "%s: blocks its levels draw name tiles the "
+                                 "pool lacks: %s", thing,
+                              level_list(x, drawn, blocks)));
+        } else if (any_lacking) {
+            ex_str_addf(notes, "%s: blocks %s name tiles the pool lacks (none "
+                               "of its levels draws them)\n", thing,
+                        level_list(x, lacking, blocks));
+        }
+        JOut *pal_json = jo_arr(x);
+        for (int k = 0; k < 64; k++) {
+            jo_add(pal_json, jo_str(x, ex_fmt(x, "#%02x%02x%02x",
+                                              colours[k][0], colours[k][1],
+                                              colours[k][2])));
+        }
+        JOut *ids = jo_arr(x);
+        for (int i = 0; i < nlvs; i++) {
+            jo_add(ids, jo_int(x, num(x, lvs[i], "index")));
+        }
+        JOut *desc = jo_obj(x);
+        jo_sets(x, desc, "thing", thing);
+        jo_sets(x, desc, "kind", "level");
+        jo_sets(x, desc, "tileset", level_tileset_name(x, ts));
+        jo_set(x, desc, "size", pair(x, sheet.w, sheet.h));
+        jo_set(x, desc, "block", pair(x, LEVEL_BLOCK_PX, LEVEL_BLOCK_PX));
+        jo_seti(x, desc, "blocks", blocks);
+        jo_seti(x, desc, "across", across);
+        jo_set(x, desc, "levels", ids);
+        jo_set(x, desc, "frames", desc_frames);
+        jo_set(x, desc, "palette", pal_json);
+        jo_sets(x, desc, "source", source.buf);
+        write_json(x, ex_path(x, tdir, ex_fmt(x, "%s.json", thing)), desc);
+        made[pi] = thing;
+    }
+    ex_mkdirs(x, folder);
+    JOut *index = jo_obj(x);    /* in the levels' order */
+    for (const JsonValue *lv = levels->child; lv != NULL; lv = lv->next) {
+        long long pal = num(x, lv, "palette");
+        for (int pi = 0; pi < npals; pi++) {
+            if (pals[pi] == pal && made[pi] != NULL) {
+                jo_sets(x, index, ex_fmt(x, "%lld", num(x, lv, "index")),
+                        made[pi]);
+            }
+        }
+    }
+    JOut *doc = jo_obj(x);
+    jo_set(x, doc, "levels", index);
+    write_json(x, ex_path(x, folder, "levels.json"), doc);
+    return npals;
+}
+
 /* ---- the step ---- */
 
 /* The notes, a line each, indented. */
@@ -2421,6 +2958,11 @@ void ex_step_pictures(Extract *x, const ExArgs *a)
     ex_say(x, "effects: %d things -> %s", effects,
            ex_path(x, c.out, "effects"));
     say_notes(x, effect_notes.buf);
+    ExStr level_notes;
+    ex_str_init(x, &level_notes);
+    int sheets = level_pictures(&c, &level_notes);
+    ex_say(x, "levels: %d things -> %s", sheets, ex_path(x, c.out, "levels"));
+    say_notes(x, level_notes.buf);
     if (c.problems.len > 0) {
         c.problems.buf[c.problems.len - 1] = '\0';
         ex_fail(x, "%s", c.problems.buf);

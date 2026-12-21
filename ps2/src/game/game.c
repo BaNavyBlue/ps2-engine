@@ -208,7 +208,8 @@ static struct {
 
 /* (build 195) The game over's erase (gameover_erase_step) as a reveal
  * mask: the places it has taken from every tile below $5C0, so the map's
- * sprites drawn from their frames lose them too (render_gameover). */
+ * sprites drawn from their frames lose them too (render_gameover), and
+ * (build 206) the level's cells drawn from its sheet. */
 #define GAMEOVER_ERASE_TILES 0x5C0
 static u64 g_erase_hidden;
 
@@ -400,6 +401,11 @@ static int      g_tile_anim_count;
  * frame, $FFFFF63E counts the fields between. */
 static u16     g_tile_anim_step;
 static s16     g_tile_anim_wait;
+/* (build 206) The animation frame last placed over the level's tiles,
+ * the level's sheet's frame (level_sheet_frame): 0 when the level's art
+ * is placed -- Motavia's sea frame 0 is the tileset's own art at tiles
+ * 1-8 -- then each frame level_tile_anim places. */
+static int     g_tile_anim_shown;
 
 /* $FFFFF622 / $FFFFF61E on a plane-B backdrop (Gaira, Noah): nothing
  * points the camera at them, ClearSpriteAndScroll zeroes them on entry,
@@ -1609,6 +1615,7 @@ static void enter_level_walk(Game *g)
     vram_clear();
     tileset_place(&g_vram, &g_level_art, 0);
     tileset_place(&g_vram, &g_font, TILE_FONT);
+    g_tile_anim_shown = 0;          /* (build 206) the tileset's own art */
 
     video_colours_clear(g->video, &g->video->palette);
     video_colours_load(g->video, &g->video->palette, 0, PALETTE_FIELD_COMMON);
@@ -1953,6 +1960,8 @@ static void enter_level_walk(Game *g)
 
 }
 
+static void level_tile_anim(void);
+
 static void enter_level(Game *g)
 {
 
@@ -1963,6 +1972,19 @@ static void enter_level(Game *g)
 
     if (g_level_walk) {
         enter_level_walk(g);
+        /* (build 206) LevelScreen's one field between its loads and its
+         * fade in (ps2.asm:11433-11434): vblank_routine $10, whose
+         * loc_118F4 puts the tile animation's first frame up -- $F63C and
+         * $F63E zeroed just before -- so the level fades in over it, and
+         * the next goes up on the loop's 32nd field. The fade's own
+         * fields (PaletteFadeTo, loc_62CC) run VBlank $24, which has no
+         * tile animation. Until build 206 the port put the first frame up
+         * on the loop's first tick: every frame a field late, and the
+         * underwater passage faded in over the tileset's own tiles at
+         * $10E (found by the level sheets, docs/history.md Build 206). */
+        if (g_level_ready) {
+            level_tile_anim();
+        }
         return;
     }
 
@@ -1983,6 +2005,7 @@ static void enter_level(Game *g)
      * block definitions index the tileset from tile 0. */
     vram_clear();
     tileset_place(&g_vram, &g_level_art, 0);
+    g_tile_anim_shown = 0;          /* (build 206) the tileset's own art */
 
     /* FontsIconsArt at $500, the same place every other screen puts it,
      * so the window frame and glyph codes index it directly. It has to
@@ -3967,7 +3990,9 @@ static bool pause_gate(Game *g)
  * -- the Motavian sea (level $00, two frames) and the Underwater Passage
  * (level $13, three frames played 0 1 2 1). assets/data/level_anims.json,
  * from extract_levels.py. $F63C and $F63E are zeroed on every LevelScreen
- * entry, so the first frame goes up on the first field. It runs in the
+ * entry, so the first frame goes up on the first field: (build 206) the
+ * one LevelScreen waits for before its fade in (enter_level), not the
+ * loop's first. It runs in the
  * damage floor's eight-field wait (that is VBlank $10 too) but not while
  * paused (GamePausedLoop is VBlank $20). */
 
@@ -4032,9 +4057,31 @@ static void level_tile_anim(void)
         g_tile_anim_step++;
         if (k >= 0 && k < ta->frame_count) {
             tileset_place(&g_vram, &ta->frame[k], ta->tile);
+            g_tile_anim_shown = k;      /* (build 206) */
         }
         return;
     }
+}
+
+/* (build 206) The level's sheet's frame (art.h's art_level_sheet): on a
+ * level with a tile animation the frame last placed, its number in
+ * level_anims.json; else 1, a one-frame thing's key. */
+static int level_sheet_frame(void)
+{
+    for (int i = 0; i < g_tile_anim_count; i++) {
+        if (g_tile_anim[i].level == g_level.index) {
+            return g_tile_anim_shown;
+        }
+    }
+    return 1;
+}
+
+/* (build 206) The sheet the level's planes are drawn from this frame
+ * (docs/asset_format.md, step 4): set where the planes are drawn. */
+static void level_sheet_set(Game *g)
+{
+    g->video->level_sheet = art_level_sheet(g_level.index,
+                                            level_sheet_frame());
 }
 
 /* loc_6430 (LevelScreenLoop, every frame): the level's palette
@@ -5588,6 +5635,9 @@ static void render_gameover(Game *g)
         }
         /* (build 195) The erase on the sprites drawn from frames. */
         erase_sprites(g->video);
+        /* (build 206) And on the level's cells drawn from its sheet:
+         * every tile a level's block names is below $5C0. */
+        g->video->level_hidden = g_erase_hidden;
         return;
     }
     nametable_draw(g->video, LAYER_B, &g_gameover_b, 0, 0);
@@ -6005,8 +6055,27 @@ static void render_walker(Game *g, int member, int slot, int frame,
     }
 }
 
+/* (build 207) game_debug_blocks's view: the first block shown (-1: the
+ * level as it is) and plane A's scroll. */
+static struct {
+    int first;
+    int x;
+    int y;
+} g_blocks_view = { -1, 0, 0 };
+
 static void render_level_walk(Game *g)
 {
+    /* (build 207) game_debug_blocks: the level's blocks as its sheet lays
+     * them out, on plane A alone (plane B left empty), from the level's
+     * sheet as the level is drawn -- nobody on it and no window. */
+    if (g_blocks_view.first >= 0) {
+        level_sheet_set(g);
+        level_draw_blocks(g->video, LAYER_A, &g_blocks, g_blocks_view.first);
+        video_scroll(g->video, LAYER_B, 0, 0);
+        video_scroll(g->video, LAYER_A, g_blocks_view.x, g_blocks_view.y);
+        return;
+    }
+
     /* loc_8BEE: plane B scrolls with the main camera ($F71C/$F71E) unless
      * it is a backdrop; plane A with its own ($F718/$F71A), which is the
      * main one except in the dungeons, where it moves at twice the speed
@@ -6028,6 +6097,7 @@ static void render_level_walk(Game *g)
         video_fill(g->video, LAYER_B, blank);
         video_fill(g->video, LAYER_A, blank);
     } else {
+        level_sheet_set(g);         /* (build 206) */
         level_draw_plane(g->video, LAYER_B, &g_level, &g_blocks, bx, by);
         level_draw_plane(g->video, LAYER_A, &g_level, &g_blocks,
                          g_walk.plane_a_x, g_walk.plane_a_y);
@@ -6156,6 +6226,7 @@ static void render_level(Game *g)
      * plane B) and can move at different rates when $FFFFF73C is set,
      * but the Motavia entry's extra-art byte is $0A with bit 7 clear, so
      * there is no parallax on this level. */
+    level_sheet_set(g);             /* (build 206) */
     level_draw_plane(g->video, LAYER_B, &g_level, &g_blocks,
                      g->cam_x, g->cam_y);
     level_draw_plane(g->video, LAYER_A, &g_level, &g_blocks,
@@ -6911,6 +6982,18 @@ void game_debug_warp(Game *g, int level, int cell_x, int cell_y)
     g->fade            = FADE_NONE;
 }
 
+/* (build 207) The level screen shows the level's blocks laid out as its
+ * sheet is, from block `first` (level_draw_blocks), plane A scrolled to
+ * x, y; `first` < 0 the level as it is again. The game runs on beneath:
+ * the palette's animation, the tile animation, the people. */
+void game_debug_blocks(Game *g, int first, int x, int y)
+{
+    (void)g;
+    g_blocks_view.first = first;
+    g_blocks_view.x     = x;
+    g_blocks_view.y     = y;
+}
+
 /* PS2_BATTLE=formation: straight into that formation from a new game. */
 void game_debug_battle(Game *g, int formation)
 {
@@ -6930,6 +7013,7 @@ void game_debug_reset(Game *g)
     g_sega_fade_sent  = false;      /* power-on: enter_sega sends $E0 */
     g_story_words     = 0;          /* (build 162) game_story_beat's */
     memset(g_story_seen, 0, sizeof g_story_seen);
+    g_blocks_view.first = -1;       /* (build 207) */
 }
 
 bool game_debug_continue(Game *g, int slot)

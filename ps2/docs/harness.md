@@ -284,7 +284,87 @@ held every entry map to them. A route shot with a sprite in it is an RGB
 PNG, as one with a picture is (146a); `expect picture X Y frame` names a
 sprite frame's pixel (`none` no picture's, as before).
 
-(build 146) Each report ends with `the frames' colours $XXXXXXXXXXXXXXXX`,
+(build 206) The world maps' planes are drawn from the level sheets
+(docs/asset_format.md, "World maps", as built 206) with the tiles still
+the reference, as the sprites' frames were in builds 195-200: a level
+cell's pixel takes its colour from the sheet and its index from the
+tile, so a sheet pixel that disagrees with its tile on drawing or on
+colour is a difference, and the compositor counts the sheet pixels whose
+entry map is not the tile's line and index (Framebuffer's
+`level_strays`); a tick with any fails, but where the screen is covered
+(video_covered, back from 199-200), where it is counted. The report's
+line goes on after the frames' colours hash: `N pixels from level
+sheets in F frames (thing frame, ...)`, `N frames covered over tiles not
+their sheets'` and `N level pixels from tiles` (a block's pixels drawn
+from its tile for want of a sheet: 0 with the game's files), which
+colour_check.py totals. Over every route at build 206: 7.2 billion
+pixels from 25 of the 27 sheets (all but `blue_dam` and `yellow_dam`), 0
+frames differ; 51 covered frames in 29 routes. The 23 of them in six
+routes looked at (a temporary print) are each a tick on the level
+screen with its fade out at its last step, the screen black: the tile
+pool is no longer the sheet's (from 60,000 to 120,000 strays a frame)
+while the planes are still drawn, once a shop's door, an escapipe or the
+ending's change of scene has begun. The check found two things on its
+first run, both
+in build 206's history: the game over's erase (the tiles' places erased
+under a sheet that still drew them: the cells' reveal mask,
+`level_hidden`) and the port's tile animation a field late (the
+underwater passage fading in over the cave tileset's own tiles;
+docs/game.md, "Tile animation").
+
+(build 207) `tools/level_sheets_check.py [--jobs N] [--out DIR] [--hold
+T] [--list] [--keep] [THING ...]`: every block of every level sheet,
+drawn from its sheet under the same check. The committed routes draw 25
+of the 27 sheets (not `blue_dam` or `yellow_dam`), and of those only the
+blocks their maps put on screen; this check writes a route for each of
+the 24 things into DIR/routes/ and runs them there (route_probe `-o`,
+PS2_COLOUR_CHECK=DIR/colour, PS2_COLOUR_BLOCKS=1; the tree's route_out
+untouched):
+
+- `start level L CX CY` on the first of the thing's levels (levels.json)
+  a door leads into, at the first such door's cell (the levels'
+  doors.json in file order, a building's door left out); Gaira, which
+  no door leads into, at 3, 5, where map_wipeout and the damage floor's
+  routes start. The level is loaded as the game loads it: its tileset,
+  the mist, Noah's stars, the tile animation, its palette and the
+  palette's animation.
+- `blocks FIRST X Y` (the route command, above): a plane of 16 x 8
+  blocks from block 0, then from 128 on the sheets with more (Motavia's
+  170, the towns' 134, the 129 of eleven others), each plane in the views that show all
+  of what it holds -- plane A scrolled by whole cells to x 0 and 192, y
+  0 and 32 -- each view held `--hold` ticks, 128 by default: the longest
+  of the palette's animations (16 steps of 8 ticks) and of the tile
+  animations (the passage's 0, 1, 2, 1, 32 ticks each), so every block
+  is drawn in every state of its level's colours and in every frame of
+  its tile animation.
+
+route_probe with PS2_COLOUR_BLOCKS=1 keeps, for each sheet drawn, a mask
+of each block's 16 cells that were on screen (on either plane, so each
+pixel of theirs was drawn from the sheet and held to its tile,
+transparent or not), and adds a second line to the report: `level
+blocks: THING FRAME B of N, ...`, B the blocks whose 16 cells were all
+on screen. A cell counts once any of it is on screen, which is why the
+views scroll by whole cells.
+
+It passes when every route passes, no frame differs, no level pixel was
+drawn from its tiles, and every one of the 27 sheets (Motavia's two
+frames and the passage's three each a sheet) had every block on screen
+whole. The blocks no map of a pair draws are drawn too: tileset 6's
+69 and 70 (Noah's stars) outside Noah, and tileset 3's 100 (the
+passage's animated tiles) outside the passage, empty in those sheets
+over tiles the pool has empty there. Build 207: 24 routes, 12,176
+frames, 0 differ, 576.2 million sheet pixels, 3,083 blocks of 27
+sheets on screen whole, 10 s at 4 jobs. proof.sh runs it under
+PROOF_COLOUR=1 after sprite_things_check (`level_sheets.txt` the
+verdict, `level_sheets_full.txt` each route's line with its colour
+hash), and compare.py compares both. Shown to catch (in a scratch copy):
+one pixel of block 128 of the blue dam's sheet with its red inverted
+(DIFF in the 128 frames of its second plane) and one pixel of the
+passage's third frame's entry map moved to the next entry (DIFF in the
+32 frames that frame shows in its view).
+
+(build 146) Each report ends with `the frames' colours $XXXXXXXXXXXXXXXX`
+(since 206 the level sheets' counts follow it),
 an FNV-1a hash of every tick's colour plane -- what the game shows --
 over the run: two runs of a route with the same hash showed the same
 colours on every frame. tools/proofs/compare.py compares them, route by
@@ -344,6 +424,7 @@ A route is one command per line, `#` for comments, numbers in decimal,
 | `expect stuck none\|$MASK` | (build 129d, restored in 132a) the music tracks lent to an effect that no longer holds them, a bit a track (`smps_stuck_tracks`); (build 132c) in the high byte, music tracks a pause turned down that nothing turned back up: none, or exactly MASK (16 bits) |
 | `expect menu none` | (build 97d) no window is open or holds the pad: a C press the ROM ignores opened nothing |
 | `oneshot $XX` | (build 97d) the event word's high byte at the next level load (a `warp`, a door): the one-shot case, as `move.w #$XX00, (event_flags).w` just before a reload leaves it |
+| `blocks FIRST X Y` | (build 207) the level screen shows the level's blocks laid out as its sheet is (16 across, 8 rows a plane), from block FIRST, on plane A scrolled to X, Y, plane B empty, nobody drawn and no window, while the game runs on beneath (the palette's and the tiles' animations); `blocks off` the level again (game_debug_blocks; for tools/level_sheets_check.py). Not a player's command |
 | `join-next N` | (build 145) party_member_join_next ($C606), the last recruit sent to Rolf's house, 1-8: while it is ahead of party_members_joined, each visit there brings the next one to the door (RolfHouse, loc_B04E). `expect join-next N` reads it. Not a player's command |
 | `enemy-hp N` | (build 93) every live enemy's HP set to N -- for routes about what follows a boss, not the fight |
 | `limit N` | ticks a later wait or walk may take before failing (3600) |

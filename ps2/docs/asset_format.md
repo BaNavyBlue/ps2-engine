@@ -263,6 +263,80 @@ an edit to the battle palette still recolours them.
   the two (36 of motavia_dungeons' 129 blocks, 27 of the towns' 134,
   none of dezolis_skure's), so `_over` takes the high cells' pixels. The
   layout proposed for the extractor is NOTES' ("Next", step 4).
+- *As built (build 205), the extractor.* `assets/art/levels/<thing>/`,
+  one folder for each of the 24 level palettes, named after the palette
+  less `level_` (`motavia_outside`, `dezolis_skure`, `guaron`, `noah`),
+  kind `level`; `levels.json` beside them names each level's thing by
+  the level's number. A sheet is every block of the tileset, 16 across
+  in the layout of the old `assets/levels/blocks_<tileset>.png`, so a
+  Tiled map's gid is still the block + 1: `<thing>.png` the low cells'
+  pixels and `<thing>_over.png` the high cells', both RGBA, transparent
+  where nothing is drawn, and `<thing>_entries.png` each pixel's palette
+  line * 16 + entry (0 where nothing is drawn; the two pictures never
+  overlap), whose PNG palette is the 64 colours -- so the entry map is
+  also the whole sheet in the pair's colours, the view a Tiled map's
+  tileset image could name. The description gives the tileset, the
+  sheet's `size`, `block` (32 x 32), `blocks` and `across`, the
+  `levels` drawn in it, the `frames`, and `palette`, the 64 colours as
+  the level loads them (lines 0-1 PalettePtrs 2, the mist's $ECA in line
+  1 entry 7 on its level types, lines 2-3 the level's): a pixel shows its
+  own colour while its line holds the colour it was made in at its
+  entry, as the sprites' frames do. One frame, keyed "1" as a one-frame
+  scene's, except where the level has a tile animation: Motavia's sea
+  (`motavia_outside_0`, `_1`) and the underwater passage's
+  (`underwater_passage_0` to `_2`), a sheet each animation frame keyed
+  by its number in assets/data/level_anims.json. Motavia's frame 0 is
+  the tileset's own art at tiles 1-8: the screen shows it before the
+  first step too. Blocks 69 and 70 of tileset 6 (Noah's stars) and 100
+  of tileset 3 (the passage's animated tiles) draw nothing in the other
+  pairs of their tileset, whose levels never draw them (the extractor
+  says so; a block a level draws naming a tile the pool lacks is a
+  problem). 27 sheets, 81 PNGs (each sheet's two pictures and its entry
+  map) and 24 descriptions, 106 files with the index, 1.3 MB. Held to the tiles: every pixel's entry is the old block
+  render's index but in the cells drawn from the mist, the stars and the
+  animations, and those are the game's own sheets' (level_mist.png,
+  level_noah_stars.png, anim_*.png), each pixel's colour its entry's,
+  each in the low or the over picture by its cell's priority (docs/
+  history.md, Build 205). The game does not read them yet.
+- *As built (build 206), the planes drawn from the sheets, the tiles
+  still the reference.* core/level.c's level_draw_plane, where every
+  level cell is made, gives each its block and its place in it (video.h's
+  Cell: `from_block`, `block`, `block_cell`; a u16 block, no new limit),
+  and whoever draws the level's planes names the frame's sheet (Video's
+  `level_sheet`: art.h's `art_level_sheet(level, frame)`, the frame 1 or,
+  on Motavia and in the passage, the tile animation's frame last placed;
+  cleared each frame with the pictures). The compositor (video.c's
+  `sheet_pixel`) takes such a cell's pixel from the sheet at the block's
+  corner plus the cell's place -- the sheet has the flips and lines --
+  from `_over` for a high cell and the low picture else: its colour the
+  sprites' rule with the entry from `_entries.png` (the glow where lit;
+  the line's colour where the line does not hold the colour the sheet
+  was made in there, so a palette mod still recolours a level; else the
+  sheet's own), and its index the tile's, as the sprites' frames were
+  drawn in builds 195-200. The game over's erase is the cells' reveal
+  mask (Video's `level_hidden`). Every other cell on a level's planes --
+  the windows' text and frames, a scene's picture -- is drawn from its
+  tile as before. The colour check holds every sheet pixel to its tile
+  (docs/harness.md, "(build 206)"): on every route, 7.2 billion pixels
+  from 25 of the 27 sheets, 0 differ. It found the port a field late
+  with the tile animation (docs/game.md, "Tile animation"), fixed in the
+  same build. Two sheets no route draws yet, `blue_dam` and
+  `yellow_dam` (no route goes into those dams); the committed check that
+  draws every block of every sheet, as build 200's
+  sprite_things_check, is the next build's.
+- *Every block drawn (build 207).* tools/level_sheets_check.py, as
+  build 200's sprite_things_check was for the sprites: a route for each
+  of the 24 things, on a level of it loaded as the game loads it, whose
+  level screen shows the tileset's blocks laid out as the sheet is
+  (route_probe's `blocks`, game_debug_blocks: core/level.c's
+  `level_draw_blocks` on plane A, nobody drawn), each view held through
+  every state of the level's palette animation and every frame of its
+  tile animation, under the colour check. Every one of the 27 sheets had
+  every block on screen whole (3,083 blocks), 0 frames differ, its
+  routes' colour hashes in the proofs (docs/harness.md, "(build 207)").
+  With the routes' 7.2 billion pixels, every block of every sheet is
+  now held to its tiles, the blue and yellow dams' included, and the
+  loader can go out.
 
 **Windows and the font**: a full-colour sheet of the window parts
 (corners, edges, fill, cursor, icons) and a font sheet with a JSON giving
@@ -421,7 +495,17 @@ From docs/palette_effects.md, kind by kind:
    animations and the credits' letters: steps 4 and 5.)
 4. World maps. (Build 203: the survey of what the sheets are drawn from
    -- "Each kind", World maps -- which found Noah's star field never
-   placed by the port, and placed it.)
+   placed by the port, and placed it. Build 205: the extractor -- the 24
+   block sheets, `assets/art/levels/<thing>/`, "Each kind", World maps,
+   as built -- held to the tiles; the game does not draw from them yet.
+   Build 206: the planes drawn from them, the tiles still the reference
+   -- each level cell names its block and place, the compositor takes
+   its colour from the level's sheet and its index from the tile, and
+   the colour check holds every sheet pixel to its tile; it found the
+   port's tile animation a field late, fixed in the same build. Build
+   207: the committed check that draws every block of every sheet under
+   the colour check, tools/level_sheets_check.py: 27 of 27 sheets, 0
+   differ. Next, the loader out.)
 5. Windows and the font.
 
 Each step a build of its own, with the proof above and the owner's look at

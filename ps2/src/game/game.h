@@ -144,6 +144,13 @@ void game_debug_member_level(Game *g, int id, int level);
 bool game_debug_outfit(Game *g, int id, const int item[5]);
 void game_debug_oneshot(Game *g, int scene);
 void game_debug_warp(Game *g, int level, int cell_x, int cell_y);
+/* (build 207) tools/route_probe.c's `blocks FIRST X Y`: the level screen
+ * shows the level's blocks laid out as its sheet is (16 across, 8 rows a
+ * plane), from block `first`, on plane A scrolled to x, y, with nobody
+ * drawn and no window; `blocks off` (first < 0) the level again. For
+ * tools/level_sheets_check.py: every block of every level sheet drawn
+ * under the colour check. */
+void game_debug_blocks(Game *g, int first, int x, int y);
 void game_debug_building(Game *g, int building, int portrait,
                          int store_max, int store_index,
                          int cell_x, int cell_y);

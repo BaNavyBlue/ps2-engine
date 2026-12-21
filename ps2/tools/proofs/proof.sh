@@ -6,6 +6,7 @@
 #     tools/proofs/proof.sh NAME [JOBS]
 #     PROOF_COLOUR=1 tools/proofs/proof.sh NAME [JOBS]   # (142a) + colour_check
 #                                     # (200) + sprite_things_check
+#                                     # (207) + level_sheets_check
 #     python3 tools/proofs/compare.py /tmp/proofs/OLD /tmp/proofs/NAME
 #
 # From the tree's top or anywhere: the tree is found from this script's
@@ -81,6 +82,19 @@ if [ "${PROOF_COLOUR:-0}" = 1 ]; then
         > "$P/sprite_things.txt"
     rm -rf "/tmp/proofs/$NAME.things"
     stamp sprite_things
+    # (build 207) Every block of every level sheet drawn from its sheet:
+    # tools/level_sheets_check.py's own routes (each sheet's blocks laid
+    # out as the sheet is, on a level of its thing) under the colour
+    # check. level_sheets.txt is the verdict alone; the full output carries
+    # each of its routes' colour hash.
+    rm -rf "/tmp/proofs/$NAME.sheets"
+    python3 tools/level_sheets_check.py --jobs "$JOBS" \
+        --out "/tmp/proofs/$NAME.sheets" > "$P/level_sheets_full.txt" 2>&1
+    tail -1 "$P/level_sheets_full.txt" | sed -E \
+        's/^(SAME|DIFF): [0-9]+ routes \(([0-9]+) failed\), [0-9]+ frames composed both ways, ([0-9]+) differ;.* ([0-9]+) level pixels from tiles; ([0-9]+) of the ([0-9]+) sheets.*/\1: \2 routes failed, \3 frames differ, \4 level pixels from tiles, \5 of \6 sheets whole/' \
+        > "$P/level_sheets.txt"
+    rm -rf "/tmp/proofs/$NAME.sheets"
+    stamp level_sheets
 fi
 make crt_check 2>&1 | tail -1 > "$P/crt_check.txt"
 make crt_sim_check 2>&1 | tail -1 > "$P/crt_sim_check.txt"
@@ -126,5 +140,8 @@ if [ -f colour_check.txt ]; then
 fi
 if [ -f sprite_things.txt ]; then
     echo "sprite things: $(cat sprite_things.txt)"
+fi
+if [ -f level_sheets.txt ]; then
+    echo "level sheets: $(cat level_sheets.txt)"
 fi
 sha256sum attract.wav boss_trials_dark_force.json

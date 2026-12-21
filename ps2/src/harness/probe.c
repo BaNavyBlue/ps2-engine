@@ -1171,6 +1171,30 @@ bool probe_parse_line(Cmd *c, char *body, char *err, size_t errsz)
         c->kind = C_WARP;
         return numbers(c, word, 1, 4, err, errsz);
     }
+    if (strcmp(word[0], "blocks") == 0 && n == 2
+        && strcmp(word[1], "off") == 0) {
+        /* (build 207) blocks off: the level as it is again. */
+        c->kind   = C_BLOCKS;
+        c->nargs  = 3;
+        c->arg[0] = -1;
+        c->arg[1] = 0;
+        c->arg[2] = 0;
+        return true;
+    }
+    if (strcmp(word[0], "blocks") == 0 && n == 4) {
+        /* (build 207) blocks FIRST X Y: the level's blocks as its sheet
+         * lays them out, from block FIRST, plane A scrolled to X, Y
+         * (game_debug_blocks). */
+        c->kind = C_BLOCKS;
+        if (!numbers(c, word, 1, 4, err, errsz)) {
+            return false;
+        }
+        if (c->arg[0] < 0) {
+            snprintf(err, errsz, "blocks: the first block is 0 or more");
+            return false;
+        }
+        return true;
+    }
 
     if (strcmp(word[0], "keep-equipment") == 0 && n == 1) {
         c->kind = C_KEEP_EQUIPMENT;
@@ -2547,7 +2571,8 @@ static const CmdKind NOT_A_PLAYERS[] = {
     C_SOUND_PLAY, C_EXPECT_PICTURE, C_JOIN_NEXT, C_RUMBLE_LOG,
     C_KEY, C_PAD, C_PAD_STYLE,      /* (build 160) the computer plays the
                                        pad, with no keyboard or gamepad */
-    C_LANGUAGE                      /* (build 163) the menu's, from outside */
+    C_LANGUAGE,                     /* (build 163) the menu's, from outside */
+    C_BLOCKS                        /* (build 207) a check's view */
 };
 
 static bool player_command(const Cmd *c)
@@ -3367,6 +3392,12 @@ bool probe_run(const Cmd *c, const char *out, const char *saves)
         case C_WARP: {
             game_debug_warp(g_gp, (int)c->arg[0], (int)c->arg[1],
                             (int)c->arg[2]);
+            probe_log("    ok");
+            return true;
+        }
+        case C_BLOCKS: {
+            game_debug_blocks(g_gp, (int)c->arg[0], (int)c->arg[1],
+                              (int)c->arg[2]);
             probe_log("    ok");
             return true;
         }

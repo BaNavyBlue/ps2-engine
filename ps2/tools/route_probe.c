@@ -149,6 +149,12 @@
  *                               `expect flag $C7XX N` checks one
  *   warp LEVEL CX CY            through a door to that cell, the game
  *                               kept
+ *   blocks FIRST X Y            (build 207) the level screen shows the
+ *                               level's blocks as its sheet lays them out
+ *                               (16 across, 8 rows), from block FIRST, on
+ *                               plane A scrolled to X, Y, nobody drawn and
+ *                               no window; `blocks off` the level again
+ *                               (tools/level_sheets_check.py)
  *   oneshot $XX                 (build 97d) the event word's high byte at
  *                               the next level load -- loc_7E02's case,
  *                               as `move.w #$XX00, (event_flags).w` just
@@ -285,6 +291,103 @@ static u64         g_colour_picture_pixels;
 static u32         g_colour_picture_frames;
 static u64         g_colour_sprite_pixels;     /* (build 195) */
 static u32         g_colour_sprite_frames;
+/* (build 206) The level blocks drawn from their sheets: pixels, frames,
+ * the sheets by name ("<thing> <frame>"), the frames whose sheet's entry
+ * maps were not their tiles under a full cover (counted, not failed), and
+ * the blocks' pixels drawn from their tiles for want of a sheet. */
+static u64         g_colour_level_pixels;
+static u32         g_colour_level_frames;
+static u32         g_colour_level_covered;
+static u64         g_colour_level_tile_pixels;
+#define COLOUR_SHEETS 32
+static char        g_colour_sheets[COLOUR_SHEETS][40];
+static int         g_colour_sheet_count;
+
+static void colour_level_seen(const Framebuffer *fb, const Video *v)
+{
+    g_colour_level_tile_pixels += fb->level_tile_pixels;
+    if (fb->level_pixels == 0 || v->level_sheet == NULL) {
+        return;
+    }
+    g_colour_level_pixels += fb->level_pixels;
+    g_colour_level_frames++;
+    char name[40];
+    snprintf(name, sizeof name, "%s %d", v->level_sheet->thing,
+             v->level_sheet->frame);
+    bool known = false;
+    for (int t = 0; t < g_colour_sheet_count && !known; t++) {
+        known = strcmp(g_colour_sheets[t], name) == 0;
+    }
+    if (!known && g_colour_sheet_count < COLOUR_SHEETS) {
+        snprintf(g_colour_sheets[g_colour_sheet_count++],
+                 sizeof g_colour_sheets[0], "%s", name);
+    }
+}
+
+/* (build 207) PS2_COLOUR_BLOCKS=1, for tools/level_sheets_check.py: the
+ * cells of each sheet's blocks the checked frames had on screen, on
+ * either plane -- each such cell's pixels drawn from the sheet and held
+ * to its tile, transparent or not (video.c's sheet_pixel) -- as a mask of
+ * a block's 16 cells. The report's second line counts the blocks whose
+ * 16 cells were all on screen: "level blocks: THING FRAME B of N, ...".
+ * A cell counts once any of it is on screen, so the check scrolls by
+ * whole cells, each cell on screen whole. */
+static bool g_colour_blocks;
+static struct {
+    const LevelSheet *sheet;
+    u16              *cells;    /* a mask a block */
+} g_colour_block_seen[COLOUR_SHEETS];
+static int g_colour_block_sheets;
+
+static void colour_blocks_seen(const Video *v)
+{
+    const LevelSheet *s = v->level_sheet;
+    if (!g_colour_blocks || s == NULL || s->blocks <= 0) {
+        return;
+    }
+    int k = 0;
+    while (k < g_colour_block_sheets && g_colour_block_seen[k].sheet != s) {
+        k++;
+    }
+    if (k == g_colour_block_sheets) {
+        if (k == COLOUR_SHEETS) {
+            return;
+        }
+        g_colour_block_seen[k].sheet = s;
+        g_colour_block_seen[k].cells = calloc((size_t)s->blocks,
+                                              sizeof(u16));
+        if (g_colour_block_seen[k].cells == NULL) {
+            return;
+        }
+        g_colour_block_sheets++;
+    }
+    u16 *cells = g_colour_block_seen[k].cells;
+    const LayerId layers[2] = { LAYER_B, LAYER_A };
+    for (int l = 0; l < 2; l++) {
+        int sx = v->scroll_x[layers[l]];
+        int sy = v->scroll_y[layers[l]];
+        /* The plane's cells under the screen, first to last, wrapped as
+         * draw_plane wraps them. */
+        int c0 = (int)((sx >= 0) ? sx / TILE_W : -((-sx + TILE_W - 1)
+                                                   / TILE_W));
+        int r0 = (int)((sy >= 0) ? sy / TILE_H : -((-sy + TILE_H - 1)
+                                                   / TILE_H));
+        int c1 = c0 + (SCREEN_W + (sx - c0 * TILE_W) - 1) / TILE_W;
+        int r1 = r0 + (SCREEN_H + (sy - r0 * TILE_H) - 1) / TILE_H;
+        for (int r = r0; r <= r1; r++) {
+            int row = ((r % v->plane_rows) + v->plane_rows) % v->plane_rows;
+            for (int c = c0; c <= c1; c++) {
+                int col = ((c % PLANE_COLS) + PLANE_COLS) % PLANE_COLS;
+                const Cell *cell = &v->plane[layers[l]][row][col];
+                if (cell->from_block && cell->art == 0
+                    && cell->block < s->blocks) {
+                    cells[cell->block] |= (u16)(1u << cell->block_cell);
+                }
+            }
+        }
+    }
+}
+
 /* (build 146) Every tick's colour plane, what the game shows, into one
  * FNV-1a hash: two runs of a route with the same hash showed the same
  * colours on every frame. The proof for a change meant to move no pixel
@@ -499,6 +602,15 @@ static void colour_check_frame(const Framebuffer *fb, const Palette *pal,
     if (g_colour_first[0] != '\0') {
         return;
     }
+    /* (build 206) A frame whose level sheet's entry maps are not its
+     * tiles. */
+    if (n == 0 && fb->level_strays != 0) {
+        snprintf(g_colour_first, sizeof g_colour_first,
+                 "first at tick %u (%s): %u level pixels whose sheet's entry "
+                 "map is not their tile's line and index", probe_ticks(),
+                 what, fb->level_strays);
+        return;
+    }
     if (n == 0) {
         return;
     }
@@ -638,12 +750,23 @@ static void host_after_tick(void *ctx)
         g_colour_frames++;
         colour_pictures_seen(&g_colour_fb);
         colour_sprites_seen(&g_video);
+        colour_level_seen(&g_colour_fb, &g_video);      /* (build 206) */
+        colour_blocks_seen(&g_video);                   /* (build 207) */
         colour_hash_frame(&g_colour_fb);
         /* (builds 199-200) A frame whose entry maps were not its tiles
          * failed here too, but under a cover; (build 201) a sprite drawn
          * from its frame has no tiles under it, and the frames' colours
-         * hash holds it. */
-        if (fb_colour_differs(&g_colour_fb, &g_video.palette, NULL) != 0) {
+         * hash holds it. (build 206) The level's sheets are drawn over
+         * their tiles now, as the sprites' frames were then: a frame whose
+         * sheet's entry map is not its tiles fails, but where nothing
+         * drawn shows (video_covered), where it is counted. */
+        bool strays = g_colour_fb.level_strays != 0;
+        if (strays && video_covered(&g_video)) {
+            g_colour_level_covered++;
+            strays = false;
+        }
+        if (fb_colour_differs(&g_colour_fb, &g_video.palette, NULL) != 0
+            || strays) {
             g_colour_bad++;
             colour_check_frame(&g_colour_fb, &g_video.palette, "a tick");
         }
@@ -704,7 +827,8 @@ static bool host_write_png(void *ctx, const char *path, const Framebuffer *fb,
             fprintf(g_err, "route_probe: cannot write %s\n", again);
         }
         g_colour_shots++;
-        if (fb_colour_differs(fb, pal, NULL) != 0) {
+        if (fb_colour_differs(fb, pal, NULL) != 0
+            || (fb->level_strays != 0 && !video_covered(&g_video))) {
             g_colour_shots_bad++;
             colour_check_frame(fb, pal, base);
         }
@@ -1185,17 +1309,52 @@ static void colour_report(void)
      * of their things' colours, drawn from their tiles alone; (build 199)
      * any sprite's, drawn from its frame in the line's colours through its
      * entry map. (Builds 199-200 counted the frames covered over tiles not
-     * their frames' too; since 201 no tile is under a frame.) */
+     * their frames' too; since 201 no tile is under a frame.) (build 206)
+     * After the hash, the level sheets: the pixels drawn from them and the
+     * sheets by name and frame, the frames covered over tiles not their
+     * sheets', and the blocks' pixels drawn from their tiles. */
+    char sheets[COLOUR_SHEETS * 42] = "";
+    for (int t = 0; t < g_colour_sheet_count; t++) {
+        size_t at = strlen(sheets);
+        snprintf(sheets + at, sizeof sheets - at, "%s%s",
+                 (t == 0) ? " (" : ", ", g_colour_sheets[t]);
+    }
+    if (g_colour_sheet_count > 0) {
+        size_t at = strlen(sheets);
+        snprintf(sheets + at, sizeof sheets - at, ")");
+    }
     fprintf(fh, "%s %s: %u frames, %u differ; %u shots, %u differ; "
                 "%llu pixels from pictures in %u frames%s; %llu pixels "
                 "from sprite frames in %u frames%s; %llu sprites in no "
-                "colour set; the frames' colours $%016llX\n",
+                "colour set; the frames' colours $%016llX; %llu pixels from "
+                "level sheets in %u frames%s; %u frames covered over tiles "
+                "not their sheets'; %llu level pixels from tiles\n",
             (g_colour_bad == 0 && g_colour_shots_bad == 0) ? "SAME" : "DIFF",
             g_colour_name, g_colour_frames, g_colour_bad, g_colour_shots,
             g_colour_shots_bad, (unsigned long long)g_colour_picture_pixels,
             g_colour_picture_frames, things,
             (unsigned long long)g_colour_sprite_pixels, g_colour_sprite_frames,
-            sprites, art_colour_misses(), (unsigned long long)g_colour_hash);
+            sprites, art_colour_misses(), (unsigned long long)g_colour_hash,
+            (unsigned long long)g_colour_level_pixels, g_colour_level_frames,
+            sheets, g_colour_level_covered,
+            (unsigned long long)g_colour_level_tile_pixels);
+    /* (build 207) PS2_COLOUR_BLOCKS: the blocks each sheet had on screen
+     * whole (colour_blocks_seen). */
+    if (g_colour_blocks) {
+        fprintf(fh, "level blocks:");
+        for (int k = 0; k < g_colour_block_sheets; k++) {
+            const LevelSheet *s = g_colour_block_seen[k].sheet;
+            int whole = 0;
+            for (int b = 0; b < s->blocks; b++) {
+                whole += (g_colour_block_seen[k].cells[b] == 0xFFFF) ? 1 : 0;
+            }
+            fprintf(fh, "%s %s %d %d of %d", (k == 0) ? "" : ",", s->thing,
+                    s->frame, whole, s->blocks);
+            free(g_colour_block_seen[k].cells);
+        }
+        g_colour_block_sheets = 0;
+        fprintf(fh, "\n");
+    }
     if (g_colour_first[0] != '\0') {
         fprintf(fh, "%s\n", g_colour_first);
     }
@@ -1364,6 +1523,10 @@ int main(int argc, char **argv)
     g_colour_dir = getenv("PS2_COLOUR_CHECK");
     if (g_colour_dir != NULL && g_colour_dir[0] == '\0') {
         g_colour_dir = NULL;
+    }
+    {
+        const char *b = getenv("PS2_COLOUR_BLOCKS");    /* (build 207) */
+        g_colour_blocks = b != NULL && strcmp(b, "1") == 0;
     }
     g_rules_path = getenv("PS2_RUMBLE_CHECK");          /* (build 160) */
     if (g_rules_path != NULL && g_rules_path[0] == '\0') {

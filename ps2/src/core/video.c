@@ -49,6 +49,8 @@ void video_pictures_clear(Video *v)
 {
     v->picture_count  = 0;
     v->cell_art_count = 0;      /* (build 197) */
+    v->level_sheet    = NULL;   /* (build 206) */
+    v->level_hidden   = 0;
 }
 
 u8 video_cell_art_add(Video *v, const VideoCellArt *a)
@@ -275,6 +277,74 @@ static void frame_pixel(const Video *v, Framebuffer *fb, const Rgb8 *lut,
     fb->sprite_pixels++;
 }
 
+/* (build 206) One pixel of a level block's cell drawn over its tile: the
+ * sheet's pixel at the block's corner plus the cell's place in it plus
+ * (x, y), from the low picture or the over one by the cell's priority
+ * (docs/asset_format.md, step 4). `idx` is the tile's index there. As a
+ * sprite's frame was drawn over its tiles in builds 195-200: the index
+ * plane takes the tile's index where the tile draws -- the palette path's
+ * reference -- and the colour plane the sheet's colour where the sheet
+ * draws, so where the two disagree on drawing the planes disagree and the
+ * colour check says so; and where the sheet's entry map is not the tile's
+ * line and index, the pixel is a stray (`level_strays`), which the colour
+ * check fails too. The colour is the sprites' rule with the entry from the
+ * entry map: the glow where an effect has lit it, the line's colour where
+ * the line does not hold the colour the sheet was made in there (a palette
+ * mod, a line loaded over the level), the sheet's own otherwise. A pixel
+ * the reveal mask hides (`level_hidden`: the game over's erase) draws
+ * nothing, as its tile's place erased does. */
+static void sheet_pixel(const Video *v, Framebuffer *fb, const Rgb8 *lut,
+                        int at, const Cell *cell, u8 idx, int x, int y)
+{
+    const LevelSheet *s = v->level_sheet;
+    int sx = (cell->block % s->across) * LEVEL_SHEET_BLOCK
+           + (cell->block_cell % 4) * TILE_W + x;
+    int sy = (cell->block / s->across) * LEVEL_SHEET_BLOCK
+           + (cell->block_cell / 4) * TILE_H + y;
+    int hx = cell->flip_h ? TILE_W - 1 - x : x;
+    int hy = cell->flip_v ? TILE_H - 1 - y : y;
+    bool hidden = ((v->level_hidden >> (hy * TILE_W + hx)) & 1) != 0;
+    const u8 *q = NULL;
+    u8 e = 0;
+    if (!hidden && sx < s->w && sy < s->h) {
+        size_t i = (size_t)sy * (size_t)s->w + (size_t)sx;
+        q = ((cell->prio != 0) ? s->over : s->low) + i * 4;
+        e = s->entries[i];
+    }
+    bool drawn = q != NULL && q[3] != 0;
+    u8   ref   = (idx != 0) ? (u8)(cell->pal * PAL_ENTRIES + idx) : 0;
+    if ((drawn ? e : 0) != ref) {
+        fb->level_strays++;
+    }
+    if (idx == 0 && !drawn) {
+        return;
+    }
+    Rgb8 under = fb->rgb[at];
+    if (idx != 0) {
+        fb->px[at] = ref;
+    }
+    fb->pic[at] = 0;
+    if (!drawn) {
+        return;         /* the tile's index over what was there */
+    }
+    Rgb8 c;
+    if (e != 0 && (v->colours.lit & ENTRY_BIT(e)) != 0) {
+        c = lut[e];
+    } else if (e != 0 && !rgb_same(v->colours.picture[e], s->palette[e])) {
+        c = v->colours.picture[e];
+    } else if (q[3] == 255) {
+        c.r = q[0];
+        c.g = q[1];
+        c.b = q[2];
+    } else {
+        c.r = (u8)((q[0] * q[3] + under.r * (255 - q[3]) + 127) / 255);
+        c.g = (u8)((q[1] * q[3] + under.g * (255 - q[3]) + 127) / 255);
+        c.b = (u8)((q[2] * q[3] + under.b * (255 - q[3]) + 127) / 255);
+    }
+    fb->rgb[at] = c;
+    fb->level_pixels++;
+}
+
 static void draw_plane(const Video *v, Framebuffer *fb, const Rgb8 *lut,
                        LayerId layer, bool want_prio)
 {
@@ -327,6 +397,18 @@ static void draw_plane(const Video *v, Framebuffer *fb, const Rgb8 *lut,
             }
             u8 idx = tile_pixel(v->tileset, cell->tile, wx % TILE_W, ty,
                                 cell->flip_h, cell->flip_v);
+            /* (build 206) A level block's cell: its colour from the
+             * level's sheet, its index from the tile. */
+            if (cell->from_block) {
+                if (v->level_sheet != NULL) {
+                    sheet_pixel(v, fb, lut, py * SCREEN_W + px, cell, idx,
+                                wx % TILE_W, ty);
+                    continue;
+                }
+                if (idx != 0) {
+                    fb->level_tile_pixels++;
+                }
+            }
             if (pictures) {
                 int pc = 0;
                 int pr = 0;
@@ -620,6 +702,14 @@ static bool fade_cover(const VideoColours *k, Rgb8 *out)
     return true;
 }
 
+/* (build 199, again in 206) The screen one colour all over: a fade out
+ * finished, a fade in not begun, the white field. */
+bool video_covered(const Video *v)
+{
+    Rgb8 cover;
+    return fade_cover(&v->colours, &cover);
+}
+
 /* A fade out starts from what is shown: the frame as composed, the screen
  * all one colour, or the frame under an effect not finished. */
 static void fade_out_begin(VideoColours *k, VideoFx kind)
@@ -817,6 +907,9 @@ void video_compose(const Video *v, Framebuffer *fb)
     }
     fb->picture_pixels = 0;
     fb->sprite_pixels  = 0;     /* (build 195) */
+    fb->level_pixels      = 0;  /* (build 206) */
+    fb->level_strays      = 0;
+    fb->level_tile_pixels = 0;
 
     draw_plane(v, fb, lut, LAYER_B, false);
     draw_plane(v, fb, lut, LAYER_A, false);

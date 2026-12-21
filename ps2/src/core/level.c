@@ -271,6 +271,26 @@ static int wrap(int v, int n)
     return (r < 0) ? r + n : r;
 }
 
+/* One cell of block `id`: its nametable entry at `place` (0-15, row by
+ * row) as a plane cell, with (build 206) its block and place for the
+ * level's sheet. */
+static Cell block_cell(const BlockSet *bs, int id, int place)
+{
+    u16 e = bs->cell[id * BLOCK_CELLS + place];
+
+    Cell cell;
+    memset(&cell, 0, sizeof cell);
+    cell.tile   = (u16)(e & 0x07FF);
+    cell.flip_h = (e >> 11) & 1;
+    cell.flip_v = (e >> 12) & 1;
+    cell.pal    = (e >> 13) & 3;
+    cell.prio   = (e >> 15) & 1;
+    cell.from_block = 1;
+    cell.block      = (u16)id;
+    cell.block_cell = (u8)place;
+    return cell;
+}
+
 void level_draw_plane(Video *v, LayerId layer, const Level *lv,
                       const BlockSet *bs, int cam_x, int cam_y)
 {
@@ -307,18 +327,31 @@ void level_draw_plane(Video *v, LayerId layer, const Level *lv,
                 continue;
             }
 
-            u16 e = bs->cell[id * BLOCK_CELLS + sub_y * BLOCK_TILES + sub_x];
-
-            Cell cell;
-            memset(&cell, 0, sizeof cell);
-            cell.tile   = (u16)(e & 0x07FF);
-            cell.flip_h = (e >> 11) & 1;
-            cell.flip_v = (e >> 12) & 1;
-            cell.pal    = (e >> 13) & 3;
-            cell.prio   = (e >> 15) & 1;
-
             v->plane[layer][plane_row][(base_tx + c) & (PLANE_COLS - 1)] =
-                cell;
+                block_cell(bs, id, sub_y * BLOCK_TILES + sub_x);
+        }
+    }
+}
+
+void level_draw_blocks(Video *v, LayerId layer, const BlockSet *bs,
+                       int first)
+{
+    if (bs->cell == NULL) {
+        return;
+    }
+    const int across = PLANE_COLS / BLOCK_TILES;
+
+    for (int r = 0; r < PLANE_ROWS; r++) {
+        for (int c = 0; c < PLANE_COLS; c++) {
+            int id = first + (r / BLOCK_TILES) * across + c / BLOCK_TILES;
+            Cell cell;
+            if (id < bs->count) {
+                cell = block_cell(bs, id, (r % BLOCK_TILES) * BLOCK_TILES
+                                          + c % BLOCK_TILES);
+            } else {
+                memset(&cell, 0, sizeof cell);
+            }
+            v->plane[layer][r][c] = cell;
         }
     }
 }

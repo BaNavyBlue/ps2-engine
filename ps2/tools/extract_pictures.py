@@ -68,6 +68,27 @@ frames). The game shows a pixel's own colour while its line holds the
 colour it was made in at its entry, the line's colour otherwise, and an
 effect's where one lights its entry (docs/asset_format.md, "The entry
 maps").
+
+(build 205) The world maps' block sheets (asset_format.md, "World maps"),
+a thing a level palette -- 24, each palette used with one tileset alone --
+named after the palette less "level_" (level_pictures says how each is
+drawn):
+  levels/<thing>/<thing>.json      the description: the tileset, the
+                                   sheet's size, the blocks and how many
+                                   across, the levels drawn in it, the
+                                   frames, the 64 colours
+  levels/<thing>/<thing>.png       every block of the tileset, 16 across,
+                                   the low cells' pixels, RGBA
+  levels/<thing>/<thing>_over.png  the high cells' pixels (what draws over
+                                   the party), RGBA
+  levels/<thing>/<thing>_entries.png
+                                   each pixel's palette line * 16 + entry,
+                                   0 where nothing is drawn; its PNG
+                                   palette the 64 colours
+  levels/levels.json               level index -> thing
+A thing whose level has a tile animation has the three a frame of it,
+<thing>_<n>*.png, keyed by the frame's number (motavia_outside, the sea;
+underwater_passage).
 """
 
 import argparse
@@ -1273,6 +1294,269 @@ def sprite_pictures(a, da, out, ptrs, problems, battle=None):
     return things, notes
 
 
+# ---- (build 205) The world maps: asset_format.md's step 4, its
+# extractor. A block sheet for each of the 24 colour sets the levels are
+# drawn in -- each level palette is used with one tileset alone, so a thing
+# is a palette, named after it less "level_" (`guaron`, `motavia_towns`) --
+# every block of the tileset drawn at 32x32, 16 across as
+# assets/levels/blocks_<tileset>.png lays them out (so a Tiled map's gid is
+# still the block + 1), each cell its tile flipped as its word says, in its
+# palette line's colours as the level loads them.
+#
+# The tiles are the pool the game has while the level shows
+# (LoadLevelData, ps2.asm:13229-13392): the tileset's art at tile 0, the
+# mist (loc_412F8) at $181 on the level types 1, 3 and 6 (loc_9222),
+# Noah's stars (loc_39E9C) at $F1 from NoahGroundF on (loc_923C), and a
+# tile animation's frame at its tile (loc_118F4: Motavia's sea at 1, the
+# underwater passage's at $10E). A thing whose level has a tile animation
+# has a sheet for each of its frames, keyed by the frame's number in
+# assets/data/level_anims.json, as tyler_monitor's are keyed; the rest one,
+# keyed "1", as a one-frame scene's. A tile the pool does not hold draws
+# nothing: only blocks no level of the pair draws name one (a note), and a
+# block a level does draw naming one is a problem.
+#
+# The colours as loaded: PalettePtrs 2 (field_common) in lines 0 and 1, the
+# level's palette in 2 and 3, and on the mist's level types line 1 entry 7
+# made $ECA (loc_9222). The blocks draw in lines 2 and 3, and in line 1 for
+# the mist alone; line 0 only as the blank word.
+#
+# Priority is a cell's, and a block may mix the two, so each frame is two
+# pictures: `<thing>.png` the low cells' pixels and `<thing>_over.png` the
+# high cells' -- what draws over the party, painted rather than flagged --
+# and an entry map, `<thing>_entries.png`, whose index at a pixel is its
+# palette line * 16 + entry (0 where nothing is drawn: the two pictures
+# never overlap), its PNG palette the 64 colours, so it is also the sheet
+# as a whole in the pair's colours. The description's `palette` is those
+# 64 colours: a pixel shows its own colour while the line holds, at its
+# entry, the colour it was made in, as the sprites' frames do (the entry
+# maps, build 199).
+
+LEVEL_MIST_TILESETS = (1, 3, 6)     # loc_9222's level types
+LEVEL_MIST = ("loc_412F8", 0x181)   # the art, the tile it goes to
+LEVEL_MIST_ENTRY = 1 * 16 + 7       # line 1 entry 7 ...
+LEVEL_MIST_COLOUR = 0x0ECA          # ... made $ECA (loc_9222)
+LEVEL_STARS = ("loc_39E9C", 0xF1)   # loc_923C, from NoahGroundF on
+LEVEL_STARS_FROM = "LevelID_NoahGroundF"
+LEVEL_BLOCK_PX = 32
+LEVEL_SHEET_BLOCKS = 16             # extract_levels.py's SHEET_BLOCKS
+
+
+def level_sheet(defs, pool, colours, across):
+    """A tileset's blocks drawn over the tile pool ({tile: 64 indices}) in
+    `colours` (64, by line * 16 + entry): (w, h, low RGBA, high RGBA, entry
+    map, the blocks that name a tile the pool lacks)."""
+    count = len(defs) // 32
+    down = (count + across - 1) // across
+    w, h = across * LEVEL_BLOCK_PX, down * LEVEL_BLOCK_PX
+    low = bytearray(w * h * 4)
+    high = bytearray(w * h * 4)
+    entries = bytearray(w * h)
+    lacking = set()
+    for b in range(count):
+        bx = (b % across) * LEVEL_BLOCK_PX
+        by = (b // across) * LEVEL_BLOCK_PX
+        for r in range(4):
+            for c in range(4):
+                o = b * 32 + (r * 4 + c) * 2
+                word = int.from_bytes(defs[o:o + 2], "big")
+                tile = pool.get(word & 0x7FF)
+                if tile is None:
+                    lacking.add(b)
+                    continue
+                hf, vf = (word >> 11) & 1, (word >> 12) & 1
+                line = (word >> 13) & 3
+                out = high if word & 0x8000 else low
+                for y in range(8):
+                    sy = 7 - y if vf else y
+                    for x in range(8):
+                        sx = 7 - x if hf else x
+                        k = tile[sy * 8 + sx]
+                        if k == 0:
+                            continue
+                        i = (by + r * 8 + y) * w + bx + c * 8 + x
+                        out[i * 4:i * 4 + 4] = bytes(colours[line * 16 + k]) \
+                            + b"\xff"
+                        entries[i] = line * 16 + k
+    return w, h, bytes(low), bytes(high), bytes(entries), lacking
+
+
+def level_blocks_used(a, lv, patches):
+    """The blocks a level's maps draw (its Tiled maps), and the map
+    patches' (loc_9258) on it."""
+    used = set()
+    files = [lv["files"]["map"]] + list(lv["files"]["backdrop"].values())
+    for f in files:
+        if f is not None:
+            used |= {g - 1 for g in tmx_layers_gids(a / "levels" / f)}
+    for p in patches:
+        if p["level"] != lv["index"]:
+            continue
+        if "replace" in p:
+            used.add(p["replace"]["to"])
+        if "set" in p:
+            used.add(p["set"]["block"])
+        if "runs" in p:
+            used.add(p["runs"]["block"])
+            used |= {n for _, _, n in p["runs"]["entries"] if n & 0x80}
+    return used
+
+
+def tmx_layers_gids(path):
+    """Every gid of every layer of a level's Tiled map."""
+    text = Path(path).read_text()
+    gids = set()
+    for m in re.finditer(r'<data encoding="csv">(.*?)</data>', text, re.S):
+        gids |= {int(v) for v in m.group(1).replace("\n", "").split(",")
+                 if v.strip()}
+    return gids
+
+
+def level_pictures(a, da, out, ptrs, problems):
+    """The block sheets, a thing a level palette, and their index,
+    levels/levels.json (level index -> thing). Returns how many things and
+    a note for each whose sheet has blocks that name tiles its pool lacks
+    (blocks none of its levels draws)."""
+    import asset_names
+    import extract_levels
+    import nemesis
+    import ps2png
+    from ps2art import decompress
+    from ps2png import tile_indices
+
+    rom = da.rom
+    levels = json.loads((a / "levels/levels.json").read_text())["levels"]
+    anims = json.loads((a / "data/level_anims.json").read_text())["anims"]
+    patches = json.loads((a / "data/map_patches.json").read_text())[
+        "patches"]
+    sets = extract_levels.tileset_pointers(rom)
+    stars_from = rom.const(LEVEL_STARS_FROM)
+
+    def tiles_of(data):
+        return [tile_indices(t) for t in data]
+
+    mist = tiles_of(decompress(extract_levels.stream(rom, LEVEL_MIST[0]))[0])
+    stars = tiles_of(decompress(extract_levels.stream(rom,
+                                                      LEVEL_STARS[0]))[0])
+    common = [palette_for_line(a, FIELD_COMMON, ptrs, line)
+              for line in (0, 1)]
+
+    pairs = {}                  # palette -> its levels, in their order
+    for lv in levels:
+        pairs.setdefault(lv["palette"], []).append(lv)
+
+    folder = out / "levels"
+    made = {}                   # palette -> its thing
+    notes = []
+    for pal, lvs in pairs.items():
+        ts = lvs[0]["tileset"]
+        lines = common + [palette_for_line(a, pal, ptrs, line)
+                          for line in (2, 3)]
+        entry = lines[2][1]
+        thing = entry["name"].removeprefix("level_")
+        if any(lv["tileset"] != ts for lv in lvs):
+            problems.append(f"{thing}: its levels are on more than one "
+                            f"tileset")
+            continue
+        colours = [c for cs, _ in lines for c in cs]
+        if None in colours:
+            problems.append(f"{thing}: a palette line is not loaded")
+            continue
+        art_sym, def_sym = sets[ts]
+        art = tiles_of(nemesis.decompress(extract_levels.stream(rom,
+                                                                art_sym))[0])
+        defs = b"".join(decompress(extract_levels.stream(rom, def_sym))[0])
+        pool = dict(enumerate(art))
+        source = [f"tileset {ts} ({asset_names.TILESET_NAMES[ts]}: "
+                  f"{art_sym} at tile 0, blocks {def_sym})"]
+        if ts in LEVEL_MIST_TILESETS:
+            pool.update({LEVEL_MIST[1] + i: t for i, t in enumerate(mist)})
+            colours[LEVEL_MIST_ENTRY] = cram_to_rgb(LEVEL_MIST_COLOUR)
+            source.append(f"the mist ({LEVEL_MIST[0]}) at tile "
+                          f"{LEVEL_MIST[1]:#x}")
+        late = [lv["index"] >= stars_from for lv in lvs]
+        if any(late) and not all(late):
+            problems.append(f"{thing}: levels before and after "
+                            f"{LEVEL_STARS_FROM}")
+        if all(late):
+            pool.update({LEVEL_STARS[1] + i: t for i, t in enumerate(stars)})
+            source.append(f"Noah's stars ({LEVEL_STARS[0]}) at tile "
+                          f"{LEVEL_STARS[1]:#x}")
+        source.append(f"lines 0 and 1 PalettePtrs {FIELD_COMMON} "
+                      f"(field_common)")
+        if ts in LEVEL_MIST_TILESETS:
+            source.append(f"line 1 entry 7 ${LEVEL_MIST_COLOUR:03X}")
+        source.append(f"lines 2 and 3 PalettePtrs {pal} ({entry['name']})")
+
+        anim = [an for an in anims
+                if any(lv["index"] == an["level"] for lv in lvs)]
+        frames = {}             # key -> (pool, file stem)
+        if anim:
+            an = anim[0]
+            if len(anim) > 1 or len(lvs) > 1:
+                problems.append(f"{thing}: a tile animation on a palette "
+                                f"more than one level uses")
+            # the art is the frames end to end (extract_levels.py's
+            # TILE_ANIMS: 8 tiles a frame for the sea, 16 for the passage)
+            raw = rom.blob(an["source"])
+            n = len(raw) // len(an["frames"])
+            if n * len(an["frames"]) != len(raw) or n % 32 != 0:
+                problems.append(f"{thing}: {an['source']} is not "
+                                f"{len(an['frames'])} frames of whole tiles")
+            for f in range(len(an["frames"])):
+                p = dict(pool)
+                chunk = raw[f * n:(f + 1) * n]
+                p.update({an["tile"] + i: tile_indices(chunk[i * 32:
+                                                             i * 32 + 32])
+                          for i in range(n // 32)})
+                frames[str(f)] = (p, f"{thing}_{f}")
+            source.append(f"the tile animation's frame ({an['source']}) at "
+                          f"tile {an['tile']:#x}, a frame each")
+        else:
+            frames["1"] = (pool, thing)
+
+        across = min(LEVEL_SHEET_BLOCKS, len(defs) // 32) or 1
+        used = set()
+        for lv in lvs:
+            used |= level_blocks_used(a, lv, patches)
+        (folder / thing).mkdir(parents=True, exist_ok=True)
+        desc_frames = {}
+        lacking = set()
+        for key, (p, stem) in frames.items():
+            w, h, low, high, entries, lack = level_sheet(defs, p, colours,
+                                                         across)
+            lacking |= lack
+            Image.frombytes("RGBA", (w, h), low).save(
+                folder / thing / f"{stem}.png")
+            Image.frombytes("RGBA", (w, h), high).save(
+                folder / thing / f"{stem}_over.png")
+            ps2png.write_flat(folder / thing / f"{stem}_entries.png", w, h,
+                              entries, colours)
+            desc_frames[key] = {"file": f"{stem}.png",
+                                "over": f"{stem}_over.png",
+                                "entries": f"{stem}_entries.png"}
+        drawn = sorted(lacking & used)
+        if drawn:
+            problems.append(f"{thing}: blocks its levels draw name tiles the "
+                            f"pool lacks: {drawn}")
+        elif lacking:
+            notes.append(f"{thing}: blocks {sorted(lacking)} name tiles the "
+                         f"pool lacks (none of its levels draws them)")
+        desc = {"thing": thing, "kind": "level",
+                "tileset": asset_names.TILESET_NAMES[ts],
+                "size": [w, h], "block": [LEVEL_BLOCK_PX, LEVEL_BLOCK_PX],
+                "blocks": len(defs) // 32, "across": across,
+                "levels": [lv["index"] for lv in lvs],
+                "frames": desc_frames, "palette": hex_colours(colours),
+                "source": "; ".join(source)}
+        write_json(folder / thing / f"{thing}.json", desc)
+        made[pal] = thing
+    folder.mkdir(parents=True, exist_ok=True)
+    index = {str(lv["index"]): made[lv["palette"]] for lv in levels
+             if lv["palette"] in made}
+    write_json(folder / "levels.json", {"levels": index})
+    return len(pairs), notes
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("rom", type=Path, help="the cartridge image")
@@ -1323,6 +1607,7 @@ def main():
                                     {"monsters": monsters,
                                      "battle_party": poses,
                                      "effects": effects})
+    sheets, level_notes = level_pictures(a, da, args.out, ptrs, problems)
     print(f"sprites: {things} things -> {args.out} (party, people, "
           f"objects)")
     for n in notes:
@@ -1338,6 +1623,9 @@ def main():
     print(f"effects: {sum(len(t) for t in effects.values())} things -> "
           f"{args.out / 'effects'}")
     for n in effect_notes:
+        print("  " + n)
+    print(f"levels: {sheets} things -> {args.out / 'levels'}")
+    for n in level_notes:
         print("  " + n)
     for p in problems:
         print("  " + p, file=sys.stderr)

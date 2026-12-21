@@ -68,12 +68,15 @@ def main():
              "SHA-256. Written by the engine's tools/make_expected.py;",
              "# checked by the game, ps2_extract and make_assets.py.",
              "# section us"]
-    us = sorted(p for p in (game / "assets").rglob("*") if p.is_file()
-                and "lang/ja/" not in p.relative_to(game).as_posix())
+    # Sorted by their parts as they are spelt, so the list comes out the same
+    # on every system (a Windows path sorts with its case folded).
+    us = sorted((p for p in (game / "assets").rglob("*") if p.is_file()
+                 and "lang/ja/" not in p.relative_to(game).as_posix()),
+                key=lambda p: p.relative_to(game).parts)
     lines += digests(exe, game, us)
     lines.append("# section ja")
-    ja = sorted(p for p in (private / "assets" / "lang" / "ja").rglob("*")
-                if p.is_file())
+    ja = sorted((p for p in (private / "assets" / "lang" / "ja").rglob("*")
+                 if p.is_file()), key=lambda p: p.relative_to(private).parts)
     lines += digests(exe, private, ja + [private / "assets" / "manifest.txt"])
     for where in WHERE:
         (TOP / where).parent.mkdir(parents=True, exist_ok=True)

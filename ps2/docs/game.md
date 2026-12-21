@@ -1090,8 +1090,19 @@ every 32 fields: on Motavia (level `$00`) `loc_760D8`, two frames of 8
 tiles, to tile 1 -- the sea; in the Underwater Passage (level `$13`)
 `loc_762D8`, three frames of 16 tiles played 0 1 2 1, to tile `$10E`.
 `$F63C`/`$F63E` are zeroed on every `LevelScreen` entry, so the first
-frame goes up on the first field. It runs through the damage floor's
-wait (VBlank `$10` too) and stops while paused (VBlank `$20`).
+frame goes up on the first field. (build 206) That field is the one
+`LevelScreen` waits for between its loads and its fade in
+(ps2.asm:11433-11434, `vblank_routine` `$10`): the level fades in over
+the first frame (`PaletteFadeTo`'s and `loc_62CC`'s fields run VBlank
+`$24`, with no tile animation), and the second goes up on the loop's
+32nd field. Until 206 the port put the first frame up on the loop's
+first tick (game.c's `enter_level` now runs that field's step): every
+frame a field late, and the Underwater Passage faded in, and stood until
+the loop's first tick, over the cave tileset's own tiles at `$10E` -- a
+green field where its water is (routes/passage_first_water.route; found
+by the level sheets' colour check, docs/history.md Build 206). It runs
+through the damage floor's wait (VBlank `$10` too) and stops while
+paused (VBlank `$20`).
 `extract_levels.py` writes the frames as `assets/tiles/anim_<label>_<n>.png`
 and where and when in `assets/data/level_anims.json`; the constants come
 from the routine, which is code rather than a table, and are listed at

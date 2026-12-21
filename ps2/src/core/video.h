@@ -50,10 +50,21 @@ typedef struct {
     u8   prio   : 1; /* draws above sprites that lack priority */
     u8   flip_h : 1;
     u8   flip_v : 1;
+    /* (build 206) A level block's cell (core/level.c's level_draw_plane):
+     * `block` the block it is a cell of, `block_cell` its place in it (row
+     * * 4 + column). The compositor takes its pixels' colours from the
+     * level's sheet (Video's `level_sheet`) at the block's corner plus the
+     * cell's place -- the sheet has the flips and the lines already -- and
+     * the index from the tile as before, the palette path the reference
+     * (docs/asset_format.md, step 4). 0: a cell of anything else (a
+     * window's, a picture's), drawn from its tile. */
+    u8   from_block : 1;
     /* (build 197) The frame the cell shows, as a sprite's `art`: the
      * number + 1 of this frame's VideoCellArt (below) that names the
      * picture and where the cell is in it; 0, the tile alone. */
     u8   art;
+    u16  block;
+    u8   block_cell;
 } Cell;
 
 typedef struct {
@@ -145,6 +156,15 @@ typedef struct {
     const Picture *pictures[VIDEO_PICTURES_MAX];
     u32  picture_pixels;
     u32  sprite_pixels;             /* (build 195) colours from frames */
+    /* (build 206) The level blocks' cells: `level_pixels` the pixels whose
+     * colour came from the level's sheet, `level_strays` those of them
+     * whose entry map is not the index of the tile under them (line * 16
+     * + index; 0 where the tile or the sheet draws nothing) -- the colour
+     * check fails a tick with any -- and `level_tile_pixels` a block's
+     * pixels drawn from its tile for want of a sheet. */
+    u32  level_pixels;
+    u32  level_strays;
+    u32  level_tile_pixels;
 } Framebuffer;
 
 /* (build 140) Which plane a platform or a shot draws the frame from:
@@ -317,6 +337,17 @@ typedef struct {
 
     VideoCellArt   cell_art[VIDEO_CELL_ARTS];      /* (build 197) */
     int            cell_art_count;
+
+    /* (build 206) The sheet the level blocks' cells (Cell's `from_block`)
+     * are drawn from this frame: the level's, in its tile animation's
+     * frame; set by whoever draws the level's planes, cleared by
+     * video_pictures_clear. NULL: those cells drawn from their tiles.
+     * `level_hidden` is their reveal mask, as a sprite's `hidden` (bit
+     * y * 8 + x a tile's pixel [x, y] before the cell's flip draws
+     * nothing): the game over's erase, which takes the same places from
+     * every tile below $5C0 (render_gameover); cleared with the sheet. */
+    const LevelSheet *level_sheet;
+    u64               level_hidden;
 } Video;
 
 void video_init(Video *v, const TileSet *ts);
@@ -332,7 +363,8 @@ void video_set_plane_rows(Video *v, int rows);
 /* (build 142) The pictures bound to tiles (VideoPicture): cleared every
  * frame with the planes, bound as their cells are drawn. Binding returns
  * false, the tiles then drawn as they are, past VIDEO_PICTURES_MAX or for
- * a binding that names no picture or no cells. */
+ * a binding that names no picture or no cells. (build 206) The level's
+ * sheet is cleared with them. */
 void video_pictures_clear(Video *v);
 bool video_picture_bind(Video *v, const VideoPicture *b);
 
@@ -412,6 +444,12 @@ void video_fade_step(Video *v, VideoFx kind, const Palette *target);
 
 /* The damage floor's field: every live entry $EEE, the frame white. */
 void video_flash_white(Video *v);
+
+/* (build 199, again in 206) True while a whole-frame effect shows one
+ * colour everywhere -- a fade out finished, a fade in not begun, the white
+ * field -- so nothing drawn shows: the colour check's cover, where a
+ * level's sheet drawn over tiles not yet its own is counted, not failed. */
+bool video_covered(const Video *v);
 
 /* Composites planes and sprites into an indexed framebuffer.
  * Order, back to front: B low, A low, sprites low, B high, A high,

@@ -1,0 +1,72 @@
+# (build 206) The underwater passage's water is up as the level fades in.
+# LevelScreen waits one field between its loads and its fade in
+# (ps2.asm:11433-11434): vblank_routine $10, whose loc_118F4 puts the
+# tile animation's first frame (loc_762D8) over tiles $10E-$11D, $F63C and
+# $F63E zeroed just before; PaletteFadeTo's fields then run VBlank $24,
+# which has no tile animation. Until build 206 the port put the frame up on
+# the loop's first tick, so the passage faded in, and stood until that
+# tick, over the cave tileset's own tiles there: green ($060) where the
+# water is. Pixel 66,61 is the water's $C80 at the first moment after the
+# fade (`wait idle`); on build 205's code, $060. Found by build 206's level
+# sheets (the colour check: the sheet's frame 0 against the tiles).
+#
+# The way in is gum_way_out's: the Mrura gum eaten on the scooter at the
+# ocean floor's spot (routes/saves/gum_spot.json).
+
+start slot 1 routes/saves/gum_spot.json
+wait idle
+press c
+wait idle
+press c
+wait idle
+press c
+wait idle
+press c
+wait idle
+press c
+wait idle
+press c
+wait screen level
+wait idle
+expect level $00 157 12
+give MruraGum 2
+give Escapipe 2
+press right                  # the block only turns the scooter
+wait idle
+expect level $00 157 12
+shot 01_over_the_spot
+press c                      # the gum: ITEM, Rudo, slot 5, USE
+wait idle
+press c
+wait idle
+press down
+wait ticks 3
+press down
+wait ticks 3
+press c
+wait idle
+press down
+wait ticks 3
+press down
+wait ticks 3
+press down
+wait ticks 3
+press down
+wait ticks 3
+press down
+wait ticks 3
+press c
+wait idle
+press c
+wait idle
+expect script $0019          # "... Could help underwater"
+press c                      # its two pauses, then its end
+wait idle
+press c
+wait idle
+press c
+wait idle
+expect level $13 112 23      # loc_9CD6's $170, $700
+expect pixel 66 61 $C80         # the water's first frame, not the cave's green
+shot 01_first_water
+expect no-stderr not ported
