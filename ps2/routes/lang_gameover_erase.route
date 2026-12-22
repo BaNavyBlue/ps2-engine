@@ -1,0 +1,20 @@
+# (build 213) The game over's erase takes a language's names with the
+# windows they are in. The battle's windows stay on screen while it takes
+# the same places from every letter and frame (GameOverScreen's loc_6C54);
+# until 213 it took the paper under the retranslation's names and orders
+# and left their ink, lit until the floor faded with it.
+start battle $103
+language retranslation
+party 1 1
+limit 4000
+wait idle
+expect pixel 144 184 $EEE       # the F of Fight
+expect pixel 97 200 $EEE        # the E of Eusis
+press c
+wait screen gameover
+wait ticks 12
+shot 01_erasing
+wait ticks 21
+expect pixel 144 184 $000
+expect pixel 97 200 $000
+shot 02_erased

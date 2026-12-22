@@ -49,7 +49,7 @@ int main(int argc, char **argv)
     const char *script = argc > 1 ? argv[1] : "";
     int total = argc > 2 ? atoi(argv[2]) : 1200;
     assetfs_preload("assets/manifest.txt");
-    static Video video; video_init(&video, NULL);
+    static Video video; video_init(&video);
     static Game game; if (!game_init(&game, &video)) { return 1; }
     static Audio audio; audio_init(&audio, AUDIO_RATE); audio_load_music(&audio, "assets");
     game_attach_audio(&game, &audio);

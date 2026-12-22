@@ -209,6 +209,46 @@ page; this file holds the decisions, what is proved and what is next.
   and routes (no Japanese cartridge here), `extract_c_check.py` and
   `make_assets_c_check.py` (the private tree ran both at its build 205),
   the first-start window, the packages, macOS, GCC 16.
+* (2026-12-21) Synced at the private tree's build 214, on the owner's word
+  ("sync the engine"), on the Windows desktop. Builds 208-214 finish the
+  move to pictures: the levels, the windows, the font, the ending's credits
+  letters, the title's text and the languages' lines are all drawn from
+  picture files, and the pool of the cartridge's tiles they were drawn from
+  is gone, so the game reads nothing under `ps2/assets/tiles/` (the
+  extraction still makes them: the checks hold the pictures to them). New
+  files: `assets/art/windows/font/`, `assets/art/windows/credits_letters/`
+  and `assets/art/objects/title_text/`, 11 in all; a new check,
+  `ps2/tools/window_parts_check.py`; a mod's painted font reaches every
+  window, the languages' text and the Escape menu. After the sync: `make
+  -j24 all headless route_probe patches_check ps2_extract` with no warning
+  (patches_check once the files are made), patches_check PASS;
+  `./ps2_extract assets` on the raw image made 8,290 files, each the
+  private tree's (1,049 the same bytes, 7,239 PNGs the same picture) but
+  the engine's icon and the preload list, which leaves out the 32 Japanese
+  files. `make_expected.py`: 8,290 files (us), 33 (ja); against the last
+  list, the 11 new files and the preload list's two lines. `make routes`
+  166 of 175, the 9 Japanese routes failing (no Japanese cartridge on this
+  machine); the 166's 791 files byte for byte the private tree's proof of
+  build 214 but two pictures of `lang_switch_select`, taken after it asks
+  for JAPANESE: the private tree's own build gives these same two with its
+  Japanese files taken away. `window_parts_check.py`: 7 routes, 0 differ, 9
+  of 9 views, the one face made here right. `level_sheets_check.py`: 24
+  routes, 0 differ, 27 of 27 sheets. `extract_c_check.py` PASS (21 steps,
+  8,255 files). `mods_check.py` PASS (40 cases). `make_assets_c_check.py
+  IMAGE` PASS (20 runs, digests 8,305 of 8,309, the 4 left unread as they
+  should be). In a copy of the files to commit, `assets/` holding only the
+  shipped files: `./ps2_extract assets` on the zipped image, 8,290 of 8,290
+  as proved, exit 0. The leak check (the US cartridge, the private assets,
+  the US and Japanese script) over the 57 files new or changed: the same
+  findings as their committed versions (docs/game.md, docs/harness.md,
+  docs/history.md, docs/languages.md, src/game/battle.c, src/game/game.c)
+  and one short line more of the game's text, quoted in docs/history.md
+  (Build 210, what a glyph of the font is for); the two new files nothing.
+  Synced once more after these, for `ps2/docs/history.md` alone: no other
+  file differs, so the checks stand.
+  The private tree's commit compiled on glibc with no warning. Not run: the
+  Japanese files and routes, the first-start window, the packages, macOS,
+  GCC 16.
 
 ## How the tree is made
 
@@ -434,7 +474,8 @@ Windows's does).
    build of builds 195-204 on Windows and macOS. A release with them when
    the owner says. (2026-12-20) The build 207 sync's too, once pushed: the
    first build of builds 205-207 on macOS, and the first linked with SDL3
-   on Linux.
+   on Linux. (2026-12-21) And the build 214 sync's, once pushed: the first
+   build of builds 208-214 on macOS.
 
 ## Open
 

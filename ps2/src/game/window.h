@@ -203,8 +203,9 @@ typedef struct {
 /* (build 163) A run: text of a proportional language (src/game/lang.h),
  * glyph after glyph at each one's own advance, over the cells
  * [col, col + cells) of interior row `row`, which the window's cells give
- * the paper of. win_render draws each into tiles of the text pool
- * (win_text_pool) every frame. The messages' text is a run a line, typed
+ * the paper of. win_render puts each down every frame as a line of text
+ * over those cells (win_text_put; until build 213 into tiles of a pool of
+ * the port's own). The messages' text is a run a line, typed
  * a glyph a frame as the stock text is typed a cell a frame. */
 #define WIN_RUN_LEN   64        /* a line of 192 px is about 45 glyphs */
 #define WIN_RUNS      24
@@ -476,7 +477,13 @@ bool win_debug_cursor(const WinSys *ws, WinCursorInfo *out);
  * `expect text`. */
 int win_debug_text(const WinSys *ws, u8 *out, int max);
 
-/* font_first is where FontsIconsArt sits in the bound tileset ($500).
+/* (build 211) The font's parts a window map's byte reaches from the font's
+ * base: a byte is 0-$FF, the font's 192 parts and past them nothing (no
+ * part: drawn as nothing, as the pool's empty tiles were). (build 212)
+ * Here from window.c, for game_debug_parts. */
+#define WIN_FONT_REACH 0x100
+
+/* font_first is the ROM's tile number for the font's part 0 ($500).
  * cam_col / cam_row are the camera's tile position: window positions are
  * relative to it. (build 142) A window the `picture` hook names a picture
  * for binds it (video_picture_bind) over the interior cells it draws. */
@@ -508,29 +515,29 @@ u32 win_price(const WinSys *ws, int item);
 void win_glyph(u8 code, u8 *upper, u8 *lower);
 u8   win_charset(char ch);
 
-/* (build 163) The text pool: tiles of `vram` from `first`, `count` of
- * them, past every tile a screen's art takes ($800 on: the VDP's VRAM
- * ends there, the port's tile space does not), into which win_render
- * draws the runs of a proportional language. win_text_pool_reset at the
- * start of each frame's drawing, before anything takes from it;
- * win_text_pool_take gives `n` tiles' first index, or -1 when the pool is
- * spent (the run is then not drawn, said once). */
-void win_text_pool(TileSet *vram, int first, int count);
-void win_text_pool_reset(void);
-int  win_text_pool_take(int n);
-Tile *win_text_pool_tile(int index);
+/* (build 213) A line of a proportional language's text put down on a plane
+ * (video.h's VideoText over its cells): `n` codes from the left edge of
+ * plane cell (col, row), `cells` cells wide, of which cells lo .. hi - 1
+ * are put down (a window opening shows a part of them). Each cell shows its
+ * paper -- the window map's byte `paper[c]`, the window's fill where that
+ * is 0 or `paper` NULL -- as `base` places it ($FFFFF72C's word: priority,
+ * palette line, the first tile), and the glyphs' ink over it. `upper`: a
+ * two-row face's marks (lang_tall), only the cells they have ink in put
+ * down, so what is under the others shows. For win_render's runs and for
+ * text drawn outside a window entry, the opening's crawl. */
+typedef struct {
+    LayerId   layer;
+    int       font_first;
+    u16       base;
+    int       col, row;
+    const u8 *codes;
+    int       n;
+    int       cells;
+    int       lo, hi;
+    const u8 *paper;
+    bool      upper;
+} WinTextPut;
 
-/* (build 163) A run's glyphs drawn into the pool over `cells` tiles whose
- * paper is `paper` (the tiles the cells show, copied first; NULL: blank),
- * in ink 1: the first pool tile's index, or -1. For text drawn outside a
- * window entry -- the opening's crawl. */
-int win_text_draw(const u8 *codes, int n, int cells, const Tile *paper);
-
-/* (build 165) A two-row face's marks (lang_draw_upper) the same way, on
- * `paper`: the first pool tile's index, or -1; `inked[c]` whether cell c
- * has a mark -- only those are put down, so what is under the others
- * shows. */
-int win_text_draw_marks(const u8 *codes, int n, int cells, const Tile *paper,
-                        bool *inked);
+void win_text_put(Video *v, const WinTextPut *p);
 
 #endif /* PS2_WINDOW_H */

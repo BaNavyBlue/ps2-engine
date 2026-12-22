@@ -59,7 +59,6 @@ typedef struct {
     GameData *gd;
     WinSys   *ws;
     Rng      *rng;
-    TileSet  *vram;
     Video    *video;
     void    (*sound)(void *ctx, u8 id);
     void     *ctx;
@@ -2694,15 +2693,14 @@ static void run_effect_12(Run *r, BObj *o, bool table_b)
 /* RunObjects                                                         */
 /* ------------------------------------------------------------------ */
 
-void bobj_run(Battle *b, GameData *gd, WinSys *ws, Rng *rng, TileSet *vram,
-              Video *video, void (*sound)(void *ctx, u8 id), void *ctx)
+void bobj_run(Battle *b, GameData *gd, WinSys *ws, Rng *rng, Video *video,
+              void (*sound)(void *ctx, u8 id), void *ctx)
 {
     Run r;
     r.b     = b;
     r.gd    = gd;
     r.ws    = ws;
     r.rng   = rng;
-    r.vram  = vram;
     r.video = video;
     r.sound = sound;
     r.ctx   = ctx;

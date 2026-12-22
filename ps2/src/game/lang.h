@@ -72,20 +72,21 @@ int         lang_advance(u8 code);
 /* (build 165) A face of two rows a glyph (lang.json "tall"), the
  * Japanese cartridge's: each code's upper tile -- the dakuten or
  * handakuten -- drawn in the row above its letter, as the cartridge's
- * window text has it. lang_draw with `upper` draws those. */
+ * window text has it. lang_text with `upper` draws those. */
 bool        lang_tall(void);
 const Tile *lang_glyph_upper(u8 code);
 
 /* How many pixels `codes` take, glyph after glyph. */
 int lang_measure(const u8 *codes, int n);
 
-/* Draws `codes` from pixel `x` of a strip `cells` tiles wide into
- * `strip` (cells tiles, left to right, made ready by the caller): each
- * glyph's ink as `ink`, where the paper is left alone. A glyph that would
- * cross the strip's end is dropped and so is everything after it. */
-void lang_draw(Tile *strip, int cells, int x, const u8 *codes, int n, u8 ink);
-void lang_draw_upper(Tile *strip, int cells, int x, const u8 *codes, int n,
-                     u8 ink);
+/* (build 213) `codes` as a line of text (video.h's VideoText) `cells` cells
+ * wide from plane column `col`: each glyph of the face, or with `upper` of
+ * a two-row face's marks, at its own advance after the one before. A glyph
+ * whose ink would cross the line's end is dropped and so is everything
+ * after it. False, the line empty, when the face has no such glyphs. (Until
+ * 213 lang_draw and lang_draw_upper drew them into tiles.) */
+bool lang_text(VideoText *t, int col, int cells, const u8 *codes, int n,
+               bool upper);
 
 /* ---- the names ---- */
 

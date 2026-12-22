@@ -220,22 +220,37 @@ run moves up with its cells) and a clear (`text_clear`) treat runs as the
 cells. `text_col` still counts glyphs, which is all the rest of the window
 system reads of it.
 
-**The text pool.** win_render draws each run every frame into tiles of a
-pool: `g_vram` is 3072 tiles now, and $800-$BFF -- past the VDP's 2048,
-which no screen's art reaches -- are the pool (`win_text_pool`, reset at
-the start of each frame's drawing in game_render). A run takes the cells
-its glyphs reach (his engine gives only the cells with ink a tile), each
-cell's tile copied as the paper -- the window's fill ($B), or the cleared
-fill on the game over and ending screens (transparent), or the fill where a
-frameless text's cells were never written -- and the glyphs' ink drawn over
-in colour 1, then the cells pointed at those tiles with the window's
-palette line and priority. A glyph that would cross the line's end is
-dropped, and the rest of the line with it (his rule). The compositor needs
-nothing new: the pool's tiles are tiles, indexed, so the palette path, the
-colour path and colour_check see them as any.
+**A line of text (build 213).** win_render puts each run down every frame
+as a line of text over the plane's cells (window.c's `win_text_put`;
+video.h's VideoText): the run's glyphs, each at its own pixel from the
+line's left edge (lang.c's `lang_text`), and the cells it covers, which
+name the line and keep their own part of the font as the paper -- the
+window's fill, the cleared fill on the game over and ending screens
+(transparent), or the fill where a frameless text's cells were never
+written. The compositor draws a cell's own part first and then the ink of
+the glyphs that reach it, read from the face (`font.png`,
+`font_upper.png`), in the cell's palette line at entry 1, the colour the
+stock letters are in: the face says where the ink is, the line its colour.
+A run takes the cells its glyphs reach (his engine gives only the cells
+with ink a tile). A glyph that would cross the line's end is dropped, and
+the rest of the line with it (his rule). A two-row face's marks are a line
+of their own over the row above, only the cells they have ink in put down.
+The game over's erase takes the ink with the paper.
+
+Builds 163 to 212 drew each run into tiles of a pool of the port's own,
+$800-$BFF, past the VDP's 2048 (`win_text_pool`), copying the paper from
+the font's tiles. So a mod's painted font did not reach the paper under a
+language's text, and the game over's erase, which takes from the tiles
+below $5C0, left the names and orders in the battle's windows lit until
+the floor faded; build 213 has both right. (The Japanese cartridge's
+letters are the font's own tiles, which its erase takes. Where the
+retranslation's own engine keeps its glyphs' tiles was not looked at: here
+they go with the window they are in.) (build 214) The font's tiles are gone
+too: a line's paper is the font's sheet's part, and the faces are the only
+tile sheets the game still reads.
 
 **Elsewhere:** the attract crawl draws its own box (draw_message): each
-line a run on the box's fill (`win_text_draw`). The battle box above.
+line put down the same way on the box's fill. The battle box above.
 
 **Names in messages.** `{item}` and `{tech}`: `gamedata_item_text` and
 `gamedata_tech_text`, the language's name or NULL; `{enemy}`: the WinSys
@@ -286,7 +301,8 @@ tiles: its cursor steps a cell a letter.
 * Routes: `lang_menu` (the row, round both ways), `lang_shop` (a message
   and a whole item name), `lang_battle` (the wide box, the default name),
   `lang_names` (the names back to the cartridge's), `lang_new_name` (a
-  typed name the whole name), `lang_gameover`,
+  typed name the whole name), `lang_gameover`, (213)
+  `lang_gameover_erase` (the erase takes the names with their windows),
   `lang_crawl`, `lang_ending` (frameless text, the pages and the closing
   line); (164) `lang_menu_pages` (the C menu: the widened main menu,
   "To whom?", the wide technique list, the Strength page), `lang_battle_lists`

@@ -2,7 +2,7 @@
  * pad, against real save files in ./saves. Usage: intro_probe [OUTDIR] */
 #include "../src/core/palette.h"
 #include "../src/core/script.h"
-#include "../src/core/tileset.h"
+#include "../src/core/art.h"
 #include "../src/game/intro_select.h"
 
 #include <stdio.h>
@@ -147,18 +147,17 @@ static IntroSelectResult run(const Scenario *sc, GameData *gd,
 int main(int argc, char **argv)
 {
     const char *dir = (argc > 1) ? argv[1] : ".";
-    TileSet  vram, font;
     GameData gd;
     bool     checked = false;
 
-    if (!tileset_alloc(&vram, 0x800)
-        || !tileset_load(&font, "assets/tiles/FontsIconsArt.png")
+    const CellSheet *font = art_window_sheet("font");
+    if (font == NULL
         || !script_load(&g_intro, "assets/script/Script_Introduction.txt")
         || !win_load_assets() || !gamedata_load_tables()) {
         return 1;
     }
-    tileset_place(&vram, &font, 0x500);
-    video_init(&g_video, &vram);
+    video_init(&g_video);
+    video_sheet_set(&g_video, VIDEO_SHEET_FONT, font, false);  /* (214) */
     palette_load_entry(&g_video.palette, 0, 0x01);    /* PALETTE_TITLE_SCREEN */
 
     for (int s = 0; s < GD_SAVE_SLOTS; s++) {

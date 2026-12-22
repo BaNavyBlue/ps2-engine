@@ -1106,7 +1106,13 @@ paused (VBlank `$20`).
 `extract_levels.py` writes the frames as `assets/tiles/anim_<label>_<n>.png`
 and where and when in `assets/data/level_anims.json`; the constants come
 from the routine, which is code rather than a table, and are listed at
-the top of `write_tile_anims`.
+the top of `write_tile_anims`. (build 208) Nothing is copied now: each
+frame is a sheet of the level's thing (`motavia_outside` 0-1,
+`underwater_passage` 0-2; docs/asset_format.md, "World maps"), and the
+step keeps the routine's timing and says which frame the planes are
+drawn from (`g_tile_anim_shown`); game.c reads level_anims.json's
+`level`, `tile`, `period`, `sequence` and the number of its `frames`,
+not the frames' tiles.
 
 **Palette animation (build 47).** `loc_6430`, every frame of
 `LevelScreenLoop`, writes the displayed palette by level type: type 5

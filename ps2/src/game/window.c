@@ -4871,198 +4871,84 @@ static void put(Video *v, LayerId layer, int font_first, int col, int row,
 {
     Cell cell;
     memset(&cell, 0, sizeof cell);
-    cell.tile = (u16)(font_first + tile);
-    cell.prio = (layer == LAYER_A) ? 1 : 0;
+    cell.tile  = (u16)(font_first + tile);
+    cell.prio  = (layer == LAYER_A) ? 1 : 0;
+    cell.sheet = VIDEO_SHEET_FONT;      /* (build 211) the font's part */
+    cell.part  = tile;
     video_set_tile(v, layer, col, row, cell);
 }
 
 /* An interior cell: loc_980A puts the map byte in the low half of the
  * window's $FFFFF72C, so the high half carries priority, palette line
- * and which $100 tiles the byte indexes. */
-static void put_based(Video *v, LayerId layer, u16 base, int col, int row,
-                      u8 tile)
+ * and which $100 tiles the byte indexes. (build 211) A byte that lands in
+ * the font's parts (the base the font's, $500) names its part. (build 213)
+ * `text` the line of text over the cell (video_text_add's number), 0
+ * none. */
+static void put_based(Video *v, LayerId layer, int font_first, u16 base,
+                      int col, int row, u8 tile, u16 text)
 {
     Cell cell;
     memset(&cell, 0, sizeof cell);
     cell.tile = (u16)((base & 0x07FF) + tile);
     cell.pal  = (u8)((base >> 13) & 3);
     cell.prio = (u8)(base >> 15);
+    cell.text = text;
+    int part = cell.tile - font_first;
+    if (part >= 0 && part < WIN_FONT_REACH) {
+        cell.sheet = VIDEO_SHEET_FONT;
+        cell.part  = (u16)part;
+    }
     video_set_tile(v, layer, col, row, cell);
 }
 
-/* (build 163) The text pool (window.h). */
-static TileSet *g_pool;
-static int      g_pool_first;
-static int      g_pool_count;
-static int      g_pool_used;
+/* Every line a frame's windows can hold, and the marks over each, has its
+ * VideoText. */
+_Static_assert(VIDEO_TEXTS >= (WIN_STACK + WIN_PAINTED) * WIN_RUNS * 2,
+               "a frame's lines of text");
+_Static_assert(VIDEO_TEXT_GLYPHS >= WIN_RUN_LEN, "a line's glyphs");
+_Static_assert(VIDEO_TEXT_CELLS >= WIN_MAX_COLS, "a line's cells");
 
-void win_text_pool(TileSet *vram, int first, int count)
+void win_text_put(Video *v, const WinTextPut *p)
 {
-    g_pool       = vram;
-    g_pool_first = first;
-    g_pool_count = count;
-    g_pool_used  = 0;
-}
-
-void win_text_pool_reset(void)
-{
-    g_pool_used = 0;
-}
-
-int win_text_pool_take(int n)
-{
-    if (g_pool == NULL || n <= 0 || g_pool_used + n > g_pool_count
-        || g_pool_first + g_pool_used + n > g_pool->count) {
-        static bool told;
-        if (g_pool != NULL && !told) {
-            told = true;
-            fprintf(stderr, "window: the text pool's %d tiles are spent; "
-                            "a run is not drawn\n", g_pool_count);
-        }
-        return -1;
-    }
-    int at = g_pool_first + g_pool_used;
-    g_pool_used += n;
-    return at;
-}
-
-Tile *win_text_pool_tile(int index)
-{
-    if (g_pool == NULL || index < 0 || index >= g_pool->count) {
-        return NULL;
-    }
-    return &g_pool->tiles[index];
-}
-
-int win_text_draw(const u8 *codes, int n, int cells, const Tile *paper)
-{
-    int first = win_text_pool_take(cells);
-    if (first < 0) {
-        return -1;
-    }
-    Tile *strip = &g_pool->tiles[first];
-    for (int c = 0; c < cells; c++) {
-        if (paper != NULL) {
-            strip[c] = paper[c];
-        } else {
-            memset(strip[c].px, 0, sizeof strip[c].px);
-        }
-    }
-    lang_draw(strip, cells, 0, codes, n, 1);
-    return first;
-}
-
-int win_text_draw_marks(const u8 *codes, int n, int cells, const Tile *paper,
-                        bool *inked)
-{
-    int first = win_text_pool_take(cells);
-    if (first < 0) {
-        return -1;
-    }
-    Tile *strip = &g_pool->tiles[first];
-    Tile  marks[WIN_MAX_COLS];
-    memset(marks, 0, sizeof marks);
-    lang_draw_upper(marks, cells, 0, codes, n, 1);
-    for (int c = 0; c < cells; c++) {
-        strip[c] = paper[c];
-        inked[c] = false;
-        for (int p = 0; p < TILE_W * TILE_H; p++) {
-            if (marks[c].px[p] != 0) {
-                strip[c].px[p] = 1;
-                inked[c] = true;
-            }
-        }
-    }
-    return first;
-}
-
-/* (build 163) A pool tile in an interior cell: the window's palette line
- * and priority, as put_based gives its font tiles. */
-static void put_pool(Video *v, LayerId layer, u16 base, int col, int row,
-                     int tile)
-{
-    Cell cell;
-    memset(&cell, 0, sizeof cell);
-    cell.tile = (u16)tile;
-    cell.pal  = (u8)((base >> 13) & 3);
-    cell.prio = (u8)(base >> 15);
-    video_set_tile(v, layer, col, row, cell);
-}
-
-/* (build 165) A two-row face's upper glyphs -- the Japanese cartridge's
- * dakuten and handakuten -- over the row above a run: only the cells they
- * have ink in take a tile (the paper the cell's own, as the run's), so a
- * row above that holds something else -- a label of its own, the border --
- * shows through where the run's letters have no mark. */
-static void draw_upper(const WinEntry *e, Video *v, int font_first,
-                       const WinRun *r, int cells, int col0, int row0,
-                       int lo, int hi)
-{
-    int row = r->row - 1;
-    if (row < 0) {
+    VideoText t;
+    if (!lang_text(&t, p->col, p->cells, p->codes, p->n, p->upper)) {
         return;
     }
-    Tile marks[WIN_MAX_COLS];
-    memset(marks, 0, sizeof marks);
-    lang_draw_upper(marks, cells, 0, r->code, r->len, 1);
-
-    const TileSet *ts     = v->tileset;
-    bool           border = !e->frameless && row == 0;
-    int            base   = border ? font_first : (e->base & 0x07FF);
-    for (int c = 0; c < cells; c++) {
-        bool ink = false;
-        for (int p = 0; p < TILE_W * TILE_H && !ink; p++) {
-            ink = marks[c].px[p] != 0;
+    u16 text = video_text_add(v, &t);
+    for (int c = p->lo; text != 0 && c < p->hi && c < p->cells; c++) {
+        bool ink = !p->upper;
+        for (int i = 0; i < TILE_W * TILE_H && !ink; i++) {
+            ink = video_text_ink(&v->texts[text - 1],
+                                 c * TILE_W + i % TILE_W, i / TILE_W);
         }
-        int fc = r->col + c + 1;
-        if (!ink || fc <= lo || fc >= hi) {
+        if (c < 0 || !ink) {
             continue;
         }
-        int tile = win_text_pool_take(1);
-        Tile *t  = win_text_pool_tile(tile);
-        if (t == NULL) {
-            return;
-        }
-        u8  cell  = e->cell[row][r->col + c];
-        int paper = base + ((cell != 0) ? cell : TILE_FILL);
-        if (ts != NULL && paper < ts->count) {
-            *t = ts->tiles[paper];
-        } else {
-            memset(t->px, 0, sizeof t->px);
-        }
-        for (int p = 0; p < TILE_W * TILE_H; p++) {
-            if (marks[c].px[p] != 0) {
-                t->px[p] = 1;
-            }
-        }
-        if (border) {
-            Cell out;
-            memset(&out, 0, sizeof out);
-            out.tile = (u16)tile;
-            out.prio = (e->layer == LAYER_A) ? 1 : 0;
-            video_set_tile(v, (LayerId)e->layer, col0 + fc, row0 + row, out);
-        } else {
-            put_pool(v, (LayerId)e->layer, e->base, col0 + fc, row0 + row,
-                     tile);
-        }
+        u8 paper = (p->paper != NULL) ? p->paper[c] : 0;
+        put_based(v, p->layer, p->font_first, p->base, p->col + c, p->row,
+                  (paper != 0) ? paper : TILE_FILL, text);
     }
 }
 
-/* (build 163) The entry's runs over its cells: each drawn into pool tiles
- * on the paper its cells show, the frame columns lo + 1 .. hi - 1 of
- * them put down. (build 164) A run on a border row -- a prompt there,
- * WHO? -- is the font's, as the border row's cells are (put). */
+/* (build 163) The entry's runs over its cells, on the paper its cells show
+ * -- the fill, in a frameless text's cells the typing has not reached, as
+ * its spaces would write -- the frame columns lo + 1 .. hi - 1 of them put
+ * down. (build 164) A run on a border row -- a prompt there, WHO? -- is the
+ * font's, as the border row's cells are (put). (build 165) A two-row face's
+ * upper glyphs -- the Japanese cartridge's dakuten and handakuten -- go
+ * over the row above, in the cells they have ink in alone, so a row above
+ * that holds something else -- a label of its own, the border -- shows
+ * through where the run's letters have no mark. (build 213) Each is a line
+ * of text over the cells' own parts (win_text_put); until then its tiles
+ * were drawn every frame. */
 static void draw_runs(const WinEntry *e, Video *v, int font_first,
                       int col0, int row0, int lo, int hi)
 {
-    const TileSet *ts = v->tileset;
     for (int i = 0; i < e->runs; i++) {
         const WinRun *r = &e->run[i];
         if (r->len == 0 || r->row >= e->rows) {
             continue;
         }
-        bool border = !e->frameless && (r->row == 0 || r->row == e->rows - 1);
-        int  base   = border ? font_first : (e->base & 0x07FF);
         /* Only the cells the glyphs reach, as his engine gives only the
          * cells with ink a tile: the rest are the window's own. */
         int cells = r->cells;
@@ -5076,41 +4962,29 @@ static void draw_runs(const WinEntry *e, Video *v, int font_first,
         if (cells <= 0) {
             continue;
         }
-        /* The paper: each cell's tile -- the fill, in a frameless text's
-         * cells the typing has not reached, as its spaces would write. */
-        Tile paper[WIN_MAX_COLS];
-        for (int c = 0; c < cells; c++) {
-            u8  cell = e->cell[r->row][r->col + c];
-            int t    = base + ((cell != 0) ? cell : TILE_FILL);
-            if (ts != NULL && t < ts->count) {
-                paper[c] = ts->tiles[t];
-            } else {
-                memset(paper[c].px, 0, sizeof paper[c].px);
-            }
-        }
-        int first = win_text_draw(r->code, r->len, cells, paper);
-        if (first < 0) {
-            continue;
-        }
-        if (lang_tall()) {
-            draw_upper(e, v, font_first, r, cells, col0, row0, lo, hi);
-        }
-        for (int c = 0; c < cells; c++) {
-            int fc = r->col + c + 1;
-            if (fc <= lo || fc >= hi) {
+        for (int upper = lang_tall() ? 1 : 0; upper >= 0; upper--) {
+            int row = r->row - upper;
+            if (row < 0) {
                 continue;
             }
-            if (border) {
-                Cell cell;
-                memset(&cell, 0, sizeof cell);
-                cell.tile = (u16)(first + c);
-                cell.prio = (e->layer == LAYER_A) ? 1 : 0;
-                video_set_tile(v, (LayerId)e->layer, col0 + fc,
-                               row0 + r->row, cell);
-            } else {
-                put_pool(v, (LayerId)e->layer, e->base, col0 + fc,
-                         row0 + r->row, first + c);
-            }
+            bool border = !e->frameless && (row == 0 || row == e->rows - 1);
+            u16  font   = (u16)(font_first
+                                | ((e->layer == LAYER_A) ? 0x8000 : 0));
+            WinTextPut p;
+            memset(&p, 0, sizeof p);
+            p.layer      = (LayerId)e->layer;
+            p.font_first = font_first;
+            p.base       = border ? font : e->base;
+            p.col        = col0 + r->col + 1;
+            p.row        = row0 + row;
+            p.codes      = r->code;
+            p.n          = r->len;
+            p.cells      = cells;
+            p.lo         = lo - r->col;
+            p.hi         = hi - r->col - 1;
+            p.paper      = &e->cell[row][r->col];
+            p.upper      = upper != 0;
+            win_text_put(v, &p);
         }
     }
 }
@@ -5162,7 +5036,8 @@ static void draw_entry(const WinSys *ws, const WinEntry *e, Video *v,
             for (int fc = 1; fc < e->w; fc++) {
                 u8 t = e->cell[r][fc - 1];
                 if (t != 0) {
-                    put_based(v, layer, e->base, col0 + fc, row0 + r, t);
+                    put_based(v, layer, font_first, e->base, col0 + fc,
+                              row0 + r, t, 0);
                 }
             }
         }
@@ -5185,8 +5060,8 @@ static void draw_entry(const WinSys *ws, const WinEntry *e, Video *v,
                 put(v, layer, font_first, col0 + fc, row0 + r,
                     e->cell[r][fc - 1]);
             } else {
-                put_based(v, layer, e->base, col0 + fc, row0 + r,
-                          e->cell[r][fc - 1]);
+                put_based(v, layer, font_first, e->base, col0 + fc,
+                          row0 + r, e->cell[r][fc - 1], 0);
             }
         }
         if (right_border) {
@@ -5207,6 +5082,8 @@ static void push_tile(Video *v, int font_first, int x, int y, int tile,
     s.w    = (u8)w;
     s.h    = 1;
     s.prio = 1;
+    s.sheet = VIDEO_SHEET_FONT;     /* (build 211) the font's parts */
+    s.part  = (u16)tile;
     video_sprite_push(v, &s);
 }
 
@@ -5291,6 +5168,8 @@ void win_render(const WinSys *ws, Video *v, int font_first,
         s.w    = 2;
         s.h    = 2;
         s.prio = 1;
+        s.sheet = VIDEO_SHEET_FONT;     /* (build 211) */
+        s.part  = TILE_TRIANGLE;
         video_sprite_push(v, &s);
     }
 }

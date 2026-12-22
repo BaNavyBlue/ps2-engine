@@ -19,7 +19,8 @@ colour's art, the portraits first) and which: a portrait route whose count
 is 0 drew its portraits from their tiles. (build 206) And the level
 sheets the world maps' planes were drawn from, the frames covered over
 tiles not their sheets' (counted, not failed) and the blocks' pixels
-drawn from their tiles for want of a sheet. The routes' own files are
+drawn from their tiles for want of a sheet. (build 213) And the pixels a
+proportional language's glyphs inked. The routes' own files are
 written as `make routes` writes them (the check adds nothing to them; take
 tools/proofs/proof.sh after to see so). Build route_probe first.
 """
@@ -96,7 +97,11 @@ def main():
     sprite_pixels = sprite_frames = 0      # (build 195)
     no_set = 0                             # (build 196)
     level_pixels = level_frames = 0        # (build 206)
-    level_covered = level_from_tiles = 0
+    level_no_sheet = 0                     # (build 208)
+    window_pixels = window_frames = 0      # (build 211)
+    window_no_sheet = 0                    # (build 214)
+    windows = set()
+    text_pixels = text_frames = 0                           # (build 213)
     sheets = set()
     sprite_things = set()
     things = set()
@@ -129,7 +134,10 @@ def main():
             no_set += int(m.group(1))
         # (builds 199-200 counted the frames covered over tiles not their
         # frames'; since 201 there are no tiles under a sprite's frame.)
-        # (build 206) The level sheets drawn over their tiles.
+        # (build 206) The level sheets drawn over their tiles; (builds
+        # 206-207 counted the frames covered over tiles not their sheets'
+        # and the level pixels drawn from tiles; since 208 there are no
+        # tiles under a level, and a block with no sheet draws nothing.)
         head = report.splitlines()[0]
         m = re.search(r"(\d+) pixels from level sheets in (\d+) frames"
                       r"(?: \(([^)]*)\))?", head)
@@ -138,13 +146,30 @@ def main():
             level_frames += int(m.group(2))
             if m.group(3):
                 sheets.update(t.strip() for t in m.group(3).split(","))
-        m = re.search(r"(\d+) frames covered over tiles not their sheets'",
+        m = re.search(r"(\d+) level pixels with no sheet", head)
+        if m:
+            level_no_sheet += int(m.group(1))
+        # (build 211) The windows' sheets (the font, the credits letters),
+        # (builds 211-213) drawn over their tiles, a stray failing its
+        # tick; (build 214) no tiles under a window, and a part with no
+        # sheet draws nothing -- in both planes, so no frame differs for
+        # it: the count itself fails the run (below).
+        m = re.search(r"(\d+) pixels from window sheets in (\d+) frames"
+                      r"(?: \(([^)]*)\))?", head)
+        if m:
+            window_pixels += int(m.group(1))
+            window_frames += int(m.group(2))
+            if m.group(3):
+                windows.update(t.strip() for t in m.group(3).split(","))
+        m = re.search(r"(\d+) window pixels with no sheet", head)
+        if m:
+            window_no_sheet += int(m.group(1))
+        # (build 213) A proportional language's lines, from its face.
+        m = re.search(r"(\d+) pixels of a language's glyphs in (\d+) frames",
                       head)
         if m:
-            level_covered += int(m.group(1))
-        m = re.search(r"(\d+) level pixels from tiles", head)
-        if m:
-            level_from_tiles += int(m.group(1))
+            text_pixels += int(m.group(1))
+            text_frames += int(m.group(2))
         bad =[f"{s}: {why}" for s, why in shot_results if why is not None]
         shots += len(shot_results)
         shots_bad += len(bad)
@@ -158,7 +183,11 @@ def main():
         for line in bad:
             print(f"    {line}")
 
-    ok = differ == 0 and shots_bad == 0 and failed == 0
+    # (build 214) A block's or a window part's pixels with no sheet named
+    # fail the run too: with no tiles under them they are missing from both
+    # planes alike. (Build 208 only counted the blocks'.)
+    ok = (differ == 0 and shots_bad == 0 and failed == 0
+          and level_no_sheet == 0 and window_no_sheet == 0)
     print(f"{'SAME' if ok else 'DIFF'}: {len(names)} routes ({failed} failed), "
           f"{frames} frames composed both ways, {differ} differ; "
           f"{shots} shots read back both ways, {shots_bad} differ; "
@@ -171,8 +200,15 @@ def main():
           f" {level_pixels} pixels from level sheets in {level_frames}"
           f" frames ({len(sheets)} sheets: "
           f"{', '.join(sorted(sheets)) or 'none'});"
-          f" {level_covered} frames covered over tiles not their sheets';"
-          f" {level_from_tiles} level pixels from tiles")
+          f" {level_no_sheet} level pixels with no sheet;"
+          f" {window_pixels} pixels from window sheets in {window_frames}"
+          f" frames ({len(windows)} sheets: "
+          f"{', '.join(sorted(windows)) or 'none'});"
+          f" {window_no_sheet} window pixels with no sheet;"
+          f" {text_pixels} pixels of a language's glyphs in {text_frames}"
+          f" frames")
+    # (builds 209-213 summed PS2_TILE_SURVEY's counts here, the pixels each
+    # frame still drew from the tile pool; (build 214) there is none.)
     return 0 if ok else 1
 
 

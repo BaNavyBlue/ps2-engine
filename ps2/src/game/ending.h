@@ -7,6 +7,12 @@
 
 struct WinSys;
 
+/* loc_B6C2C at VRAM $A000: the credits' alphabet, over the font's first
+ * 26 tiles, icons no text uses ('A' the first). (build 212) Here from
+ * ending.c, for game_debug_parts. (build 214) The cells' numbers alone:
+ * the letters are their sheet (assets/art/windows/credits_letters). */
+#define CREDITS_LETTERS_TILE    0x500
+
 /* The ending screen (EndingScreen, ps2.asm:10795), from the fade out of
  * white to the last button: the six epilogue pages, the strip wipe that
  * opens the last picture, the text over the stars, the credits under
@@ -15,8 +21,6 @@ struct WinSys;
  * It borrows what every screen shares from game.c. */
 typedef struct {
     Video         *video;
-    TileSet       *vram;           /* VRAM tile space                    */
-    const TileSet *font;           /* FontsIconsArt as loaded            */
     struct WinSys *win;            /* set up by game.c, controls locked  */
     Palette       *fade_target;    /* $FFFFFB80: what the fades aim for  */
     void         (*queue_sound)(void *ctx, int id);

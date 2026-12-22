@@ -9,12 +9,18 @@
  * addresses, no control-port write pairs and no DMA queue: ported game code
  * says what it wants drawn and the compositor works out the pixels.
  *
- * What is kept from the hardware model is the indexed pipeline -- 8x8 tiles
- * of 4-bit palette indices, index 0 transparent, four palette lines. The
- * original implements every fade, flash and colour cycle as arithmetic on
- * palette entries, so keeping indices through to the final stage means
- * those routines port directly, and it gives the CRT chain the phosphor
- * levels it needs. */
+ * What is kept from the hardware model is the palette: four lines of
+ * sixteen entries, entry 0 transparent. The original implements every
+ * fade, flash and colour cycle as arithmetic on palette entries, so every
+ * pixel keeps its entry beside its colour (Framebuffer's `px` and `rgb`)
+ * and those routines port directly.
+ *
+ * (build 214) There is no tile art here: everything drawn is a picture
+ * (docs/asset_format.md) -- a scene's or a portrait's bound over a plane's
+ * cells (VideoPicture), a sprite's or a monster's frame, a level's block, a
+ * windows' sheet's part, a language's glyph. Until then what no picture
+ * covered was drawn from a pool of 8x8 tiles, the ROM's 2,048, which build
+ * by build held less. */
 
 #define TILE_W       8
 #define TILE_H       8
@@ -28,7 +34,8 @@
 #define MAX_SPRITES  80   /* the original's own software cap (sprite_count) */
 
 /* An 8x8 tile of 4-bit indices, one byte per pixel for straightforward
- * addressing. Memory is free here: the whole game's art is a few MB. */
+ * addressing: (build 214) a language's face's glyphs, alone
+ * (VideoText). */
 typedef struct {
     u8 px[TILE_W * TILE_H];
 } Tile;
@@ -44,32 +51,62 @@ typedef enum {
     LAYER_COUNT
 } LayerId;
 
+/* (build 211) The windows' sheets a cell or a sprite can name its part of
+ * (art.h's CellSheet; docs/asset_format.md, step 5): the font, and the
+ * ending's credits letters. */
+typedef enum {
+    VIDEO_SHEET_NONE = 0,
+    VIDEO_SHEET_FONT,       /* assets/art/windows/font */
+    VIDEO_SHEET_CREDITS,    /* assets/art/windows/credits_letters */
+    VIDEO_SHEETS
+} VideoSheetId;
+
 typedef struct {
-    u16  tile;       /* index into the bound tileset */
+    u16  tile;       /* the ROM's tile number: what a picture bound over
+                        the cell finds it by (VideoPicture), and which the
+                        game over's erase reaches. (build 214) No tile is
+                        drawn from it. */
     u8   pal    : 2; /* palette line */
     u8   prio   : 1; /* draws above sprites that lack priority */
     u8   flip_h : 1;
     u8   flip_v : 1;
+    /* (build 211) The windows' sheet (VideoSheetId) the cell is a part of,
+     * and the part, `part` -- the font's as the window maps and the text
+     * number it, the credits letters' by letter -- as a level cell names
+     * its block. The compositor takes its pixels' colours from the sheet
+     * (Video's `sheets`) at the part, through the cell's flip, and (builds
+     * 211-213) the index from the tile, the palette path the reference
+     * (docs/asset_format.md, step 5). (build 214) The sheet alone: the
+     * index its entry map's. VIDEO_SHEET_NONE: anything else. */
+    u8   sheet  : 2;
     /* (build 206) A level block's cell (core/level.c's level_draw_plane):
      * `block` the block it is a cell of, `block_cell` its place in it (row
      * * 4 + column). The compositor takes its pixels' colours from the
      * level's sheet (Video's `level_sheet`) at the block's corner plus the
      * cell's place -- the sheet has the flips and the lines already -- and
-     * the index from the tile as before, the palette path the reference
-     * (docs/asset_format.md, step 4). 0: a cell of anything else (a
-     * window's, a picture's), drawn from its tile. */
+     * (builds 206-207) the index from the tile, the palette path the
+     * reference (docs/asset_format.md, step 4). (build 208) The sheet
+     * alone: the index its entry map's, the tile not read -- `tile`, the
+     * block's word, is kept as the game's. 0: a cell of anything else (a
+     * window's, a picture's). */
     u8   from_block : 1;
     /* (build 197) The frame the cell shows, as a sprite's `art`: the
      * number + 1 of this frame's VideoCellArt (below) that names the
-     * picture and where the cell is in it; 0, the tile alone. */
+     * picture and where the cell is in it; 0, none. */
     u8   art;
     u16  block;
     u8   block_cell;
+    u16  part;       /* (build 211) the sheet's part, above */
+    /* (build 213) A line of a proportional language's text over the cell:
+     * the number + 1 of this frame's VideoText (below), whose glyphs' ink
+     * is drawn over whatever the cell itself draws -- the paper: the
+     * font's part under it. 0: none. */
+    u16  text;
 } Cell;
 
 typedef struct {
     s16 x, y;        /* pixel position, top-left */
-    u16 tile;        /* first tile; a WxH sprite consumes W*H consecutive */
+    u16 tile;        /* the ROM's first tile number, a Cell's `tile` */
     u8  w, h;        /* size in tiles */
     u8  pal    : 2;
     u8  prio   : 1;
@@ -80,9 +117,9 @@ typedef struct {
      * the place in it of the sprite's top-left pixel -- the frame's anchor
      * plus the piece's offset from the object's place. The compositor
      * takes each pixel's colour from it, unflipped (the picture is drawn
-     * as seen), and its index from the tile as before: the palette path
-     * stays the reference, and tools/colour_check.py holds the frame to
-     * the tiles. NULL: the tiles alone. `hidden` is the reveal mask, as a
+     * as seen), and (until build 201, below) its index from the tile: the
+     * palette path was the reference, and tools/colour_check.py held the
+     * frame to the tiles. NULL: none. `hidden` is the reveal mask, as a
      * VideoPicture's: bit y * 8 + x a tile's pixel [x, y] before the
      * flip, which draws nothing (the game over's erase).
      *
@@ -109,6 +146,14 @@ typedef struct {
     s16 art_x, art_y;
     u64 hidden;
     const Rgb8 *art_made;
+    /* (build 211) A sprite made of a windows' sheet's parts (the menus'
+     * lamp, the "more" triangle, the name entry's cursors: the font's), as
+     * a plane cell names its part (Cell's `sheet`): `part` the first, a
+     * W x H sprite taking W * H parts in the order it takes tiles, down
+     * each column. (build 214) A sprite that names neither a frame nor a
+     * sheet draws nothing. */
+    u8  sheet;
+    u16 part;
 } Sprite;
 
 /* Indices FB_OVERLAY_BASE and up are the port's own overlay (the Escape
@@ -156,15 +201,27 @@ typedef struct {
     const Picture *pictures[VIDEO_PICTURES_MAX];
     u32  picture_pixels;
     u32  sprite_pixels;             /* (build 195) colours from frames */
-    /* (build 206) The level blocks' cells: `level_pixels` the pixels whose
-     * colour came from the level's sheet, `level_strays` those of them
-     * whose entry map is not the index of the tile under them (line * 16
-     * + index; 0 where the tile or the sheet draws nothing) -- the colour
-     * check fails a tick with any -- and `level_tile_pixels` a block's
-     * pixels drawn from its tile for want of a sheet. */
+    /* (build 206) The level blocks' cells: `level_pixels` the pixels drawn
+     * from the level's sheet. (Builds 206-207 counted `level_strays`, those
+     * whose entry map was not the index of the tile under them, and
+     * `level_tile_pixels`, a block's pixels drawn from its tile for want of
+     * a sheet.) (build 208) `level_no_sheet`: a block's pixels on screen
+     * while no sheet was named, which draw nothing -- there are no tiles
+     * under a level now. */
     u32  level_pixels;
-    u32  level_strays;
-    u32  level_tile_pixels;
+    u32  level_no_sheet;
+    /* (build 211) The cells and sprites drawn from a windows' sheet
+     * (Cell's and Sprite's `sheet`): `sheet_pixels` the pixels drawn from
+     * each, by VideoSheetId (0 unused). (Builds 211-213 counted
+     * `sheet_strays`, those where the sheet and the tile under it
+     * disagreed.) (build 214) `part_no_sheet`: a part's pixels on screen
+     * while its sheet was not named, which draw nothing -- there are no
+     * tiles under a window now. */
+    u32  sheet_pixels[VIDEO_SHEETS];
+    u32  part_no_sheet;
+    /* (build 213) The pixels a proportional language's glyphs inked
+     * (Cell's `text`). */
+    u32  text_pixels;
 } Framebuffer;
 
 /* (build 140) Which plane a platform or a shot draws the frame from:
@@ -193,6 +250,16 @@ FbDraw fb_draw_from_env(void);
 Rgb8 fb_palette_colour(const Framebuffer *fb, const Palette *pal, int i);
 int  fb_colour_differs(const Framebuffer *fb, const Palette *pal,
                        int *first);
+
+/* (build 214) Part `part` of a windows' sheet into the finished frame as
+ * the port's own overlay (the Escape menu), its top left at (x0, y0): the
+ * index plane its entries in the overlay's line, the colour plane the
+ * sheet's own colours while `overlay` (set by the caller first) holds the
+ * colours the sheet was made in, `overlay`'s otherwise -- a window's rule
+ * (part_pixel), so a painted font is the menu's too. A NULL sheet draws
+ * nothing. Until build 214 the menu drew the font's tiles itself. */
+void fb_overlay_part(Framebuffer *fb, const CellSheet *s, int part, int x0,
+                     int y0);
 
 /* (build 141) The whole-frame effects (docs/palette_effects.md section 2),
  * worked out on the colour plane from each pixel's colour and the step:
@@ -315,6 +382,43 @@ typedef struct {
     const Rgb8 *art_made;   /* (build 199) as a Sprite's */
 } VideoCellArt;
 
+/* (build 213) A line of a proportional language's text (docs/languages.md,
+ * "How the face is drawn"; docs/asset_format.md, step 5): glyphs of `face`
+ * -- the language's own sheet, 256 glyphs of 8 x 8, a script byte's glyph
+ * its number -- each with its left edge at its own pixel `x` from the left
+ * of plane column `col`, in the order written, x never falling. The cells
+ * that name it (Cell's `text`) draw their own part first, the paper, and
+ * the glyphs' ink over it, in the cell's palette line at entry
+ * VIDEO_TEXT_INK, the colour the windows' own letters are in: the face
+ * says where the ink is, the line its colour. One row of cells high; a
+ * two-row face's marks are a line of their own, over the row above. A
+ * pixel the reveal mask takes from the windows' parts (Video's
+ * `sheet_hidden`: the game over's erase) is taken from the ink too.
+ *
+ * Until build 213 each line was drawn every frame into tiles of a pool
+ * past the VDP's 2048 (build 163), its paper copied from the font's. */
+#define VIDEO_TEXT_GLYPHS 64
+#define VIDEO_TEXT_CELLS  PLANE_COLS
+#define VIDEO_TEXT_INK    1
+#define VIDEO_TEXTS       1408  /* every window open and painted, each with
+                                   every line it can hold, and the marks
+                                   (window.c asserts it) */
+
+typedef struct {
+    s16 x;
+    u8  code;
+} VideoGlyph;
+
+typedef struct {
+    const TileSet *face;
+    s16            col;
+    int            count;
+    VideoGlyph     glyph[VIDEO_TEXT_GLYPHS];
+    /* By cell of the line, how many glyphs start before its right edge:
+     * where the search for a pixel's glyph begins. video_text_add's. */
+    u8             upto[VIDEO_TEXT_CELLS];
+} VideoText;
+
 typedef struct {
     Cell  plane[LAYER_COUNT][PLANE_ROWS_MAX][PLANE_COLS];
     int   plane_rows;       /* PLANE_ROWS or PLANE_ROWS_MAX: where both
@@ -327,7 +431,6 @@ typedef struct {
     int    sprite_count;
     int    sprite_cap;      /* runtime-adjustable; MAX_SPRITES by default */
 
-    const TileSet *tileset;
     Palette        palette;   /* the palette path's live palette ($FB00) */
     u8             backdrop;  /* palette index drawn where nothing else is */
     VideoColours   colours;   /* (build 141) the colour path */
@@ -341,16 +444,36 @@ typedef struct {
     /* (build 206) The sheet the level blocks' cells (Cell's `from_block`)
      * are drawn from this frame: the level's, in its tile animation's
      * frame; set by whoever draws the level's planes, cleared by
-     * video_pictures_clear. NULL: those cells drawn from their tiles.
+     * video_pictures_clear. NULL: (builds 206-207) those cells drawn from
+     * their tiles; (build 208) not drawn, there being no tiles under them.
      * `level_hidden` is their reveal mask, as a sprite's `hidden` (bit
      * y * 8 + x a tile's pixel [x, y] before the cell's flip draws
      * nothing): the game over's erase, which takes the same places from
      * every tile below $5C0 (render_gameover); cleared with the sheet. */
     const LevelSheet *level_sheet;
     u64               level_hidden;
+
+    /* (build 211) The windows' sheets the cells and sprites naming one
+     * (Cell's and Sprite's `sheet`) are drawn from this frame, by
+     * VideoSheetId, set by whoever draws the screen (video_sheet_set),
+     * cleared by video_pictures_clear: NULL, (builds 211-213) those drawn
+     * from their tiles; (build 214) not drawn, there being none.
+     * `sheet_clear` the entries each draws as nothing (bit e: the font
+     * placed with its fill cleared, on the game over and the ending), and
+     * `sheet_hidden` their reveal mask, as a sprite's `hidden` (the game
+     * over's erase, which takes the same places from every tile below
+     * $5C0, the font's among them). */
+    const CellSheet  *sheets[VIDEO_SHEETS];
+    u16               sheet_clear[VIDEO_SHEETS];
+    u64               sheet_hidden;
+
+    /* (build 213) The lines of text this frame's cells name (Cell's
+     * `text`), cleared by video_pictures_clear. */
+    VideoText         texts[VIDEO_TEXTS];
+    int               text_count;
 } Video;
 
-void video_init(Video *v, const TileSet *ts);
+void video_init(Video *v);
 
 void video_set_tile(Video *v, LayerId layer, int col, int row, Cell cell);
 void video_fill(Video *v, LayerId layer, Cell cell);
@@ -362,17 +485,34 @@ void video_set_plane_rows(Video *v, int rows);
 
 /* (build 142) The pictures bound to tiles (VideoPicture): cleared every
  * frame with the planes, bound as their cells are drawn. Binding returns
- * false, the tiles then drawn as they are, past VIDEO_PICTURES_MAX or for
+ * false, the cells then drawing nothing, past VIDEO_PICTURES_MAX or for
  * a binding that names no picture or no cells. (build 206) The level's
- * sheet is cleared with them. */
+ * sheet is cleared with them, (build 211) and the windows' sheets, (build
+ * 213) and the lines of text. */
 void video_pictures_clear(Video *v);
 bool video_picture_bind(Video *v, const VideoPicture *b);
 
 /* (build 197) A frame drawn as cells (VideoCellArt), for this frame: the
- * number to put in each of its cells' `art`, 0 (its cells then drawn from
- * their tiles) past VIDEO_CELL_ARTS or with no picture. Cleared by
+ * number to put in each of its cells' `art`, 0 (its cells then not drawn)
+ * past VIDEO_CELL_ARTS or with no picture. Cleared by
  * video_pictures_clear. */
 u8 video_cell_art_add(Video *v, const VideoCellArt *a);
+
+/* (build 211) Windows' sheet `id`, for this frame: `sheet` (NULL: none),
+ * with its `cleared_entry` drawn as nothing when `cleared` (the font as
+ * the game over and the ending place it). Cleared by
+ * video_pictures_clear. */
+void video_sheet_set(Video *v, VideoSheetId id, const CellSheet *sheet,
+                     bool cleared);
+
+/* (build 213) A line of text (VideoText), for this frame: the number to put
+ * in each of its cells' `text`; 0, the line then not drawn, with no face or
+ * past VIDEO_TEXTS. Cleared by video_pictures_clear. */
+u16 video_text_add(Video *v, const VideoText *t);
+
+/* (build 213) Whether a glyph of `t`, a line video_text_add keeps (Video's
+ * `texts`), has ink at pixel (x, y) of the line. */
+bool video_text_ink(const VideoText *t, int x, int y);
 
 /* Cleared every frame; game code repopulates it, exactly as BuildSprites
  * did. Returns false once the cap is reached. */
@@ -444,12 +584,6 @@ void video_fade_step(Video *v, VideoFx kind, const Palette *target);
 
 /* The damage floor's field: every live entry $EEE, the frame white. */
 void video_flash_white(Video *v);
-
-/* (build 199, again in 206) True while a whole-frame effect shows one
- * colour everywhere -- a fade out finished, a fade in not begun, the white
- * field -- so nothing drawn shows: the colour check's cover, where a
- * level's sheet drawn over tiles not yet its own is counted, not failed. */
-bool video_covered(const Video *v);
 
 /* Composites planes and sprites into an indexed framebuffer.
  * Order, back to front: B low, A low, sprites low, B high, A high,

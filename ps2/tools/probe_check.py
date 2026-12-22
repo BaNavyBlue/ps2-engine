@@ -18,8 +18,9 @@ the copy when the two files had one device and inode, and Windows has no
 inode (st_ino is 0 for every file): the slot kept the first save, and the
 second CONTINUE loaded it again.
 
-missing_asset (build 157): a scratch tree with a sheet the game loads at
-start (title_copyright_art.png) left out. route_probe exits 2 with
+missing_asset (build 157): a scratch tree with a picture the game loads at
+start (the windows' font's, font.png; until build 214 the title's tile
+sheet, title_copyright_art.png) left out. route_probe exits 2 with
 game_init's message, and the log names the file. Until 157 the loader's
 message reached the interpreter before route_probe had attached it, a
 NULL call: a segmentation fault and an empty log.
@@ -99,23 +100,29 @@ def continue_another_file(probe):
     return ok
 
 
-def missing_asset(probe, sheet="title_copyright_art.png"):
-    """(build 157) A sheet missing at start: exit 2, game_init's message on
-    stderr, the file named in the route's log."""
+def missing_asset(probe, missing="art/windows/font/font.png"):
+    """(build 157) A picture missing at start: exit 2, game_init's message
+    on stderr, the file named in the route's log."""
+    missing = f"assets/{missing}"
+    folder, _, sheet = missing.rpartition("/")
     probe = str(Path(probe).resolve())
     with tempfile.TemporaryDirectory(prefix="probe_check_") as scratch:
         tree = Path(scratch)
         shutil.copytree("assets", tree / "assets",
-                        ignore=lambda d, names: [n for n in names
-                                                 if n == sheet])
+                        ignore=lambda d, names: [
+                            n for n in names if n == sheet
+                            and Path(d).as_posix() == folder])
         (tree / "routes").mkdir()
         shutil.copy("routes/new_game.route", tree / "routes")
+        # (build 208) 600 s, not 120: game_init opens every file the
+        # manifest names, 8,300 in a copy just written, each scanned on
+        # its first open; on a loaded machine that took 273 s.
         run = subprocess.run([probe, "routes/new_game.route"], cwd=tree,
-                             capture_output=True, text=True, timeout=120)
+                             capture_output=True, text=True, timeout=600)
         log_path = tree / "route_out/new_game/log.txt"
         log = log_path.read_text() if log_path.exists() else ""
     said = "game_init failed" in run.stderr
-    named = f"cannot read assets/tiles/{sheet}" in log
+    named = f"cannot read {missing}" in log
     ok = run.returncode == 2 and said and named
     print(f"{'ok  ' if ok else 'FAIL'} missing_asset: exit {run.returncode} "
           f"(want 2), message {'given' if said else 'not given'}, "

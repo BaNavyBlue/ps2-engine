@@ -89,7 +89,9 @@ void level_free(Level *lv);
  *
  * (build 206) Each cell names its block and its place in it (Cell's
  * `from_block`, `block`, `block_cell`), so the compositor draws it from
- * the level's sheet (Video's `level_sheet`, which the caller sets). */
+ * the level's sheet (Video's `level_sheet`, which the caller sets).
+ * (build 208) From the sheet alone: with none named, the cells draw
+ * nothing -- the level's tiles are not in the tile pool. */
 void level_draw_plane(Video *v, LayerId layer, const Level *lv,
                       const BlockSet *bs, int cam_x, int cam_y);
 

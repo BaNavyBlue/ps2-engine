@@ -13,7 +13,8 @@ files whose checksums differ, or that one side has and the other not,
 counted by path. (build 146) When both runs' colour_check_full.txt carry
 each route's hash of every frame's colours, the routes whose hashes
 differ; (build 200) and sprite_things_full.txt's routes the same way,
-(build 207) and level_sheets_full.txt's.
+(build 207) and level_sheets_full.txt's, (build 212) and
+window_parts_full.txt's.
 --all: every file of the two directories, same or DIFF.
 Exit status 0 when everything matches.
 """
@@ -30,7 +31,8 @@ SINGLE = ("routes_pass.txt", "crt_check.txt", "crt_sim_check.txt",
           "colour_check.txt",   # (142a) PROOF_COLOUR=1's verdict
           "mods_check.txt",     # (157d) refused mods set aside
           "sprite_things.txt",  # (200) PROOF_COLOUR=1's sprite things
-          "level_sheets.txt")   # (207) PROOF_COLOUR=1's level sheets
+          "level_sheets.txt",   # (207) PROOF_COLOUR=1's level sheets
+          "window_parts.txt")   # (212) PROOF_COLOUR=1's windows' parts
 
 
 def digest(p):
@@ -90,6 +92,8 @@ def main():
                             "sprite things' colour hashes")
     differ += colour_hashes(a, b, "level_sheets_full.txt",
                             "level sheets' colour hashes")
+    differ += colour_hashes(a, b, "window_parts_full.txt",
+                            "window parts' colour hashes")
     return 1 if differ else 0
 
 

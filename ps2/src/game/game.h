@@ -151,6 +151,21 @@ void game_debug_warp(Game *g, int level, int cell_x, int cell_y);
  * tools/level_sheets_check.py: every block of every level sheet drawn
  * under the colour check. */
 void game_debug_blocks(Game *g, int first, int x, int y);
+/* (build 212) tools/route_probe.c's `parts SHEET LINE [FIRST]`: in place of
+ * whatever screen is on, windows' sheet `sheet` (video.h's VideoSheetId) as
+ * the sheet lays its parts out, from part `first`, in palette line `line`
+ * -- at the left as plane A's cells, at the right as sprites -- drawn as
+ * that screen draws its own windows (the font whole, its fill cleared, or
+ * under the game over's erase), while the game runs on beneath;
+ * VIDEO_SHEET_NONE the screen again. A sheet the screen has not placed
+ * (the credits letters off the ending) leaves it empty. For
+ * tools/window_parts_check.py: every part drawn under the colour check.
+ * (build 213) GAME_PARTS_FACE: the chosen language's face, its glyphs from
+ * `first` as lines of sixteen, each at its own advance, on the windows'
+ * fill, and at the right a two-row face's marks; empty for a language with
+ * no face. */
+#define GAME_PARTS_FACE VIDEO_SHEETS
+void game_debug_parts(Game *g, int sheet, int line, int first);
 void game_debug_building(Game *g, int building, int portrait,
                          int store_max, int store_index,
                          int cell_x, int cell_y);

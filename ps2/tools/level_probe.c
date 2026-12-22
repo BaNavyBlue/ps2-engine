@@ -13,10 +13,10 @@
  * the PPM has been through the DAC ladder and is a preview.
  */
 
+#include "../src/core/art.h"
 #include "../src/core/json.h"
 #include "../src/core/level.h"
 #include "../src/core/palette.h"
-#include "../src/core/tileset.h"
 #include "../src/core/video.h"
 
 #include <stdio.h>
@@ -39,17 +39,19 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    /* (build 97b) The tileset's files by the names the level's own record
-     * gives them, and its palettes through the PalettePtrs table. */
+    /* (build 97b) The tileset's blocks by the name the level's own record
+     * gives them, and its palettes through the PalettePtrs table. (build
+     * 208) The planes are drawn from the level's sheet alone -- the
+     * tileset's tiles are not read -- in the frame the level shows when it
+     * is loaded: 0 on a level with a tile animation (level_anims.json;
+     * Motavia's frame 0 is the tileset's own art), else 1. */
     char path[256];
     snprintf(path, sizeof path, "assets/levels/%s.json", argv[1]);
     JsonValue *rec = json_parse_file(path);
     const JsonValue *files = json_get(rec, "files");
-    char blocks_file[64], tiles_file[64];
+    char blocks_file[64];
     snprintf(blocks_file, sizeof blocks_file, "%s",
              json_str(files, "blocks", ""));
-    snprintf(tiles_file, sizeof tiles_file, "%s",
-             json_str(files, "tiles", ""));
     json_free(rec);
     BlockSet blocks;
     snprintf(path, sizeof path, "assets/levels/%s", blocks_file);
@@ -57,17 +59,25 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    TileSet art, vram;
-    snprintf(path, sizeof path, "assets/tiles/%s", tiles_file);
-    if (!tileset_load(&art, path) || !tileset_alloc(&vram, 2048)) {
-        return 1;
+    int frame = 1;
+    JsonValue *anims = json_parse_file("assets/data/level_anims.json");
+    const JsonValue *list = json_get(anims, "anims");
+    for (const JsonValue *a = (list != NULL) ? list->child : NULL; a != NULL;
+         a = a->next) {
+        if (json_int(a, "level", -1) == level.index) {
+            frame = 0;
+        }
     }
-    tileset_place(&vram, &art, 0);
+    json_free(anims);
 
-    Video video;
-    video_init(&video, &vram);
+    static Video video;     /* (build 213) too large for a stack */
+    video_init(&video);
     palette_load_entry(&video.palette, 0, 0x02);   /* PALETTE_FIELD_COMMON */
     palette_load_entry(&video.palette, 2, level.palette);
+    video.level_sheet = art_level_sheet(level.index, frame);
+    if (video.level_sheet == NULL) {
+        return 1;
+    }
 
     video_sprites_begin(&video);
     level_draw_plane(&video, LAYER_B, &level, &blocks, cam_x, cam_y);
@@ -98,9 +108,10 @@ int main(int argc, char **argv)
         fclose(fh);
     }
 
-    fprintf(stderr, "level %d: %dx%d blocks, tileset %d (%d tiles),"
-            " %d blocks, palette %d, camera %d,%d\n",
-            level.index, level.cols, level.rows, level.tileset, art.count,
-            blocks.count, level.palette, cam_x, cam_y);
+    fprintf(stderr, "level %d: %dx%d blocks, tileset %d, %d blocks,"
+            " palette %d, sheet %s frame %d, camera %d,%d\n",
+            level.index, level.cols, level.rows, level.tileset,
+            blocks.count, level.palette, video.level_sheet->thing, frame,
+            cam_x, cam_y);
     return 0;
 }

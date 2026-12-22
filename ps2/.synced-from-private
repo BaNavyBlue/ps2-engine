@@ -1,2 +1,2 @@
-ps2/ is the private port's, as of: Build 207: every block of every level sheet drawn under the colour check (docs/asset_format.md step 4)
+ps2/ is the private port's, as of: Docs: the openings of the history's builds 202-214 shortened, the notes' list brought up to date. Nothing but docs/history.md and NOTES_next_context.md changes
 Made by tools/sync_private.py; it empties this folder each time.

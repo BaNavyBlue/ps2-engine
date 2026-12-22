@@ -337,11 +337,269 @@ an edit to the battle palette still recolours them.
   With the routes' 7.2 billion pixels, every block of every sheet is
   now held to its tiles, the blue and yellow dams' included, and the
   loader can go out.
+- *The loader out (build 208).* Nothing of a level is placed in the
+  tile pool: not the tileset's art (`tileset_<tileset>.png`), the mist
+  (`level_mist.png`), Noah's stars (`level_noah_stars.png`) or the tile
+  animations' frames (`anim_*.png`). A level's cell is drawn from the
+  level's sheet alone: the sheet's alpha says where it draws, its entry
+  map each pixel's index (line * 16 + entry), its colour the rule above.
+  The palette path draws the entry map through the live palette, so,
+  unlike a sprite frame's, a sheet's pixel is not marked a picture's:
+  the colour check still holds every sheet pixel's colour to its entry
+  map's on every tick, and a route shot of a level stays an indexed PNG.
+  A cell with no sheet named draws nothing. The mist's colour ($ECA in
+  line 1 entry 7) is still set, the sheets made in it; the tile
+  animation keeps its timing and names its frame's sheet. Every route
+  file, every route's colour hash and every level_sheets_check and
+  sprite_things_check route's colour hash is build 207's. The tiles stay
+  in the tree for the tools: the extractors write them and the round
+  trip packs them back into the cartridge; the game reads them no more,
+  and a mod of them changes nothing (mods_check's
+  `level_tiles_painted`). `blocks_<tileset>.png`, the Tiled maps'
+  tileset image, is still the old block render, a tileset's (not a
+  pair's, and without the mist, the stars or the animations' frames);
+  pointing each map at its pair's entry map, which is the sheet in the
+  pair's colours, waits for the build that takes the tiles out of the
+  tree.
 
 **Windows and the font**: a full-colour sheet of the window parts
 (corners, edges, fill, cursor, icons) and a font sheet with a JSON giving
 each character's cell; native and HD alike. The window system keeps
 drawing windows from the parts; text stays text.
+- *As surveyed (build 209).* What is still drawn from the tile pool
+  after build 208, counted on every tick of every route (route_probe's
+  `PS2_TILE_SURVEY`, video.h's VideoTileSurvey: each pixel a plane cell
+  or a sprite drew from its tile, by game screen and tile, with the
+  palette lines, priorities and flips it was drawn in;
+  docs/harness.md, "(build 209)"): 3.74 billion pixels in 211,863 of
+  the 286,973 frames, from 361 tiles, in 141 of the 174 routes (the 33
+  others draw none). Four things, and nothing else:
+  1. **The font**, FontsIconsArt at $500-$5BF: 192 tiles, 16 across and
+     12 down -- 3.69 billion of the pixels. Every window's cells: the
+     frame (corners and edges, $B8-$BF), the fill ($26), the letters,
+     digits and marks the window maps and the text name by their tile
+     number (the window charset, ps2.asm:25930: 'A' is $27), the icons
+     and patterns (the battle's empty party places, $00-$0F; its
+     commands' 2x2 icons, $12-$21; the equipped mark, $A3) --
+     on plane A with priority, and on plane B without it for the four
+     enemy name and info boxes. Four sprites from it too (4.3 million
+     pixels): the menus' lamp ($B6-$B7, 2x1), the "more" triangle
+     ($22-$25, 2x2), the name entry's blinking cell ($26) and its
+     destination mark ($5F). Drawn in **line 0 only**, and **never
+     flipped**. Line 0 is the same palette on the title, the game over,
+     the ending and the field (PALETTE_TITLE_SCREEN's and
+     PALETTE_FIELD_COMMON's first lines are equal) and another in
+     battle (PALETTE_BATTLE: entry 6 $444 for $888, a colour 42 of the
+     font's tiles use; entry 0, which the font never draws, $200 for
+     $000), so one picture in the field's colours needs an entry map
+     and the sprites' rule to draw in battle as the tiles do. On the
+     game over and the ending the font is placed with entry 11, the
+     fill, cleared (DrawArtTiles2: the text sits on the picture with no
+     box; 1.9 and 3.0 million pixels). The game over's erase takes the
+     same places from every tile below $5C0 -- the font's -- so a window
+     on screen through the dissolve goes with it.
+  2. **The ending's credits letters**, loc_B6C2C put over the font's
+     first 26 tiles ($500-$519) for the ending alone: 26 capitals,
+     drawn in line 0, and in line 1 for the lower case (the same
+     capital in line 1's entry 1, $A44: ending.c's
+     LOWERCASE_CREDITS_COLOUR). 5.1 million pixels.
+  3. **The title's text object** (ObjID_CopyrightText,
+     title_copyright_art at $300-$31F, 32 tiles): sprites in line 1,
+     its map's frame 0 the copyright line (three pieces) and frame 1
+     PUSH START BUTTON (fifteen single tiles, three of them reused).
+     2.1 million pixels, on the title alone.
+  4. **The text pool** at $800 (game.c's TILE_TEXT_POOL, 1,024 tiles):
+     a proportional language's runs (the retranslation's, the
+     Japanese), drawn into pool tiles every frame -- the paper copied
+     from the font's cells under the run (the fill, a border row's
+     edge), each glyph's mark from the language's face
+     (`assets/lang/<language>/font.png`, 256 glyphs with an advance
+     each in its lang.json; `font_upper.png` the Japanese marks above)
+     in entry 1 of the window's line. 35.4 million pixels, in the 23
+     `lang_*` routes.
+  Nothing else: no level, sprite or scene draws from a tile now.
+  *The layout proposed, from the survey* (the next builds; the owner
+  may change it): kind `windows`, as "The files" names it.
+  `assets/art/windows/font/`: the font as one sheet, `font.png`, laid
+  out as the game numbers its parts (16 across, a part's cell its
+  number: the window maps and the charset name the parts by number,
+  and the window system keeps drawing windows from them),
+  `font_entries.png` beside it, and `font.json` naming each cell -- the
+  characters by what they are ("A", "0", ":"), the frame's parts
+  ("frame_top_left" ...), "fill", the lamp, the triangle, the name
+  entry's cursors, each icon -- with the sixteen colours it was made in
+  (line 0 as the field loads it) and the entry the game over and the
+  ending clear (11, the fill). One sheet and not two (window parts and
+  letters apart): every window map byte is a number into the one set,
+  frame parts, icons and letters mixed (a shop's list draws icons
+  beside its letters in one row). `assets/art/windows/credits_letters/`
+  the same for the ending's 26 capitals, drawn in either line by the
+  sprites' rule. The title's text object a sprite thing as step 3's
+  (`assets/art/objects/title_text/`, frames 0 and 1, a picture and an
+  entry map each). A cell or a sprite names its sheet and part, as a
+  level cell names its block (206), not a tile number. The text pool's
+  runs come last: the paper from the font's parts and each glyph from
+  the face, drawn where the run puts it (the faces are sheets of their
+  own already, a glyph a cell with its advance). Then the loader out:
+  nothing placed in the tile pool, and the survey's count 0 on every
+  route.
+- *As built (build 210): the extractor.* Three things, kind `windows`
+  for the two sheets, `object` for the title's text; written by
+  tools/extract_pictures.py's `windows_pictures` and its C twin in
+  src/extract/ex_pictures.c; the game does not read them yet.
+  - `assets/art/windows/font/`: `font.png`, FontsIconsArt as one sheet,
+    128x96, 16 cells across, cell n part n (the window maps' and the
+    charset's number), RGBA in line 0's colours as the field loads them
+    (PalettePtrs 2), transparent at entry 0; `font_entries.png`, each
+    pixel's entry (0-15; the font is drawn in line 0 alone, so it is
+    also the index), its PNG palette those 16 colours; `font.json`:
+    `size`, `cell` [8, 8], `cells` 192, `across` 16, `names` (a name a
+    cell, in the cells' order), `lines` [0], `cleared_entry` 11 (the
+    game over and the ending place the font with that entry made 0:
+    DrawArtTiles2), `frames` {"1": file and entries}, `palette` (the 16
+    colours) and `source`. The names: the window charset's characters by
+    themselves ("A" $27-"Z", "a" $41-"z", "0" $76-"9", "," "." ";" "\""
+    "?" "!" "'" "-" $5B-$62, "/" $64, ":" $80); `fill` $26 (the space,
+    and the name entry's blinking cell); the frame, `frame_top_left`
+    $B8 to `frame_bottom_right` $BF; the menus' lamp, `lamp_housing_left`
+    and `_right` $B4-$B5 (the cursorbox pair before each entry),
+    `lamp_left` and `_right` $B6-$B7 (Obj_RedRectangleCursor's 2x1
+    sprite); the "more" triangle, `triangle_0`-`_3` $22-$25
+    (Map_Cursor_Triangle's 2x2 sprite, its tiles down its columns); the
+    battle's empty party place, `empty_place_0`-`_15` $00-$0F (4x4, row
+    by row: WinArt_BattleEmptySpots); the battle commands' 2x2 icons,
+    `attack_icon_0`-`_3` $12-$15, then `technique_`, `item_` and
+    `defend_icon_` (loc_114DA; top row, then bottom); the status marks
+    over the HP and TP labels (loc_114EA), `asleep_0`/`_1` $6A-$6B and
+    `paralysed_0`/`_1` $6C-$6D (top row), `poisoned_0`-`_3` and
+    `dead_0`-`_3` (2x2: $6E $6F over $72 $73, $70 $71 over $74 $75);
+    the number printers' digits, `number_0`-`_9` $97-$A0 (loc_1135A and
+    loc_9746 write $97 + the digit; the same pictures as "0"-"9"); the
+    windows' labels, `label_A` ... `label_Y` $A1-$AF (the letters of
+    NEXT, HP, TP and LV; `label_E` is the equipped mark, loc_F948);
+    `ellipsis_dot` $63 (the scripts' code $47, three of them an
+    ellipsis). What the game never draws (no route draws it, no map or
+    code names it) is named by what it shows: the Japanese cartridge's
+    katakana left in the US font, `katakana_mo` $81 to `katakana_n` $8C,
+    `katakana_small_a` ... `katakana_long_vowel` $8D-$96, with
+    `frame_top_dakuten` $8F among them (the frame's top edge with a
+    voiced mark under it, for a kana on a window's first line); the
+    copies, `down_triangle` $65 and `down_triangle_2` $B3, `slash_2`
+    $B2 (the same picture as "/"), `lamp_housing_left_2` ...
+    `lamp_right_2` $66-$69; `corner_bracket_open` and `_close` $B0-$B1;
+    `B_wide` and `C_wide` $10-$11.
+  - `assets/art/windows/credits_letters/`: the same for the ending's 26
+    capitals (loc_B6C2C), 128x16, 16 across, named "A"-"Z", `lines` [0,
+    1], made in line 0 of the title's palette (PalettePtrs 1, which the
+    ending loads) -- their one entry is 1, white; drawn in line 1 for a
+    lower-case letter, whose entry 1 the ending makes $A44, the sprites'
+    rule giving it that colour. No cleared entry.
+  - `assets/art/objects/title_text/`: the title's text object as step
+    3's sprite things -- loc_6D75A's two frames over
+    title_copyright_art at $300 in line 1 of the title's palette, a
+    picture and an entry map a frame, 136x8 with the anchor at (32, 0):
+    frame 0 the copyright line (Obj_CopyrightText, at $160,$150), frame
+    1 PUSH START BUTTON (Obj_PushStartButton, at $FD,$140).
+  Held to the tiles (a scratch check, not kept: the drawing build's
+  colour check is the lasting one): the font's entry map is
+  FontsIconsArt.png's indices pixel for pixel and every drawn pixel its
+  entry's colour; the credits letters' entry map is
+  EndingCreditsLettersArt.png's; each title frame's entries are its
+  pieces drawn from title_copyright_art.png at their places (330 and
+  495 pixels). (Build 214: the two sheets are held to their tile sheets
+  in window_parts_check.py, for good.)
+- *As built (build 211): drawn from them, the tiles still the reference*
+  (as the level sheets were in builds 206-207). core/art.c's
+  `art_window_sheet(thing)` reads a sheet's description and its two PNGs
+  (`CellSheet`: the size, `cell` 8 x 8, `across` and `cells` that fit
+  it, the 16 colours of `palette`, an optional `cleared_entry` 1-15,
+  frame "1"), the first time it is named, and keeps it; a mod it refuses
+  sets the thing's folder aside and the game's own is read. A cell or a
+  sprite names its sheet and part, as a level cell names its block:
+  video.h's Cell and Sprite gain `sheet` (VIDEO_SHEET_FONT,
+  VIDEO_SHEET_CREDITS) and `part` (a u16, the part's number). Each
+  window cell is made so -- window.c's put and put_based (a window map's
+  byte whose tile, its base added, lands in the font's $100 places from
+  $500 is that part; the pictures' and the portraits' cells, elsewhere
+  in the pool, none), ui.c's raw cells, game.c's message window over a
+  level -- and the font's four sprites (the lamp $B6, the triangle $22,
+  the name entry's cell $26 and mark $5F; a sprite's part k is part +
+  its tile's place, down the columns as the tiles are); the
+  ending's credits rows name the credits letters' part (the tile less
+  $500). Whoever composes names the frame's sheets (Video's `sheets`,
+  cleared with the pictures): game_render the font while it is placed,
+  with its `cleared_entry` cleared after the game over's and the
+  ending's DrawArtTiles2 placed it so; the ending the credits letters.
+  video.c's `part_pixel` draws each: the sheet's pixel at the part's
+  place before the cell's flip, nothing where it is transparent, where
+  the cleared entry is, or where the game over's erase has taken the
+  tile's pixel (Video's `sheet_hidden`, the reveal mask the level cells
+  got in 206); its colour by the sprites' rule from the entry map (the
+  glow where lit, the line's colour where the line does not hold the
+  sheet's colour at that entry: battle's line 0 at entry 6, the
+  credits' lower case in line 1, a palette mod; the sheet's own
+  otherwise); the index plane the tile's line and index, so every route
+  file stays the same. A pixel whose sheet entry is not the tile's
+  index, or where one draws and the other not, is counted (Framebuffer's
+  `sheet_strays`) and fails the colour check (docs/harness.md, "(build
+  211)"). The title's text is drawn from its thing's frames as a sprite
+  thing (art.c's `art_thing_frame`, the thing found by its path, not in
+  sprites.json): frame 0 for the copyright line's three pieces and frame
+  1 for PUSH START BUTTON's fifteen, each piece the frame's slice at its
+  place in the map (game.c's title_text_piece), in line 1. The tile
+  pool still holds the font, the credits letters and the copyright art,
+  read by nothing on screen now but the reference and the Escape menu
+  (sysmenu.c's overlay blits the font's tiles itself), and the text
+  pool's runs, a later item of step 5.
+- *Every part drawn (build 212).* tools/window_parts_check.py
+  (docs/harness.md, "(build 212)"), in proof.sh: the font's 192 parts on
+  each screen that shows windows -- the field, a building, the name
+  entry's screen, a battle, through the game over's erase and with the
+  fill cleared after it, the ending -- the credits letters in both their
+  lines, each as a cell and as a sprite, every pixel held to its tile;
+  and both frames of the title's text, whose colours are build 210's,
+  drawn from the tiles. The sheets were right. The tiles were not on the
+  ending: the credits letters' PNG is filled out to two rows of 16, and
+  the port placed its six blank tiles too, over the font's parts 26-31
+  (the battle's item icon and the top of its defend icon, which nothing
+  on the ending uses); loc_B6C2C is 26 tiles, and only those are placed now.
+- *The languages' text (build 213): from the face, on the font's parts.* A
+  proportional language's line is drawn where its glyphs go, not into
+  tiles: video.h's VideoText (the face, the line's first column, each
+  glyph's number and its pixel x), which the line's cells name (Cell's
+  `text`) beside the font's part that is their paper. The compositor draws
+  the part (part_pixel, the tile the reference still), then the ink of the
+  glyphs that reach the cell (text_pixel), in the cell's line at entry 1,
+  the windows' text colour. The face stays what the importers write, a
+  sheet a glyph a cell with an advance each in lang.json; it says where the
+  ink is, and its PNG's colours are not read (its white is $EEE's nominal
+  238, the screen's 255). window.c's `win_text_put` puts down the windows'
+  runs, the two-row marks and the crawl's lines alike. The text pool ($800
+  on) is gone and the tile pool is the ROM's 2,048 tiles again;
+  PS2_TILE_SURVEY counts 0 pixels from tiles on every route. Every
+  language route's file and colour hash is build 212's but the game over's
+  dissolve in lang_gameover: the erase left the ink of the names and
+  orders in the battle's windows lit (the pool was past the tiles it takes
+  from), and takes it now. Every glyph of both faces is held to its PNG
+  and its advance by window_parts_check.py.
+- *The loader out (build 214).* No window is drawn over a tile, and with
+  the font, the credits letters and the title's text gone from it nothing
+  is left in the tile pool, so the pool itself is gone: `Video` has no
+  tileset, a cell or a sprite that names no picture draws nothing, and the
+  game reads none of `assets/tiles/` (the extractors still write them, for
+  the round trip and the checks). A part's index is its sheet's entry,
+  line * 16 + entry, as a level cell's since 208 (`pic` 0: the palette
+  path draws the entry map through the live palette, and the colour check
+  holds the sheet's colours to it); a part drawn while its sheet is not
+  named draws nothing and is counted (`part_no_sheet`), which fails the
+  check. The cells keep the ROM's tile numbers: a picture bound over them
+  is found by them, and the game over's erase goes by them. The Escape
+  menu draws the font's sheet too (video.h's `fb_overlay_part`: a part in
+  its own colour while the menu's palette is the sheet's there, the menu's
+  otherwise), so a painted font reaches it. The font, the credits letters
+  and the title's text are read as the game starts, and it does not start
+  without them, as it did not without their tiles. What is left of
+  core/tileset.c reads the languages' faces.
 
 ## Colour effects in place of palette effects
 
@@ -505,8 +763,39 @@ From docs/palette_effects.md, kind by kind:
    port's tile animation a field late, fixed in the same build. Build
    207: the committed check that draws every block of every sheet under
    the colour check, tools/level_sheets_check.py: 27 of 27 sheets, 0
-   differ. Next, the loader out.)
-5. Windows and the font.
+   differ. Build 208: the loader out -- the tileset's art, the mist,
+   Noah's stars and the tile animations' frames no longer placed in the
+   tile pool; a level's cell is drawn from its sheet alone, its index
+   from the sheet's entry map, every route's colour hash and every
+   level_sheets_check and sprite_things_check route's build 207's.
+   "Each kind", World maps, as built 208. The tile pool keeps the font,
+   the copyright line, the credits' letters and the windows' text: step
+   5.)
+5. Windows and the font. (Build 209: the survey -- "Each kind",
+   Windows and the font, as surveyed: after 208 the only pixels drawn
+   from the tile pool are the font's (every window, in line 0, four
+   sprites among them), the ending's credits letters over its first 26
+   tiles, the title's copyright line and PUSH START BUTTON, and the
+   proportional languages' runs in the text pool; route_probe's
+   PS2_TILE_SURVEY counts them, 3.74 billion pixels over every route,
+   which the loader out takes to 0. Build 210: the extractor -- the font
+   and the credits letters as sheets, `assets/art/windows/<thing>/`, a
+   cell a part and a name a cell, and the title's text as a sprite thing,
+   `assets/art/objects/title_text/` -- held to the tiles; "Each kind",
+   Windows and the font, as built 210. Build 211: drawn from them, the
+   tiles still the reference -- every window cell and the font's four
+   sprites name the font's part, the ending's credits rows the credits
+   letters' part, the compositor takes the colour from the sheet and the
+   index from the tile and counts the pixels where they disagree, which
+   the colour check fails; the title's text drawn from its frames. "Each
+   kind", Windows and the font, as built 211. Build 212: every part of
+   both sheets, and both frames of the title's text, drawn by a committed
+   check, tools/window_parts_check.py: 9 of 9 views, 0 differ. Build 213:
+   the languages' lines drawn from their faces' glyphs over the font's
+   parts, the text pool gone; no pixel of any route comes from a tile now
+   but as the windows' sheets' reference. Build 214: the loader out, and
+   with it the tile pool: everything the game draws is a picture. "Each
+   kind", Windows and the font, the loader out.)
 
 Each step a build of its own, with the proof above and the owner's look at
 stills (or a short video) of what changed. The native steps wait on no

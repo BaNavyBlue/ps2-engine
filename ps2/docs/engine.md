@@ -68,6 +68,16 @@ level's map draws is one the game places -- the tileset's own, the mist,
 the underwater passage's animation (tileset 3's block 100, at $10E-$11D,
 used by that level alone) and Noah's stars.
 
+(build 208) None of them is placed now. The level's planes are drawn
+from its block sheet alone (docs/asset_format.md, "World maps"), whose
+blocks were drawn from that pool -- the mist in the sheets of tilesets
+1, 3 and 6, the stars in `noah`'s, each animation frame a sheet of its
+own -- so `level_mist` sets only the mist's colour (line 1 entry 7,
+$ECA, which the sheets were made in), `level_noah_stars` is gone, and
+the tile animation names its frame's sheet. The extracted tiles
+(`assets/tiles/tileset_*.png`, `level_mist.png`, `level_noah_stars.png`,
+`anim_*.png`) are read by the round trip's packer, not by the game.
+
 **A plane can be a backdrop rather than a map.** `btst #6, ($FFFFF712).w`
 is a byte operation on the high byte, so it tests bit 14, not bit 6; read
 as bit 6 it looks dead, since nothing ever sets that bit. What it means:

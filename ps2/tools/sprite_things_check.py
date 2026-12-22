@@ -47,7 +47,9 @@ line lists the things every committed route drew: then every thing the
 game can show must be among the two together. A thing the game never
 shows (an enemy no formation places; the people below) must be among
 neither: such a thing's frames are held to its tiles by the extractor
-alone.
+alone. (build 211) A thing the game draws by its path and sprites.json
+does not list (BY_PATH: the title's text) is one of the things to show;
+a thing drawn that is in neither fails.
 
 ROUTE names run only those routes (the things they draw are not held to
 the lists then); `--list` writes the routes and runs nothing.
@@ -79,6 +81,15 @@ NEVER_SHOWN = {
         "object $1D (Obj_MotaYoungMan2) is placed by no town or level: "
         "the towns' third young man, $1E, runs its code and is drawn from "
         "its own folder, the same frames",
+}
+
+# (build 211) Sprite things the game draws by their path, which
+# sprites.json does not list (art.c's art_thing_frame): each is one of the
+# things the routes must show, as the listed ones are.
+BY_PATH = {
+    "objects/title_text":
+        "the title's copyright line (frame 0) and PUSH START BUTTON "
+        "(frame 1): game.c's title_text_piece",
 }
 
 # The field's things no committed route shows: each door where it stands
@@ -318,7 +329,7 @@ def plan_routes():
     techniques = load("assets/data/techniques.json")
     by_tech = {x["key"]: x for x in techniques["techniques"]}
 
-    things = every_thing(sprites)
+    things = every_thing(sprites) | set(BY_PATH)
     formations, unplaced, placed = formation_cover(battle)
     monsters = sprites["monsters"]
     never = dict(NEVER_SHOWN)
@@ -445,7 +456,7 @@ def main():
     for t in shown_never:
         print(f"    drawn, but listed as never shown: {t} ({never[t]})")
     for t in unknown:
-        print(f"    drawn, but not in sprites.json: {t}")
+        print(f"    drawn, but not in sprites.json or BY_PATH: {t}")
     print(f"{'SAME' if ok else 'DIFF'}: {len(routes)} routes ({failed} "
           f"failed), {frames} frames composed both ways, {differ} differ; "
           f"{sprite_pixels} pixels from sprite frames; {no_set} sprites in "

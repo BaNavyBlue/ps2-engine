@@ -100,7 +100,8 @@ typedef enum {
     C_PAD_STYLE,        /* (build 160) pad-style STYLE */
     C_EXPECT_CONTROLS,  /* (build 160) expect keys|buttons ACTION S1 / S2 */
     C_LANGUAGE,         /* (build 163) language KEY */
-    C_BLOCKS            /* (build 207) blocks FIRST X Y | blocks off */
+    C_BLOCKS,           /* (build 207) blocks FIRST X Y | blocks off */
+    C_PARTS             /* (build 212) parts SHEET LINE [FIRST] | parts off */
 } CmdKind;
 
 typedef enum {

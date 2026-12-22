@@ -366,41 +366,31 @@ int lang_measure(const u8 *codes, int n)
     return w;
 }
 
-static void draw_glyphs(Tile *strip, int cells, int x, const u8 *codes,
-                        int n, u8 ink, bool upper)
+bool lang_text(VideoText *t, int col, int cells, const u8 *codes, int n,
+               bool upper)
 {
+    memset(t, 0, sizeof *t);
+    t->face = upper ? &g_face_upper : &g_face;
+    t->col  = (s16)col;
+    if (!g_proportional || (upper && !g_tall)) {
+        t->face = NULL;
+        return false;
+    }
     const int width = cells * TILE_W;
-    for (int i = 0; i < n; i++) {
-        const Tile *g   = upper ? lang_glyph_upper(codes[i])
-                                : lang_glyph(codes[i]);
-        int         adv = lang_advance(codes[i]);
+    int       x     = 0;
+    for (int i = 0; i < n && t->count < VIDEO_TEXT_GLYPHS; i++) {
+        int adv = lang_advance(codes[i]);
         /* His engine's rule (ext/vwf.asm): a glyph whose ink would cross
          * the line's end is dropped; the advance's last pixel is the gap. */
         if (x + adv - 1 > width) {
-            return;
+            break;
         }
-        for (int gy = 0; g != NULL && gy < TILE_H; gy++) {
-            for (int gx = 0; gx < TILE_W; gx++) {
-                int px = x + gx;
-                if (g->px[gy * TILE_W + gx] == 0 || px >= width) {
-                    continue;
-                }
-                strip[px / TILE_W].px[gy * TILE_W + px % TILE_W] = ink;
-            }
-        }
+        t->glyph[t->count].x    = (s16)x;
+        t->glyph[t->count].code = codes[i];
+        t->count++;
         x += adv;
     }
-}
-
-void lang_draw(Tile *strip, int cells, int x, const u8 *codes, int n, u8 ink)
-{
-    draw_glyphs(strip, cells, x, codes, n, ink, false);
-}
-
-void lang_draw_upper(Tile *strip, int cells, int x, const u8 *codes, int n,
-                     u8 ink)
-{
-    draw_glyphs(strip, cells, x, codes, n, ink, true);
+    return true;
 }
 
 /* ---- the names ---- */

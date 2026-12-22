@@ -1195,6 +1195,45 @@ bool probe_parse_line(Cmd *c, char *body, char *err, size_t errsz)
         }
         return true;
     }
+    if (strcmp(word[0], "parts") == 0 && n == 2
+        && strcmp(word[1], "off") == 0) {
+        /* (build 212) parts off: the screen as it is again. */
+        c->kind  = C_PARTS;
+        c->sub   = VIDEO_SHEET_NONE;
+        c->nargs = 2;
+        c->arg[0] = 0;
+        c->arg[1] = 0;
+        return true;
+    }
+    if (strcmp(word[0], "parts") == 0 && (n == 3 || n == 4)) {
+        /* (build 212) parts SHEET LINE [FIRST]: in place of the screen,
+         * the windows' sheet SHEET (`font`, `credits`; (build 213)
+         * `face`, the language's) as it lays its parts out, in palette
+         * line LINE, from part FIRST (0) (game_debug_parts). */
+        static const char *const SHEET[GAME_PARTS_FACE + 1] = {
+            "", "font", "credits", "face"
+        };
+        c->kind = C_PARTS;
+        c->sub  = lookup(word[1], SHEET, GAME_PARTS_FACE + 1);
+        if (c->sub <= VIDEO_SHEET_NONE) {
+            snprintf(err, errsz, "parts: no windows' sheet is called \"%s\"",
+                     word[1]);
+            return false;
+        }
+        if (!numbers(c, word, 2, n, err, errsz)) {
+            return false;
+        }
+        if (n == 3) {
+            c->arg[1] = 0;
+            c->nargs  = 2;
+        }
+        if (c->arg[0] < 0 || c->arg[0] >= PAL_LINES || c->arg[1] < 0) {
+            snprintf(err, errsz, "parts: the line is 0-3, the first part 0 "
+                                 "or more");
+            return false;
+        }
+        return true;
+    }
 
     if (strcmp(word[0], "keep-equipment") == 0 && n == 1) {
         c->kind = C_KEEP_EQUIPMENT;
@@ -2572,7 +2611,8 @@ static const CmdKind NOT_A_PLAYERS[] = {
     C_KEY, C_PAD, C_PAD_STYLE,      /* (build 160) the computer plays the
                                        pad, with no keyboard or gamepad */
     C_LANGUAGE,                     /* (build 163) the menu's, from outside */
-    C_BLOCKS                        /* (build 207) a check's view */
+    C_BLOCKS,                       /* (build 207) a check's view */
+    C_PARTS                         /* (build 212) another's */
 };
 
 static bool player_command(const Cmd *c)
@@ -3398,6 +3438,11 @@ bool probe_run(const Cmd *c, const char *out, const char *saves)
         case C_BLOCKS: {
             game_debug_blocks(g_gp, (int)c->arg[0], (int)c->arg[1],
                               (int)c->arg[2]);
+            probe_log("    ok");
+            return true;
+        }
+        case C_PARTS: {
+            game_debug_parts(g_gp, c->sub, (int)c->arg[0], (int)c->arg[1]);
             probe_log("    ok");
             return true;
         }

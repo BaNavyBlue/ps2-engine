@@ -471,6 +471,15 @@ typedef struct {
 } EffectThings;
 static EffectThings g_effect[ART_EFFECT_MAPS];
 static int          g_effect_count;
+/* (build 211) The things asked for by their path alone (art_thing_frame:
+ * the title's text), loaded or not. */
+#define ART_NAMED_THINGS 8
+typedef struct {
+    char path[ART_PATH];
+    int  thing;
+} NamedThing;
+static NamedThing   g_named[ART_NAMED_THINGS];
+static int          g_named_count;
 
 void art_sprites_free(void)
 {
@@ -497,6 +506,8 @@ void art_sprites_free(void)
     }
     memset(g_effect, 0, sizeof g_effect);
     g_effect_count = 0;
+    memset(g_named, 0, sizeof g_named);     /* (build 211) */
+    g_named_count = 0;
 }
 
 static int hex_digit(char c)
@@ -939,6 +950,45 @@ const Picture *art_effect_frame(const char *map, int frame, const Rgb8 *line,
     return with_made(thing_frame(first, frame), 0, made);
 }
 
+/* The thing at `path`, loaded the first time it is asked for; -1 when it
+ * does not load, said once. */
+static int named_thing(const char *path)
+{
+    if (path == NULL || strlen(path) >= sizeof g_named[0].path) {
+        return -1;
+    }
+    for (int i = 0; i < g_named_count; i++) {
+        if (strcmp(g_named[i].path, path) == 0) {
+            return g_named[i].thing;
+        }
+    }
+    if (g_named_count >= ART_NAMED_THINGS) {
+        return -1;
+    }
+    NamedThing *n = &g_named[g_named_count++];
+    snprintf(n->path, sizeof n->path, "%s", path);
+    n->thing = sprite_thing_load(path);
+    return n->thing;
+}
+
+bool art_thing_load(const char *path)
+{
+    return named_thing(path) >= 0;
+}
+
+const Picture *art_thing_frame(const char *path, int frame, const Rgb8 *line,
+                               const Rgb8 **made)
+{
+    int t = named_thing(path);
+    if (t < 0) {
+        return with_made(NULL, 0, made);
+    }
+    if (!thing_held(t, line)) {
+        g_colour_misses++;      /* drawn in the line's colours */
+    }
+    return with_made(thing_frame(t, frame), 0, made);
+}
+
 unsigned long long art_colour_misses(void)
 {
     return g_colour_misses;
@@ -985,8 +1035,8 @@ static void levels_index_read(void)
     JsonValue *root = json_parse_file(INDEX);
     const JsonValue *levels = json_get(root, "levels");
     if (levels == NULL || levels->type != JSON_OBJECT) {
-        fprintf(stderr, "art: cannot read %s's \"levels\": the levels draw "
-                        "from their tiles\n", INDEX);
+        fprintf(stderr, "art: cannot read %s's \"levels\": the levels have "
+                        "no sheets and are not drawn\n", INDEX);
         json_free(root);
         return;
     }
@@ -1169,6 +1219,153 @@ const LevelSheet *art_level_sheet(int level, int frame)
             snprintf(s->thing, sizeof s->thing, "%s", thing);
             s->frame = frame;       /* remembered: not read again */
             return NULL;
+        }
+    }
+    return s;
+}
+
+/* ------------------------------------------------------------------ */
+/* (build 211) The windows' sheets: the font, the credits letters     */
+/* ------------------------------------------------------------------ */
+
+#define ART_WINDOW_SHEETS 8     /* 2 at build 210: the font and the
+                                   credits letters */
+
+/* Each thing asked for, loaded or not: one that did not load (`rgba`
+ * NULL) is said once, and not read again. */
+static CellSheet g_window_sheets[ART_WINDOW_SHEETS];
+static int       g_window_sheet_count;
+
+static void cell_sheet_free(CellSheet *s)
+{
+    free(s->rgba);
+    free(s->entries);
+    memset(s, 0, sizeof *s);
+}
+
+void art_windows_free(void)
+{
+    for (int i = 0; i < g_window_sheet_count; i++) {
+        cell_sheet_free(&g_window_sheets[i]);
+    }
+    g_window_sheet_count = 0;
+}
+
+/* assets/art/windows/<thing>/<thing>.json's frame "1" into `s`; false,
+ * said on stderr naming the file and why (art.h). */
+static bool cell_sheet_read(CellSheet *s, const char *thing)
+{
+    memset(s, 0, sizeof *s);
+    s->cleared_entry = -1;
+    char json[160];
+    snprintf(json, sizeof json, "assets/art/windows/%s/%s.json", thing, thing);
+    JsonValue *desc = json_parse_file(json);
+    if (desc == NULL) {
+        fprintf(stderr, "art: cannot read %s\n", json);
+        return false;
+    }
+    bool ok = true;
+    int  cw = 0, ch = 0;
+    if (!json_pair(desc, "size", &s->w, &s->h) || s->w <= 0 || s->h <= 0) {
+        fprintf(stderr, "art: %s has no \"size\": [w, h]\n", json);
+        ok = false;
+    }
+    if (ok && (!json_pair(desc, "cell", &cw, &ch) || cw != CELL_SHEET_PART
+               || ch != CELL_SHEET_PART)) {
+        fprintf(stderr, "art: %s: its \"cell\" is not [%d, %d]\n", json,
+                CELL_SHEET_PART, CELL_SHEET_PART);
+        ok = false;
+    }
+    s->across = (int)json_int(desc, "across", 0);
+    s->cells  = (int)json_int(desc, "cells", 0);
+    if (ok && (s->across <= 0 || s->cells <= 0
+               || s->across * CELL_SHEET_PART > s->w
+               || (s->cells + s->across - 1) / s->across * CELL_SHEET_PART
+                  > s->h)) {
+        fprintf(stderr, "art: %s: its \"across\" and \"cells\" do not fit "
+                        "its \"size\"\n", json);
+        ok = false;
+    }
+    const JsonValue *cleared = json_get(desc, "cleared_entry");
+    if (ok && cleared != NULL) {
+        if (cleared->type != JSON_NUMBER || cleared->number < 1
+            || cleared->number >= PAL_ENTRIES
+            || cleared->number != (double)(int)cleared->number) {
+            fprintf(stderr, "art: %s: its \"cleared_entry\" is not an entry "
+                            "1-15\n", json);
+            ok = false;
+        } else {
+            s->cleared_entry = (int)cleared->number;
+        }
+    }
+    bool present = false;
+    if (ok && !palette_colours(desc, json, "palette", s->palette, &present)) {
+        ok = false;
+    } else if (ok && !present) {
+        fprintf(stderr, "art: %s has no \"palette\"\n", json);
+        ok = false;
+    }
+    const JsonValue *f = json_get(json_get(desc, "frames"), "1");
+    static const char *const PART[2] = { "file", "entries" };
+    char path[2][256];
+    if (ok && f == NULL) {
+        fprintf(stderr, "art: %s has no frame \"1\"\n", json);
+        ok = false;
+    }
+    const char *slash = strrchr(json, '/');
+    int dir = (slash != NULL) ? (int)(slash - json) + 1 : 0;
+    for (int i = 0; i < 2 && ok; i++) {
+        const char *name = json_str(f, PART[i], NULL);
+        if (!beside(name)) {
+            fprintf(stderr, "art: %s: frame \"1\" has no \"%s\" beside it\n",
+                    json, PART[i]);
+            ok = false;
+        } else if (snprintf(path[i], sizeof path[i], "%.*s%s", dir, json,
+                            name) >= (int)sizeof path[i]) {
+            fprintf(stderr, "art: %s: the frame's path is too long\n", json);
+            ok = false;
+        }
+    }
+    json_free(desc);
+    if (ok) {
+        s->rgba    = level_picture_load(json, path[0], s->w, s->h);
+        s->entries = (s->rgba != NULL)
+                   ? index_map_load(json, path[1], "entry map", s->w, s->h)
+                   : NULL;
+        ok = s->rgba != NULL && s->entries != NULL;
+    }
+    if (!ok) {
+        cell_sheet_free(s);
+        return false;
+    }
+    snprintf(s->thing, sizeof s->thing, "%s", thing);
+    return true;
+}
+
+const CellSheet *art_window_sheet(const char *thing)
+{
+    if (!thing_name(thing)) {
+        return NULL;
+    }
+    for (int i = 0; i < g_window_sheet_count; i++) {
+        CellSheet *s = &g_window_sheets[i];
+        if (strcmp(s->thing, thing) == 0) {
+            return (s->rgba != NULL) ? s : NULL;
+        }
+    }
+    if (g_window_sheet_count >= ART_WINDOW_SHEETS) {
+        return NULL;
+    }
+    CellSheet *s = &g_window_sheets[g_window_sheet_count++];
+    if (!cell_sheet_read(s, thing)) {
+        /* A mod it refuses: the thing's folder set aside, the game's own
+         * read in its place (picture_load_frame's way). */
+        char folder[160];
+        snprintf(folder, sizeof folder, "assets/art/windows/%s/", thing);
+        if (assetfs_mods_refused_under(folder) == 0
+            || !cell_sheet_read(s, thing)) {
+            snprintf(s->thing, sizeof s->thing, "%s", thing);
+            return NULL;                /* remembered: not read again */
         }
     }
     return s;

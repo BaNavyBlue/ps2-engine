@@ -1,6 +1,5 @@
 #include "core/assetfs.h"
 #include "core/audio.h"
-#include "core/tileset.h"
 #include "core/video.h"
 #include "game/game.h"
 #include "game/gamedata.h"
@@ -533,10 +532,6 @@ static void take_pending(Input *input, Input *pending)
 
 int main(int argc, char **argv)
 {
-    /* The game owns the tileset: it mirrors VRAM tile space and each
-     * screen places its art at the index that screen's load address
-     * implies, exactly as the original does. */
-
     /* (build 123) The game's own folder, if it was started elsewhere, and
      * where its saves go: the slots, settings.json, COMPUTER PLAYS's. */
     home_enter();
@@ -578,8 +573,8 @@ int main(int argc, char **argv)
                 (path != NULL) ? path + 7 : "?");
     }
 
-    Video video;
-    video_init(&video, NULL);
+    static Video video;     /* (build 213) too large for a stack */
+    video_init(&video);
 
     Game game;
     if (!game_init(&game, &video)) {

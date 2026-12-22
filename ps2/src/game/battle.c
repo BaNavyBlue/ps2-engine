@@ -509,7 +509,7 @@ static const EnemyInfo *enemy_info(int id)
 }
 
 void battle_enter(Battle *b, int formation, GameData *gd, WinSys *ws,
-                  Rng *rng, TileSet *vram, Video *video, Palette *loaded)
+                  Rng *rng, Video *video, Palette *loaded)
 {
     battle_tables_load();
 
@@ -693,12 +693,8 @@ void battle_enter(Battle *b, int formation, GameData *gd, WinSys *ws,
     b->music = (formation >= 0x100) ? MUSIC_THE_PLACE_OF_DEATH
                                     : MUSIC_RISE_OR_FALL;
 
-    /* The revealed art starts blank: tiles 0-$1FF of VRAM. (build 201)
-     * Nothing is revealed into them now (the enemies are their frames);
-     * the fill stays, as the ROM's. */
-    for (int i = 0; i < 0x200 && i < vram->count; i++) {
-        memset(vram->tiles[i].px, 0, sizeof vram->tiles[i].px);
-    }
+    /* The revealed art starts blank: tiles 0-$1FF of VRAM, the reveal
+     * mask all hidden. */
     b->art_hidden = ~(u64)0;
     b->art_ready = true;
 }
@@ -1493,7 +1489,7 @@ static BattleResult check_routine(Battle *b, GameData *gd, WinSys *ws,
 }
 
 BattleResult battle_tick(Battle *b, GameData *gd, WinSys *ws, Rng *rng,
-                         TileSet *vram, Video *video, const Palette *loaded,
+                         Video *video, const Palette *loaded,
                          const Input *in,
                          void (*sound)(void *ctx, u8 id), void *ctx)
 {
@@ -1512,7 +1508,7 @@ BattleResult battle_tick(Battle *b, GameData *gd, WinSys *ws, Rng *rng,
             /* loc_86DA: RunObjects and one FadeArtTiles pass a frame,
              * over the 64 positions of FadeEffectArray: (build 201) the
              * reveal mask's alone, the enemies drawn through it. */
-            bobj_run(b, gd, ws, rng, vram, video, sound, ctx);
+            bobj_run(b, gd, ws, rng, video, sound, ctx);
             b->art_hidden &= ~((u64)1 << g_fade_order[b->dissolve_step]);
             if (++b->dissolve_step >= 64) {
                 b->phase = BP_LOOP;
@@ -1535,7 +1531,7 @@ BattleResult battle_tick(Battle *b, GameData *gd, WinSys *ws, Rng *rng,
         default: {
             /* BattleScreenLoop: RunObjects, then the event routine, then
              * a button during a round interrupts it. */
-            bobj_run(b, gd, ws, rng, vram, video, sound, ctx);
+            bobj_run(b, gd, ws, rng, video, sound, ctx);
             if (getenv("PS2_FTRACE") != NULL && b->main_routine == 1) {
                 fprintf(stderr, "ft ev %d sub %d cc06 %d cc90 %d act %d int %d"
                                 " q %04X saved %02X hp", ws->event_routine,
@@ -1998,10 +1994,8 @@ static void draw_object(Video *v, const Battle *b, const BObj *o)
     }
 }
 
-void battle_render(const Battle *b, Video *v, TileSet *vram)
+void battle_render(const Battle *b, Video *v)
 {
-    (void)vram;
-
     /* Plane A rows 0-16 are the objects' and nothing else's: the buffer
      * at $FF6000 is cleared and rebuilt every frame. */
     Cell blank;

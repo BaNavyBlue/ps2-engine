@@ -7,7 +7,6 @@
 #include "../core/level.h"
 #include "../core/palette.h"
 #include "../core/rng.h"
-#include "../core/tileset.h"
 #include "../core/video.h"
 #include "gamedata.h"
 #include "walk.h"
@@ -237,19 +236,19 @@ bool battle_encounter_check(Encounter *enc, Rng *rng, const GameData *gd,
  * The window queue is left with the four stat boxes and the option box
  * for the caller to drain. */
 void battle_enter(Battle *b, int formation, GameData *gd, WinSys *ws,
-                  Rng *rng, TileSet *vram, Video *video, Palette *loaded);
+                  Rng *rng, Video *video, Palette *loaded);
 
 /* One frame of the entry sequence and, later, BattleScreenLoop. Runs
  * the objects, the dissolve and the event routine. The caller runs the
  * window system around it exactly as the level does. */
 BattleResult battle_tick(Battle *b, GameData *gd, WinSys *ws, Rng *rng,
-                         TileSet *vram, Video *video, const Palette *loaded,
+                         Video *video, const Palette *loaded,
                          const Input *in,
                          void (*sound)(void *ctx, u8 id), void *ctx);
 
 /* Plane A rows 0-16 rebuilt from the objects (VBlankSub_18's DMA of
  * $FF6000), the floor in plane B, the sprites in BuildSprites' order. */
-void battle_render(const Battle *b, Video *v, TileSet *vram);
+void battle_render(const Battle *b, Video *v);
 
 /* FadeEffectArray's 64 pixel positions, for the dissolve. */
 void battle_set_fade_order(const u8 *order);
@@ -266,8 +265,8 @@ void battle_reset_commands(Battle *b, const GameData *gd,
 /* ---- the object engine (battle_obj.c) ---- */
 
 /* RunObjects over the battle slots, in slot order. */
-void bobj_run(Battle *b, GameData *gd, WinSys *ws, Rng *rng, TileSet *vram,
-              Video *video, void (*sound)(void *ctx, u8 id), void *ctx);
+void bobj_run(Battle *b, GameData *gd, WinSys *ws, Rng *rng, Video *video,
+              void (*sound)(void *ctx, u8 id), void *ctx);
 
 /* For the probes: the commands characters have begun in fights since
  * the program started, by kind -- attack, technique, item, defend --

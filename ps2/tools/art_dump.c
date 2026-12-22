@@ -1,7 +1,7 @@
 /* art_dump: the battle animations as they play, for the art dump.
  *
  * Built as one translation unit with src/game/game.c (included below) so
- * it can reach the live battle, VRAM and game data that game.c keeps
+ * it can reach the live battle and game data that game.c keeps
  * static; every other source file links as usual. Nothing under src/ is
  * changed and nothing here feeds back into the game.
  *
@@ -164,11 +164,11 @@ static void ad_render(const bool keep[BOBJ_COUNT], const Palette *pal)
             ad_copy.obj[i].id = 0;
         }
     }
-    video_init(&ad_video, &g_vram);
+    video_init(&ad_video);
     ad_video.palette  = *pal;
     ad_video.backdrop = 0;
     video_sprites_begin(&ad_video);
-    battle_render(&ad_copy, &ad_video, &g_vram);
+    battle_render(&ad_copy, &ad_video);
     video_compose(&ad_video, &ad_fb);
 }
 
@@ -217,8 +217,7 @@ static Video ad_fx_video;
 
 static void ad_objects_tick(Video *scratch)
 {
-    bobj_run(&g_battle, &g_data, &g_win, &ad_game.rng, &g_vram, scratch,
-             NULL, NULL);
+    bobj_run(&g_battle, &g_data, &g_win, &ad_game.rng, scratch, NULL, NULL);
 }
 
 static bool ad_effects_alive(int child)
@@ -257,7 +256,7 @@ static void ad_monster(const char *out, int id, int formation, int slot,
         return;
     }
     Palette pal  = ad_game.video->palette;
-    video_init(&ad_fx_video, &g_vram);
+    video_init(&ad_fx_video);
     ad_fx_video.palette = pal;
     int e = BOBJ_ENEMIES + 2 * slot;
     if (g_battle.obj[e].id == 0) {
@@ -351,7 +350,7 @@ static void ad_party(const char *out, bool tech, int c, int what,
         return;
     }
     Palette pal  = ad_game.video->palette;
-    video_init(&ad_fx_video, &g_vram);
+    video_init(&ad_fx_video);
     ad_fx_video.palette = pal;
     CharData *ch = &g_data.chr[c & 7];
     if (!tech) {
@@ -428,7 +427,7 @@ int main(int argc, char **argv)
         return 2;
     }
     assetfs_preload("assets/manifest.txt");
-    video_init(&ad_game_video, NULL);
+    video_init(&ad_game_video);
     if (!game_init(&ad_game, &ad_game_video)) {
         fprintf(stderr, "art_dump: game_init failed (run from ps2/)\n");
         return 2;

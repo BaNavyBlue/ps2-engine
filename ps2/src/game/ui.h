@@ -8,7 +8,7 @@
  * video layer like anything else -- no special-case blitting. */
 
 typedef struct {
-    int first_tile;   /* where FontsIconsArt landed in the shared tileset */
+    int first_tile;   /* the ROM's tile number for the font's part 0 */
     int glyph_base;   /* added to a CHARSET value to reach the glyph tile;
                        * zero, since a CHARSET code is already the tile's
                        * index within FontsIconsArt. loc_980A builds the

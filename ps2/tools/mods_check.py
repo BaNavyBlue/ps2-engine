@@ -16,10 +16,11 @@ frame byte for byte). A last case, an edit the loaders take, must be
 named in use, not set aside, and change the last frame: the mods are
 still read.
 
-Each run is in a scratch folder holding the tree's assets/ (hard links
-where the file system has them), since main.c writes saves/ where it
-runs. Until 157d only the music was guarded: most of these cases stopped
-the game at its start ("game_init" fails; exit 1).
+The runs are in one scratch folder holding the tree's assets/ (hard links
+where the file system has them), which none of them writes, each with a
+mods and a saves folder of its own (PS2_MODS, PS2_SAVES); (until build 214
+each made its own assets/). Until 157d only the music was guarded: most of
+these cases stopped the game at its start ("game_init" fails; exit 1).
 """
 import argparse
 import hashlib
@@ -126,9 +127,11 @@ def palette_inverted(rel="palettes/level_motavia_outside.png"):
 
 # name, {path under assets/: bytes}, the loader that refuses it
 CASES = [
-    ("png_not_a_png", {"tiles/title_copyright_art.png": b"not a png"},
+    # (build 214) The windows' font's entry map; until 213 this and
+    # tile_sheet_grid (now a language's face, below) broke the title's
+    # tile sheet, which the game reads no more.
+    ("png_not_a_png", {"art/windows/font/font_entries.png": b"not a png"},
      "png"),
-    ("tile_sheet_grid", {"tiles/title_copyright_art.png": None}, "tileset"),
     ("palette_png_cut", {"palettes/level_motavia_outside.png": None},
      "png"),
     ("ramp_past_palette", {"palettes/sega_logo_sweep.png": None}, "table"),
@@ -155,9 +158,15 @@ CASES = [
     # description's: Motavia's, which the crawl is drawn from.
     ("level_sheet_png_size",
      {"art/levels/motavia_outside/motavia_outside_0.png": None}, "art"),
+    # (build 214) The ending's credits letters and the title's text, read
+    # at the start since their tiles went: a picture another size than its
+    # description's.
+    ("credits_letters_png_size",
+     {"art/windows/credits_letters/credits_letters.png": None}, "art"),
+    ("title_text_png_size", {"art/objects/title_text/title_text_0.png": None},
+     "art"),
 ]
 MAKE = {
-    "tile_sheet_grid": lambda: indexed_png(7, 7),
     "palette_png_cut": lambda: own("palettes/level_motavia_outside.png")[:40],
     "ramp_past_palette": ramp_past_palette,
     "dissolve_63": dissolve_short,
@@ -173,6 +182,8 @@ MAKE = {
     "sprite_palette_short": lambda: palette_short("art/objects/pump/pump.json"),
     "sprite_entries_size": lambda: indexed_png(8, 8),
     "level_sheet_png_size": lambda: rgba_png(8, 8),
+    "credits_letters_png_size": lambda: rgba_png(8, 8),
+    "title_text_png_size": lambda: rgba_png(8, 8),
     "credits_no_end": credits_no_end,
     "level_no_plane_a": level_no_plane_a,
 }
@@ -188,6 +199,16 @@ LEVEL_CONTROL = ("level_sheet_painted",
                  {"art/levels/motavia_outside/motavia_outside_0.png": None,
                   "art/levels/motavia_outside/motavia_outside_0_over.png":
                   None})
+# (build 208) The loader out: Motavia's tileset art and its sea's two
+# frames, which builds to 207 placed in the tile pool -- the index plane's
+# source, so the palette path's -- painted (every index but 0 moved on 7
+# in its 1-15). The game reads none of them now: the crawl drawn the
+# palette's way is the same as with no mods drawn so, and the sound the
+# same. (On build 207's game the last frame differs.)
+LEVEL_TILES = ("level_tiles_painted",
+               ["tiles/tileset_motavia_outside.png",
+                "tiles/anim_motavia_outside_0.png",
+                "tiles/anim_motavia_outside_1.png"])
 # (build 195) And a sprite's frames painted: Rolf's, each colour inverted,
 # taken and drawn. The crawl shows no sprite, so this one and a run with no
 # mods start on the map (PS2_LEVEL: Paseo, Rolf at cell 24,24, a
@@ -256,6 +277,58 @@ POSE_CONTROL = ("battle_pose_painted",
                  for n in range(7)})
 POSE_PALETTE = "palettes/battle.png"
 
+# (build 211) The windows' font (docs/asset_format.md, step 5: the
+# windows' cells drawn from its sheet, the tiles the reference), in the
+# same battle, whose party windows are on screen: the sheet another size
+# than its description's, refused and its folder set aside -- the battle
+# as with no mods; and the sheet painted (each colour inverted), taken and
+# drawn (the last frame changed, the sound the same). The battle palette
+# edited (battle_palette_edited, above) draws the font in the edited
+# colours too, the palette's way.
+FONT_SHEET = "art/windows/font/font.png"
+
+# (build 214) The loader out: no window drawn over tiles, the Escape menu
+# from the font's sheet as well. The three tile sheets the game placed in
+# the tile pool until then, none of them a PNG, in the same battle: not
+# read, so nothing refused and the battle as with no mods (build 213's
+# game reads all three at its start, and sets them aside).
+WINDOW_TILES = ("window_tiles_broken",
+                {f"tiles/{sheet}.png": b"not a png"
+                 for sheet in ("FontsIconsArt", "EndingCreditsLettersArt",
+                               "title_copyright_art")})
+# The font painted under a language's text: the same battle in RETRANSLATED
+# (settings.json), whose names and orders are drawn on the font's parts --
+# no pixel of the party's windows left in the stock fill's colour (blue,
+# $800; until build 213 each letter's paper was). And a language's face not
+# whole tiles, refused: the only tile sheets the game reads now.
+HIS_SETTINGS = '{"language": "retranslation"}'
+HIS_FACE = "lang/retranslation/font.png"
+STOCK_FILL = (0, 0, 144)
+PARTY_WINDOWS = (10, 170, 310, 214)     # inside their frames: x0 y0 x1 y1
+# The font painted in the Escape menu, opened on the title: the menu drawn
+# from it, none of it in the stock fill (until build 214 the menu drew the
+# font's tiles, and stayed blue).
+MENU_KEYS = "600:ESCAPE"
+MENU_FRAMES = 660
+WHOLE_FRAME = (0, 0, 320, 224)
+# The title's text painted (both frames), the copyright line on the
+# finished title drawn from it.
+TITLE_TEXT = [f"art/objects/title_text/title_text_{n}.png" for n in range(2)]
+TITLE_FRAMES = 1200
+
+FRAME_OF = {}           # each run's last frame, a PPM's bytes
+
+
+def in_stock_fill(name, box):
+    """The pixels of run `name`'s last frame, inside box, in the stock
+    font's fill's colour; -1 with no frame."""
+    if FRAME_OF.get(name) is None:
+        return -1
+    raw = Image.open(io.BytesIO(FRAME_OF[name])).convert("RGB").crop(
+        box).tobytes()
+    fill = bytes(STOCK_FILL)
+    return sum(raw[i:i + 3] == fill for i in range(0, len(raw), 3))
+
 
 def monster_colours_edited():
     """battle.json with the Fire Ant's fifteen colours inverted."""
@@ -281,6 +354,17 @@ def entries_dropped(rel):
     return (json.dumps(desc, indent=2) + "\n").encode()
 
 
+def tiles_moved(rel):
+    """(build 208) A tile sheet with every index but 0 moved on 7 in its
+    1-15: the same size and palette, the loaders would take it."""
+    src = Image.open(io.BytesIO(own(rel)))
+    pal = src.getpalette()
+    out = src.point(lambda v: v if v % 16 == 0
+                    else (v & ~15) | ((v % 16 - 1 + 7) % 15 + 1))
+    out.putpalette(pal)
+    return png_bytes(out)
+
+
 def sprite_inverted(rel):
     r, g, b, a = Image.open(io.BytesIO(own(rel))).convert("RGBA").split()
     inverted = [ch.point(lambda v: 255 - v) for ch in (r, g, b)]
@@ -297,13 +381,18 @@ def link_tree(dst):
     shutil.copytree(TREE / "assets", dst / "assets", copy_function=link)
 
 
-def run(game, frames, name, mods, keep, level=None, draw=None, battle=None):
+def run(game, base, frames, name, mods, keep, level=None, draw=None,
+        battle=None, settings=None, raw=None):
+    """One run of the game in `base`, whose assets/ every run reads and
+    none writes, with a mods and a saves folder of its own. (build 214:
+    until then each run made its own assets/, much of the check's
+    time.)"""
     scratch = Path(tempfile.mkdtemp(prefix=f"mods_{name}_",
                                     dir=keep if keep else None))
     try:
-        link_tree(scratch)
         modsdir = scratch / "mods"
         modsdir.mkdir()
+        (scratch / "saves").mkdir()
         for rel, data in mods.items():
             f = modsdir / rel
             f.parent.mkdir(parents=True, exist_ok=True)
@@ -311,14 +400,18 @@ def run(game, frames, name, mods, keep, level=None, draw=None, battle=None):
         env = dict(os.environ, PS2_FRAMES=str(frames),
                    PS2_WAV=str(scratch / "out.wav"),
                    PS2_OUT=str(scratch / "out.ppm"),
-                   PS2_MODS=str(modsdir))
+                   PS2_MODS=str(modsdir), PS2_SAVES=str(scratch / "saves"))
         if level is not None:
             env["PS2_LEVEL"] = level
         if draw is not None:
             env["PS2_DRAW"] = draw
         if battle is not None:
             env["PS2_BATTLE"] = battle
-        p = subprocess.run([game], cwd=scratch, env=env, capture_output=True,
+        if settings is not None:                        # (build 214)
+            (scratch / "saves" / "settings.json").write_text(settings)
+        if raw is not None:
+            env["PS2_RAW"] = raw
+        p = subprocess.run([game], cwd=base, env=env, capture_output=True,
                            text=True, timeout=900)
         if keep:
             (scratch / "stderr.txt").write_text(p.stderr)
@@ -327,6 +420,8 @@ def run(game, frames, name, mods, keep, level=None, draw=None, battle=None):
             f = scratch / out
             digest[out] = (hashlib.sha256(f.read_bytes()).hexdigest()
                            if f.exists() else None)
+        last = scratch / "out.ppm"
+        FRAME_OF[name] = last.read_bytes() if last.exists() else None
         return p.returncode, p.stderr, digest
     finally:
         if not keep:
@@ -352,6 +447,7 @@ def main():
         cases.append((name, mods, kind))
     control_mods = {rel: palette_inverted() for rel in CONTROL[1]}
     level_mods = {rel: sprite_inverted(rel) for rel in LEVEL_CONTROL[1]}
+    tiles_mods = {rel: tiles_moved(rel) for rel in LEVEL_TILES[1]}
     sprite_mods = {rel: sprite_inverted(rel) for rel in SPRITE_CONTROL[1]}
     door_mods = {rel: sprite_inverted(rel) for rel in DOOR_CONTROL[1]}
     tubes_mods = {DOOR_PALETTE: palette_inverted(DOOR_PALETTE)}
@@ -363,6 +459,10 @@ def main():
     pose_size = {POSE_FRAME: rgba_png(8, 8)}
     pose_mods = {rel: sprite_inverted(rel) for rel in POSE_CONTROL[1]}
     battle_palette = {POSE_PALETTE: palette_inverted(POSE_PALETTE)}
+    font_size = {FONT_SHEET: rgba_png(8, 8)}
+    font_mods = {FONT_SHEET: sprite_inverted(FONT_SHEET)}
+    face_grid = {HIS_FACE: indexed_png(7, 7)}
+    text_mods = {rel: sprite_inverted(rel) for rel in TITLE_TEXT}
 
     jobs = [("none", {}, a.frames, None, None, None)] \
         + [(n, m, a.frames, None, None, None) for n, m, _ in cases] \
@@ -371,6 +471,9 @@ def main():
            ("palette_edited_drawn_by_palette", control_mods, a.frames,
             None, "palette", None),
            (LEVEL_CONTROL[0], level_mods, a.frames, None, None, None),
+           # (build 208) the level's tiles, no longer read
+           ("none_drawn_by_palette", {}, a.frames, None, "palette", None),
+           (LEVEL_TILES[0], tiles_mods, a.frames, None, "palette", None),
            ("none_on_the_map", {}, SPRITE_FRAMES, SPRITE_LEVEL, None, None),
            (SPRITE_CONTROL[0], sprite_mods, SPRITE_FRAMES, SPRITE_LEVEL,
             None, None),
@@ -402,12 +505,35 @@ def main():
            ("battle_palette_edited", battle_palette, MONSTER_FRAMES, None,
             None, MONSTER_BATTLE),
            ("battle_palette_edited_drawn_by_palette", battle_palette,
-            MONSTER_FRAMES, None, "palette", MONSTER_BATTLE)]
-    with ThreadPoolExecutor(a.jobs) as ex:
+            MONSTER_FRAMES, None, "palette", MONSTER_BATTLE),
+           # (build 211) the windows' font, in the same battle
+           ("font_png_size", font_size, MONSTER_FRAMES, None, None,
+            MONSTER_BATTLE),
+           ("font_painted", font_mods, MONSTER_FRAMES, None, None,
+            MONSTER_BATTLE),
+           # (build 214) no tiles under a window; the font under a
+           # language's text and in the Escape menu; the title's text
+           (WINDOW_TILES[0], WINDOW_TILES[1], MONSTER_FRAMES, None, None,
+            MONSTER_BATTLE),
+           ("none_in_his_language", {}, MONSTER_FRAMES, None, None,
+            MONSTER_BATTLE, HIS_SETTINGS),
+           ("tile_sheet_grid", face_grid, MONSTER_FRAMES, None, None,
+            MONSTER_BATTLE, HIS_SETTINGS),
+           ("font_painted_in_his_language", font_mods, MONSTER_FRAMES, None,
+            None, MONSTER_BATTLE, HIS_SETTINGS),
+           ("none_in_the_menu", {}, MENU_FRAMES, None, None, None, None,
+            MENU_KEYS),
+           ("font_painted_in_the_menu", font_mods, MENU_FRAMES, None, None,
+            None, None, MENU_KEYS),
+           ("none_on_the_title", {}, TITLE_FRAMES, None, None, None),
+           ("title_text_painted", text_mods, TITLE_FRAMES, None, None,
+            None)]
+    with tempfile.TemporaryDirectory(prefix="mods_game_") as base, \
+            ThreadPoolExecutor(a.jobs) as ex:
+        link_tree(Path(base))
         results = dict(zip([j[0] for j in jobs],
-                           ex.map(lambda j: run(game, j[2], j[0], j[1],
-                                                a.keep, j[3], j[4], j[5]),
-                                  jobs)))
+                           ex.map(lambda j: run(game, base, j[2], j[0], j[1],
+                                                a.keep, *j[3:]), jobs)))
 
     rc0, err0, base = results["none"]
     good = rc0 == 0 and base["out.wav"] is not None
@@ -455,6 +581,21 @@ def main():
           f"{used} of {len(LEVEL_CONTROL[1])} pictures in use, the last "
           f"frame {'changed' if changed else 'the same'}, the sound "
           f"{'the same' if same_wav else 'changed'}")
+    # (build 208) Motavia's tiles painted, and not read: drawn the
+    # palette's way, the crawl as with no mods.
+    rc_n, _, none_p = results["none_drawn_by_palette"]
+    rc, err, dig = results[LEVEL_TILES[0]]
+    aside = "set aside" in err
+    same = dig == none_p
+    ok = rc == 0 and rc_n == 0 and not aside and same
+    good = good and ok
+    print(f"{'ok  ' if ok else 'FAIL'} {LEVEL_TILES[0]} (not read): "
+          f"{len(LEVEL_TILES[1])} tile sheets painted, drawn the palette's "
+          f"way the last frame "
+          f"{'the same' if dig['out.ppm'] == none_p['out.ppm'] else 'changed'}"
+          f", the sound "
+          f"{'the same' if dig['out.wav'] == none_p['out.wav'] else 'changed'}"
+          + (", something set aside" if aside else ""))
     rc_map, _, on_map = results["none_on_the_map"]
     rc, err, dig = results[SPRITE_CONTROL[0]]
     used = sum(f"{r} in place of the game's own" in err.replace("\\", "/")
@@ -585,6 +726,84 @@ def main():
           f"{POSE_PALETTE} in use, the last frame "
           f"{'changed' if changed else 'the same'}, "
           f"{'the same' if same else 'not the same'} drawn the palette's way")
+    # (build 211) The windows' font: refused, then painted.
+    rc, err, dig = results["font_png_size"]
+    aside = f"{FONT_SHEET} set aside" in err.replace("\\", "/")
+    said = "refused (above)" in err
+    same = dig == in_battle
+    ok = rc == 0 and rc_b == 0 and aside and said and same
+    good = good and ok
+    print(f"{'ok  ' if ok else 'FAIL'} font_png_size (art): {FONT_SHEET}"
+          + ("" if ok else f" -- exit {rc}, set aside {aside}, said {said}, "
+                           f"the same {same}"))
+    rc, err, dig = results["font_painted"]
+    in_use = (f"{FONT_SHEET} in place of the game's own"
+              in err.replace("\\", "/"))
+    aside = "set aside" in err
+    changed = dig["out.ppm"] != in_battle["out.ppm"]
+    same_wav = dig["out.wav"] == in_battle["out.wav"]
+    ok = (rc == 0 and rc_b == 0 and in_use and not aside and changed
+          and same_wav)
+    good = good and ok
+    print(f"{'ok  ' if ok else 'FAIL'} font_painted (taken): {FONT_SHEET} "
+          f"in use, the last frame {'changed' if changed else 'the same'}, "
+          f"the sound {'the same' if same_wav else 'changed'}")
+    # (build 214) The windows' tile sheets broken, and not read.
+    rc, err, dig = results[WINDOW_TILES[0]]
+    aside = "set aside" in err
+    same = dig == in_battle
+    ok = rc == 0 and rc_b == 0 and not aside and same
+    good = good and ok
+    print(f"{'ok  ' if ok else 'FAIL'} {WINDOW_TILES[0]} (not read): "
+          f"{len(WINDOW_TILES[1])} tile sheets no PNGs, "
+          f"{'something' if aside else 'nothing'} set aside, the battle "
+          f"{'the same' if same else 'not the same'}")
+    # A language's face refused, and the font painted under its text.
+    rc_h, _, in_his = results["none_in_his_language"]
+    rc, err, dig = results["tile_sheet_grid"]
+    aside = f"{HIS_FACE} set aside" in err.replace("\\", "/")
+    said = "refused (above)" in err
+    same = dig == in_his
+    ok = rc == 0 and rc_h == 0 and aside and said and same
+    good = good and ok
+    print(f"{'ok  ' if ok else 'FAIL'} tile_sheet_grid (tileset): {HIS_FACE}"
+          + ("" if ok else f" -- exit {rc}, set aside {aside}, said {said}, "
+                           f"the same {same}"))
+    # (Its own look, not the stock language's: the run is in RETRANSLATED.)
+    his = in_his["out.ppm"] != in_battle["out.ppm"]
+    for name, none, rel, box, where in (
+            ("font_painted_in_his_language", "none_in_his_language",
+             FONT_SHEET, PARTY_WINDOWS, "the party's windows"),
+            ("font_painted_in_the_menu", "none_in_the_menu", FONT_SHEET,
+             WHOLE_FRAME, "the Escape menu")):
+        rc_n, _, before = results[none]
+        rc, err, dig = results[name]
+        in_use = f"{rel} in place of the game's own" in err.replace("\\", "/")
+        aside = "set aside" in err
+        same_wav = dig["out.wav"] == before["out.wav"]
+        stock = in_stock_fill(none, box)
+        left = in_stock_fill(name, box)
+        ok = (rc == 0 and rc_n == 0 and in_use and not aside and same_wav
+              and his and stock > 0 and left == 0)
+        good = good and ok
+        print(f"{'ok  ' if ok else 'FAIL'} {name} (taken): {rel} in use, "
+              f"{left} of {stock} pixels of {where} left in the stock fill, "
+              f"the sound {'the same' if same_wav else 'changed'}")
+    # The title's text painted.
+    rc_t, _, on_title = results["none_on_the_title"]
+    rc, err, dig = results["title_text_painted"]
+    used = sum(f"{r} in place of the game's own" in err.replace("\\", "/")
+               for r in TITLE_TEXT)
+    aside = "set aside" in err
+    changed = dig["out.ppm"] != on_title["out.ppm"]
+    same_wav = dig["out.wav"] == on_title["out.wav"]
+    ok = (rc == 0 and rc_t == 0 and used == len(TITLE_TEXT) and not aside
+          and changed and same_wav)
+    good = good and ok
+    print(f"{'ok  ' if ok else 'FAIL'} title_text_painted (taken): "
+          f"{used} of {len(TITLE_TEXT)} frames in use, the last frame "
+          f"{'changed' if changed else 'the same'}, the sound "
+          f"{'the same' if same_wav else 'changed'}")
     print("PASS" if good else "FAIL")
     return 0 if good else 1
 

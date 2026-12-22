@@ -262,12 +262,15 @@ Build 200: 101 routes, 87,496 frames, 0 differ, 343.8 million sprite
 pixels, 46 s at 4 jobs; the same output at 3 jobs. proof.sh runs it under
 PROOF_COLOUR=1 after colour_check (`sprite_things.txt` the verdict,
 `sprite_things_full.txt` every route's line with its colour hash), and
-compare.py compares both. Shown to catch (in a scratch copy): every entry
-map of the Locusta and of Hugh's walk with one pixel's entry changed, and
-the Fire Staff's frames with red inverted -- monsters_029, field and
-weapons_1 DIFF, every other route SAME; and the blue dam's door dropped
-from the field route -- `not drawn from its frames:
-objects/openable_door_blue_dam`.
+compare.py compares both. (build 211) The title's text, a sprite thing the
+game draws by its path (`objects/title_text`, which sprites.json does not
+list: the check's BY_PATH), is one of the things to show, drawn by the
+committed title routes: 212 of 220 with them. Shown to catch (in a
+scratch copy): every entry map of the Locusta and of Hugh's walk with
+one pixel's entry changed, and the Fire Staff's frames with red
+inverted -- monsters_029, field and weapons_1 DIFF, every other route
+SAME; and the blue dam's door dropped from the field route -- `not
+drawn from its frames: objects/openable_door_blue_dam`.
 
 (build 201) The loader out: a sprite drawn from its frame has no tiles
 under it -- the sprite art is no longer placed in the tile pool -- so the
@@ -327,7 +330,8 @@ untouched):
   no door leads into, at 3, 5, where map_wipeout and the damage floor's
   routes start. The level is loaded as the game loads it: its tileset,
   the mist, Noah's stars, the tile animation, its palette and the
-  palette's animation.
+  palette's animation (since build 208 its sheets, the mist's colour,
+  the tile animation's frame, the palette and its animation).
 - `blocks FIRST X Y` (the route command, above): a plane of 16 x 8
   blocks from block 0, then from 128 on the sheets with more (Motavia's
   170, the towns' 134, the 129 of eleven others), each plane in the views that show all
@@ -363,8 +367,164 @@ one pixel of block 128 of the blue dam's sheet with its red inverted
 passage's third frame's entry map moved to the next entry (DIFF in the
 32 frames that frame shows in its view).
 
+(build 208) The loader out: a level's cell has no tile under it -- the
+tileset's art, the mist, Noah's stars and the tile animations' frames
+are no longer placed in the tile pool -- so the sheet alone says where
+it draws (alpha) and its entry map each pixel's index, line * 16 +
+entry. Unlike a sprite frame's (201), a sheet pixel is not marked in
+the picture plane: the palette path draws it through the live palette
+from the entry map, which is the sheet indexed, so fb_colour_differs
+still holds every sheet pixel's colour to its entry map's on every
+tick, and a route shot of a level stays an indexed PNG. The strays
+(`level_strays`), video_covered and the report's `N frames covered over
+tiles not their sheets'` went with the tiles; `N level pixels from
+tiles` became `N level pixels with no sheet` (a block's pixels on
+screen while no sheet was named, which draw nothing: 0 with the game's
+files), in colour_check.py's totals and in level_sheets_check.py's
+verdict, which passes only at 0. What held the sheets to the tiles is
+now the proof that the loader's removal moved nothing: every route
+file byte for byte, and every route's colour hash, every
+sprite_things_check route's and every level_sheets_check route's,
+build 207's (docs/history.md, Build 208). The 51 frames 206 counted
+covered draw the sheet now where the pool once held another screen's
+tiles; each is black, and every route file stayed the same.
+
+(build 209) `PS2_TILE_SURVEY=1` beside `PS2_COLOUR_CHECK=DIR`: the
+pixels each checked tick still drew from the tile pool -- a plane cell's
+tile with no picture bound over it, no frame and no level block, or a
+sprite's with no frame (video.c's `tile_seen`; the Framebuffer's
+`tile_pixels`, and by tile in its `tile_survey` when the caller sets
+one) -- into `DIR/<route>.tiles.txt`: a first line `ROUTE: N pixels
+from tiles in M frames`, then a line for each game screen and tile drawn
+on it, `SCREEN TILE CELL_PIXELS SPRITE_PIXELS LINES PRIORITIES FLIPS`
+(the screen as game.h's ScreenId numbers it; LINES a bit a palette line,
+PRIORITIES bit 0 low and bit 1 high, FLIPS bit 0 unflipped, 1 across, 2
+up and down, 3 both). `PS2_TILE_SURVEY=1 python3 tools/colour_check.py`
+ends with a `tiles:` line summing them by range (the copyright sheet at
+$300, the font at $500 with the ending's credits letters over it, the
+text pool at $800, anything else `other`), screen and kind. It is
+docs/asset_format.md's step 5 survey (windows and the font): 3.74
+billion pixels from 361 tiles at build 209, all in those three ranges.
+Nothing in a route's files or the colour report changes with it on or
+off. (build 213) It is 0 on every route: build 211 took the first two
+ranges, 213 the text pool. (build 214) The tile pool is gone, and the
+survey with it: `PS2_TILE_SURVEY`, the `.tiles.txt` files and the
+`tiles:` line are builds 209 to 213's.
+
+(build 211) The windows' cells and sprites are drawn from the windows'
+sheets (docs/asset_format.md, "Windows and the font", as built 211) with
+the tiles still the reference, as the level sheets were in builds
+206-207: a cell or a sprite that names a sheet's part takes each pixel's
+colour from the sheet and its index from the tile, so a sheet pixel that
+disagrees with its tile on colour is a difference, and the compositor
+counts the pixels whose sheet entry is not the tile's index, or where
+one draws and the other does not (Framebuffer's `sheet_strays`, video.c's
+part_pixel); a tick or a shot with any fails, with no cover excepted
+(the first such frame is named: `N window pixels whose sheet's entry is
+not their tile's index`). The report's line goes on after the level
+sheets: `N pixels from window sheets in F frames (font,
+credits_letters)` and `N window sheet strays`, which colour_check.py
+totals. The title's text is a sprite thing drawn from its frames alone
+(as every sprite since 201), held by the frames' colours hash. With
+`PS2_TILE_SURVEY=1` the only pixels left from tiles are the text pool's
+(the proportional languages' runs, a later item of step 5). Shown to catch
+(a scratch copy): the font's entry map with every entry moved to the
+next (DIFF on every frame a window shows, the first naming the strays),
+the font's colours inverted, the credits letters' colours inverted (the
+ending, from its first credits row), and the copyright line's frame
+inverted (the route's colours hash moved). PUSH START BUTTON, the title
+text's frame 1, is drawn by no committed route (it shows only once a
+button is held on the title); a scratch route held it to build 210
+(docs/history.md, Build 211).
+
+(build 212) `tools/window_parts_check.py [--jobs N] [--out DIR] [--hold
+T] [--list] [--keep] [ROUTE ...]`: every part of the windows' sheets,
+and both frames of the title's text, drawn under the same check. The
+committed routes show the parts their windows use; this check writes six
+routes into DIR/routes/ and runs them there (route_probe `-o`,
+PS2_COLOUR_CHECK=DIR/colour, PS2_COLOUR_PARTS=1; the tree's route_out
+untouched), each on a screen that shows windows:
+
+- `level`, `building`, `intro`: the font's 192 parts whole, in line 0 as
+  the screen loads it;
+- `battle_gameover`: the font in the battle's line 0 (entry 6 its own);
+  then a party of one loses to Mother Brain, and the parts are drawn
+  through the game over's erase (all 32 steps) and with the fill's entry
+  cleared, as its message is;
+- `ending`: routes/ending.route's way to the ending screen, then the
+  font's parts 26-191 (the credits letters are over the first 26) with
+  the fill cleared, on the first epilogue page and under the credits, and
+  the 26 credits letters in line 0 and in line 1;
+- `title_text`: a press on the finished title brings PUSH START BUTTON
+  up: `expect picture X Y frame` on a drawn pixel of each cell of the
+  prompt and of the copyright line, then 82 ticks, two of its blinks.
+
+A view is the route command `parts SHEET LINE [FIRST]` (above): the sheet
+as it lays its parts out, as plane A's cells and as sprites, the font's
+going on to the 256th number, the last a window map's byte reaches, which
+draw nothing. Each is held `--hold` ticks (16), and a pixel each of the
+entries that differ by screen -- 1, 6 and the fill's 11, the credits' 1 --
+is held to its colour word (`expect pixel`), as a cell and as a sprite.
+route_probe with PS2_COLOUR_PARTS=1 keeps the parts that were on screen
+whole and adds a line to the report, `window parts: SHEET SCREEN line L
+STATE C cells S sprites of N, ...`: by the game screen, the palette line
+and how the sheet was placed (`whole`, `cleared`, or `erased`, under the
+game over's erase). It passes when every route passes, no frame differs,
+no stray is counted and each of the nine views has every part on screen
+whole both ways. Build 212: 6 routes, 13,956 frames, 0 differ, 81.2
+million sheet pixels, 0 strays, 9 of 9 views, about 20 s at 6 jobs.
+proof.sh runs it under PROOF_COLOUR=1 after level_sheets_check
+(`window_parts.txt` the verdict, `window_parts_full.txt` each route's
+line with its colour hash), and compare.py compares both. Its first run
+found the ending's six blank tiles over the font (docs/history.md, Build
+212).
+
+(build 213) A proportional language's text is drawn from its face
+(docs/languages.md, "How the face is drawn"), its paper the font's part
+under it, held to its tile as any part. The ink has no tile: the colour
+check holds it to the palette, as the tiles' was, and the frames' colours
+hash to the build before. The report's line ends `N pixels of a
+language's glyphs in F frames`, which colour_check.py totals.
+window_parts_check.py draws every glyph: a route for each language with a
+face of its own (`face_retranslation`, `face_ja`), whose view, `parts face
+0`, lays the 256 glyphs out sixteen a line, each at its advance after the
+one before, with a two-row face's marks beside them; its shot is held,
+pixel for pixel, to what the script makes of the language's own files --
+font.png, font_upper.png and lang.json's advances. A language whose files
+are not made (JAPANESE without its cartridge) is said and left out. Build
+213: 8 routes, 14,032 frames, 0 differ, 0 strays, 9 of 9 views, 2 of 2
+faces.
+
+(build 214) The loader out: a window's cell has no tile under it, so the
+sheet alone says where it draws and which entry it is, and there is
+nothing for it to stray from. What the colour check still holds, every
+tick: the sheet's colour to its own entry's in the live palette. In place
+of the strays the compositor counts a part's pixels on screen while no
+sheet of its kind is named (Framebuffer's `part_no_sheet`, as 208's
+`level_no_sheet`), which draw nothing, the report's `N window pixels with
+no sheet`. They are missing from both planes alike, so no frame differs
+for them: colour_check.py's verdict is DIFF with any, a window's or a
+level's (which 208 only counted), as window_parts_check.py's and
+level_sheets_check.py's are. That a sheet is its tiles is
+window_parts_check.py's to say now, from the files: every pixel of the
+font's 192 parts and the credits letters' 26 against `assets/tiles/`'s
+FontsIconsArt and EndingCreditsLettersArt -- the entry map the tile's
+index, a picture pixel where the index is not 0 and none where it is, its
+colour the entry's in the description's palette (`ok   font: 0 pixels not
+its tiles'`).
+
+(build 212) proof.sh runs its stages as three chains -- the routes,
+colour_check and sprite_things_check; the sheets' two checks and the
+CRT's and patches'; the runs in the scratch copy (audio, the attract WAV,
+the Dark Force trial, probe_check, mods_check) -- side by side where the
+machine has threads for all three (3 x JOBS), one after another where it
+has not or under `PROOF_SERIAL=1`. They share no file, and the results
+are the same either way; NAME.times.txt has each stage's seconds and the
+whole run's by the clock.
+
 (build 146) Each report ends with `the frames' colours $XXXXXXXXXXXXXXXX`
-(since 206 the level sheets' counts follow it),
+(since 206 the level sheets' counts follow it, since 211 the window
+sheets', since 213 the glyphs'),
 an FNV-1a hash of every tick's colour plane -- what the game shows --
 over the run: two runs of a route with the same hash showed the same
 colours on every frame. tools/proofs/compare.py compares them, route by
@@ -425,6 +585,7 @@ A route is one command per line, `#` for comments, numbers in decimal,
 | `expect menu none` | (build 97d) no window is open or holds the pad: a C press the ROM ignores opened nothing |
 | `oneshot $XX` | (build 97d) the event word's high byte at the next level load (a `warp`, a door): the one-shot case, as `move.w #$XX00, (event_flags).w` just before a reload leaves it |
 | `blocks FIRST X Y` | (build 207) the level screen shows the level's blocks laid out as its sheet is (16 across, 8 rows a plane), from block FIRST, on plane A scrolled to X, Y, plane B empty, nobody drawn and no window, while the game runs on beneath (the palette's and the tiles' animations); `blocks off` the level again (game_debug_blocks; for tools/level_sheets_check.py). Not a player's command |
+| `parts SHEET LINE [FIRST]` | (build 212) in place of whatever screen is on, the windows' sheet SHEET (`font`, `credits`) as it lays its parts out (16 across), from part FIRST (0), in palette line LINE, as plane A's cells at the left and as sprites at the right, drawn as that screen draws its own windows (the font whole, its fill cleared, or under the game over's erase), while the game runs on beneath; a sheet the screen has not placed (the credits letters off the ending) leaves it empty; (build 213) SHEET `face`, the chosen language's face, sixteen glyphs a line from FIRST, its marks beside them; `parts off` the screen again (game_debug_parts; for tools/window_parts_check.py). Not a player's command |
 | `join-next N` | (build 145) party_member_join_next ($C606), the last recruit sent to Rolf's house, 1-8: while it is ahead of party_members_joined, each visit there brings the next one to the door (RolfHouse, loc_B04E). `expect join-next N` reads it. Not a player's command |
 | `enemy-hp N` | (build 93) every live enemy's HP set to N -- for routes about what follows a boss, not the fight |
 | `limit N` | ticks a later wait or walk may take before failing (3600) |
@@ -796,6 +957,7 @@ The routes, all passing as of this build:
 | `lang_battle` | 2339 | (build 163) formation 1 in the retranslation: his wide battle box (its left border at x 60, the floor's in the stock box), "Eusis and the others won!", the experience and meseta lines |
 | `lang_names` | 2605 | (build 163) the retranslation chosen, then the cartridge's again before the fight: "ROLF and party", the default name back |
 | `lang_gameover` | 852 | (build 163) gameover_message's lost fight in the retranslation: his message on the picture, frameless |
+| `lang_gameover_erase` | 485 | (build 213) the same fight through GameOverScreen's erase: a pixel of "Fight" and one of "Eusis", lit before the loss, gone with their windows once the erase is done (until 213 the ink stayed lit) |
 | `lang_crawl` | 3455 | (build 163) the attract crawl in the retranslation: his second message, a line a row in his face on the box's fill |
 | `lang_new_name` | 2437 | (build 163) new_game's name board in the retranslation, ROLF typed: his dream's "My name is ROLF. I work as an agent" -- four typed letters the whole name, the six-letter default's fifth gone (on 163's first cut "ROLFs") |
 | `lang_menu_pages` | 226 | (build 164) the C menu in the retranslation: the main menu a cell wider (Techniques' last s at 74,50, its border at x 87), "To whom?" on the party list's border, the technique list a cell wider (Ryuker; its border at x 175), the Strength page (Dexterity) |

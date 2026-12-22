@@ -1336,40 +1336,16 @@ int sysmenu_pads(const SysMenu *m)
 
 /* ---- drawing ---- */
 
-/* One 8x8 tile of the font into the frame, index 0 transparent, in the
- * overlay line (video.h). (build 140) And its colour into the colour
- * plane, from the overlay's colours (sysmenu_overlay sets them first). */
-static void blit_tile(Framebuffer *fb, const TileSet *font, int tile,
-                      int x0, int y0)
+/* A part of the font into the frame, in the overlay line, whose colours
+ * sysmenu_overlay sets first. (build 214) From the font's sheet, as every
+ * window's cells are; until then from its tiles. */
+static void put(Framebuffer *fb, const CellSheet *font, int col, int row,
+                u8 part)
 {
-    if (tile < 0 || tile >= font->count) {
-        return;
-    }
-    const u8 *px = font->tiles[tile].px;
-    for (int y = 0; y < 8; y++) {
-        int py = y0 + y;
-        if (py < 0 || py >= SCREEN_H) {
-            continue;
-        }
-        for (int x = 0; x < 8; x++) {
-            int p = px[y * 8 + x];
-            int fx = x0 + x;
-            if (p != 0 && fx >= 0 && fx < SCREEN_W) {
-                fb->px[py * SCREEN_W + fx]  = (u8)(FB_OVERLAY_BASE + p);
-                fb->rgb[py * SCREEN_W + fx] = cram_to_rgb8(fb->overlay[p]);
-                fb->pic[py * SCREEN_W + fx] = 0;    /* (build 142) */
-            }
-        }
-    }
+    fb_overlay_part(fb, font, part, col * 8, row * 8);
 }
 
-static void put(Framebuffer *fb, const TileSet *font, int col, int row,
-                u8 tile)
-{
-    blit_tile(fb, font, tile, col * 8, row * 8);
-}
-
-static void put_text(Framebuffer *fb, const TileSet *font, int col, int row,
+static void put_text(Framebuffer *fb, const CellSheet *font, int col, int row,
                      const char *text)
 {
     for (; *text != '\0'; text++, col++) {
@@ -1384,7 +1360,7 @@ static void put_text(Framebuffer *fb, const TileSet *font, int col, int row,
 }
 
 /* A window frame of cols x rows cells at (col, row), filled. */
-static void put_frame(Framebuffer *fb, const TileSet *font, int col0,
+static void put_frame(Framebuffer *fb, const CellSheet *font, int col0,
                       int row0, int cols, int rows)
 {
     for (int r = 0; r < rows; r++) {
@@ -1409,7 +1385,7 @@ static void put_frame(Framebuffer *fb, const TileSet *font, int col0,
 }
 
 /* The unlit housing, and the lit lamp over it when `lit`. */
-static void put_lamp(Framebuffer *fb, const TileSet *font, int col, int row,
+static void put_lamp(Framebuffer *fb, const CellSheet *font, int col, int row,
                      bool lit)
 {
     put(fb, font, col, row, TILE_LAMP_L);
@@ -1435,7 +1411,7 @@ static void put_lamp(Framebuffer *fb, const TileSet *font, int col, int row,
 #define AUDIO_WHY_COL  23
 
 static void overlay_page(const SysMenu *m, Framebuffer *fb,
-                         const TileSet *font)
+                         const CellSheet *font)
 {
     static const char *const CRT_LABEL[SYSMENU_CRT_ITEMS] = {
         "SCANLINES", "MASK", "SUBPIXELS", "HDR"
@@ -1516,7 +1492,7 @@ static void overlay_page(const SysMenu *m, Framebuffer *fb,
  * PAD 2, RUMBLE and BUTTONS two apart as the AUDIO page's rows, and under
  * them what choosing a PAD does, or that there is nothing to feel. */
 static void overlay_gamepad(const SysMenu *m, Framebuffer *fb,
-                            const TileSet *font)
+                            const CellSheet *font)
 {
     static const char *const LABEL[SYSMENU_GAMEPAD_ITEMS] = {
         "PAD 1", "PAD 2", "RUMBLE", "BUTTONS"
@@ -1563,7 +1539,7 @@ static void overlay_gamepad(const SysMenu *m, Framebuffer *fb,
 #define CTRL_PITCH  14      /* from one slot to the next */
 
 static void overlay_controls(const SysMenu *m, Framebuffer *fb,
-                             const TileSet *font)
+                             const CellSheet *font)
 {
     bool pad  = m->page == SYSMENU_PAGE_BUTTONS;
     int  row  = pad ? m->buttons_row : m->controls_row;
@@ -1606,7 +1582,7 @@ static void overlay_controls(const SysMenu *m, Framebuffer *fb,
     }
 }
 
-void sysmenu_overlay(const SysMenu *m, Framebuffer *fb, const TileSet *font)
+void sysmenu_overlay(const SysMenu *m, Framebuffer *fb, const CellSheet *font)
 {
     if (!m->open) {
         return;

@@ -217,11 +217,67 @@ typedef struct {
 /* Level `level`'s sheet, frame `frame`: the description's key "<frame>"
  * of the thing levels.json names for the level. Loaded the first time it
  * is asked for and kept; NULL, said on stderr once, when the index or the
- * frame does not load -- the level is then drawn from its tiles. A mod's
+ * frame does not load -- the level was then drawn from its tiles, and
+ * (build 208, its tiles no longer placed) is not drawn. A mod's
  * thing it refuses is set aside and the game's own read in its place
  * (docs/mods.md, "When a mod is refused"). */
 const LevelSheet *art_level_sheet(int level, int frame);
 void art_levels_free(void);
+
+/* (build 211) The windows' sheets (docs/asset_format.md, step 5; build
+ * 210's extractor): assets/art/windows/<thing>/ -- the font ("font") and
+ * the ending's credits letters ("credits_letters"). A sheet of `cells`
+ * 8 x 8 parts, `across` to a row, numbered as the game numbers them (part
+ * n at column n % across, row n / across: a window map's byte, a text
+ * code's cell), drawn as tiles were, never flipped in the sheet (a cell's
+ * flip is the compositor's). `rgba` the pixels in the colours the sheet
+ * was made in (`palette`, one palette line's sixteen), transparent where
+ * nothing is drawn; `entries` each pixel's entry 0-15 (0 where nothing is
+ * drawn): a pixel shows its own colour while the line it is drawn in
+ * holds the colour it was made in at its entry, the line's otherwise, the
+ * glow where an effect has lit it -- the sprites' rule (video.c).
+ * `cleared_entry` is the entry drawn as nothing where the game places the
+ * sheet with it cleared (the font's fill, 11, on the game over and the
+ * ending: DrawArtTiles2), -1 for a sheet with none. */
+#define CELL_SHEET_PART 8
+
+typedef struct {
+    char  thing[32];
+    int   w, h;
+    int   across;
+    int   cells;
+    u8   *rgba;
+    u8   *entries;
+    Rgb8  palette[PAL_ENTRIES];
+    int   cleared_entry;
+} CellSheet;
+
+/* The windows' sheet `thing`: loaded the first time it is asked for and
+ * kept (build 214: the game asks for both at startup, and does not start
+ * without them); NULL, said on stderr once, when its description or a
+ * picture does
+ * not load or does not fit (a "size", a "cell" [8, 8], an "across" and
+ * "cells" that fit the size, a "palette" of sixteen colours, a frame "1"
+ * with its "file" and "entries" beside it, each of the size, the entries
+ * 0-15). A mod's thing it refuses is set aside and the game's own read in
+ * its place (docs/mods.md, "When a mod is refused"). */
+const CellSheet *art_window_sheet(const char *thing);
+void art_windows_free(void);
+
+/* (build 211) Frame `frame` of the sprite thing at `path` ("<kind>/<thing>",
+ * a thing no index names: the title's text, "objects/title_text"), by the
+ * game's frame numbers, as art_object_frame gives an object's: `line` the
+ * colours the line it is drawn in holds (video_line_colours), `*made` the
+ * colours it was made in; a line not holding them (a palette mod) counted
+ * with art_colour_misses and drawn through the entry map in the line's.
+ * Loaded the first time it is asked for and kept; NULL when it does not
+ * load (said once). */
+const Picture *art_thing_frame(const char *path, int frame, const Rgb8 *line,
+                               const Rgb8 **made);
+
+/* (build 214) That thing read now, at startup (after art_sprites_load,
+ * which forgets them): false when it does not load, said once. */
+bool art_thing_load(const char *path);
 
 /* (build 196) How many times art_object_frame found an object's things
  * and none in the colours its line held: the run's count, for the

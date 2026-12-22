@@ -210,7 +210,7 @@ def main():
         print(f"{len(routes)} routes in {out / 'routes'}")
         return 0
 
-    frames = differ = failed = level_pixels = covered = from_tiles = 0
+    frames = differ = failed = level_pixels = no_sheet = 0
     whole = {}
     for name, first, report in jobs.ordered(
             run_route, [(n, str(out)) for n, _ in routes], args.jobs):
@@ -225,12 +225,11 @@ def main():
         m = re.search(r"(\d+) pixels from level sheets", head)
         if m:
             level_pixels += int(m.group(1))
-        m = re.search(r"(\d+) frames covered over tiles not their sheets'",
-                      head)
-        if m:
-            covered += int(m.group(1))
-        m = re.search(r"(\d+) level pixels from tiles", head)
-        from_tiles += int(m.group(1)) if m else 1
+        # (build 208) No tiles under a level: build 207's frames covered
+        # over tiles not their sheets' and level pixels from tiles are
+        # gone, and a block with no sheet draws nothing.
+        m = re.search(r"(\d+) level pixels with no sheet", head)
+        no_sheet += int(m.group(1)) if m else 1
         blocks = next((x for x in lines[1:]
                        if x.startswith("level blocks:")), "level blocks:")
         for thing, frame, n, total in BLOCKS_RE.findall(blocks):
@@ -253,7 +252,7 @@ def main():
                 short.append(f"{key[0]} {key[1]}: {whole.get(key, 0)} of "
                              f"{need[key]} blocks on screen whole")
     unknown = sorted(f"{k[0]} {k[1]}" for k in set(whole) - set(need))
-    ok = (failed == 0 and differ == 0 and from_tiles == 0 and not short
+    ok = (failed == 0 and differ == 0 and no_sheet == 0 and not short
           and not unknown)
     for s in short:
         print(f"    short: {s}")
@@ -262,10 +261,9 @@ def main():
     done = sum(1 for k in need if whole.get(k, 0) == need[k])
     print(f"{'SAME' if ok else 'DIFF'}: {len(routes)} routes ({failed} "
           f"failed), {frames} frames composed both ways, {differ} differ; "
-          f"{level_pixels} pixels from level sheets; {covered} frames "
-          f"covered over tiles not their sheets'; {from_tiles} level pixels "
-          f"from tiles; {done} of the {len(need)} sheets with every block "
-          f"on screen whole ({sum(need.values())} blocks)")
+          f"{level_pixels} pixels from level sheets; {no_sheet} level "
+          f"pixels with no sheet; {done} of the {len(need)} sheets with "
+          f"every block on screen whole ({sum(need.values())} blocks)")
     if not args.keep:
         shutil.rmtree(out / "route_out", ignore_errors=True)
     return 0 if ok else 1

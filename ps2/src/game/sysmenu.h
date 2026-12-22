@@ -3,7 +3,6 @@
 
 #include "../core/crt.h"
 #include "../core/palette.h"
-#include "../core/tileset.h"
 #include "../core/video.h"
 #include "../platform/platform.h"
 #include "rumble.h"
@@ -25,8 +24,8 @@
  * The window is drawn in the window colours (PalettePtrs entry 2, line 0)
  * through the framebuffer's own overlay line (video.h), so it reads the
  * same on every screen and never changes the colour of anything the game
- * drew -- the game's palette is not touched. The font is placed at a tile
- * base no screen uses for art. */
+ * drew -- the game's palette is not touched. (build 214) Its cells are the
+ * font's sheet's parts, as the game's windows' are. */
 
 
 typedef enum {
@@ -368,7 +367,8 @@ int  sysmenu_audio_synth_playing(const SysMenu *m);
  * plane: on the map the planes carry the
  * camera's pixel scroll and the lamp, a sprite, would not, so the two
  * drifted apart by whatever the scroll was when the menu opened. The
- * frame is scroll-free and drawn last. `font` is FontsIconsArt. */
-void sysmenu_overlay(const SysMenu *m, Framebuffer *fb, const TileSet *font);
+ * frame is scroll-free and drawn last. `font` is the windows' font's sheet
+ * (art_window_sheet("font")). */
+void sysmenu_overlay(const SysMenu *m, Framebuffer *fb, const CellSheet *font);
 
 #endif /* PS2_SYSMENU_H */

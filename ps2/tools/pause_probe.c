@@ -160,7 +160,7 @@ int main(int argc, char **argv)
     }
 
     assetfs_preload("assets/manifest.txt");
-    video_init(&video, NULL);
+    video_init(&video);
     if (!game_init(&game, &video)) {
         return 1;
     }

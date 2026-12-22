@@ -7,6 +7,7 @@
 #     PROOF_COLOUR=1 tools/proofs/proof.sh NAME [JOBS]   # (142a) + colour_check
 #                                     # (200) + sprite_things_check
 #                                     # (207) + level_sheets_check
+#                                     # (212) + window_parts_check
 #     python3 tools/proofs/compare.py /tmp/proofs/OLD /tmp/proofs/NAME
 #
 # From the tree's top or anywhere: the tree is found from this script's
@@ -14,6 +15,14 @@
 # Builds the plain targets first. The routes run in the tree (each clears
 # only its own route_out/<name>/); main.c's headless runs and boss_trials
 # run in /tmp/ps2_proof, a copy with no saves/.
+#
+# (build 212) After the build the stages are three chains that share no
+# file: the routes with what reads them (colour_check, sprite_things_check);
+# the sheets' checks and the CRT's; and the runs in the copy. They run side
+# by side where the machine has the threads for all three (3 x JOBS), one
+# after another where it has not or under PROOF_SERIAL=1. The files are the
+# same either way: every stage writes its own, and the runners give the
+# same output at any job count.
 set -u
 NAME=${1:?name}
 JOBS=${2:-$(nproc 2>/dev/null || echo 4)}
@@ -21,8 +30,9 @@ T="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 P=/tmp/proofs/$NAME
 S=/tmp/ps2_proof
 rm -rf "$P"; mkdir -p "$P"
-TIMES=/tmp/proofs/$NAME.times; : > "$TIMES"
-stamp() { echo "$1 $EPOCHREALTIME" >> "$TIMES"; }
+TIMES=/tmp/proofs/$NAME.times; rm -f "$TIMES".*; : > "$TIMES"
+CHAIN=""        # (212) each chain stamps a file of its own: $TIMES.CHAIN
+stamp() { echo "$1 $EPOCHREALTIME" >> "$TIMES$CHAIN"; }
 stamp start
 cd "$T" || exit 1
 
@@ -33,6 +43,8 @@ X=""
 stamp built
 grep -E "warning|error" "$P/build.log" > "$P/build_warnings.txt"
 
+chain_routes() {
+CHAIN=.routes; stamp start
 # Routes: PASS lines in route order, then every file they wrote by checksum.
 # (build 114) `make -j routes` (route_probe was built just above); each
 # route's PASS line is its summary.txt's first.
@@ -82,6 +94,12 @@ if [ "${PROOF_COLOUR:-0}" = 1 ]; then
         > "$P/sprite_things.txt"
     rm -rf "/tmp/proofs/$NAME.things"
     stamp sprite_things
+fi
+}
+
+chain_sheets() {
+CHAIN=.sheets; stamp start
+if [ "${PROOF_COLOUR:-0}" = 1 ]; then
     # (build 207) Every block of every level sheet drawn from its sheet:
     # tools/level_sheets_check.py's own routes (each sheet's blocks laid
     # out as the sheet is, on a level of its thing) under the colour
@@ -91,10 +109,22 @@ if [ "${PROOF_COLOUR:-0}" = 1 ]; then
     python3 tools/level_sheets_check.py --jobs "$JOBS" \
         --out "/tmp/proofs/$NAME.sheets" > "$P/level_sheets_full.txt" 2>&1
     tail -1 "$P/level_sheets_full.txt" | sed -E \
-        's/^(SAME|DIFF): [0-9]+ routes \(([0-9]+) failed\), [0-9]+ frames composed both ways, ([0-9]+) differ;.* ([0-9]+) level pixels from tiles; ([0-9]+) of the ([0-9]+) sheets.*/\1: \2 routes failed, \3 frames differ, \4 level pixels from tiles, \5 of \6 sheets whole/' \
+        's/^(SAME|DIFF): [0-9]+ routes \(([0-9]+) failed\), [0-9]+ frames composed both ways, ([0-9]+) differ;.* ([0-9]+) level pixels with no sheet; ([0-9]+) of the ([0-9]+) sheets.*/\1: \2 routes failed, \3 frames differ, \4 level pixels with no sheet, \5 of \6 sheets whole/' \
         > "$P/level_sheets.txt"
     rm -rf "/tmp/proofs/$NAME.sheets"
     stamp level_sheets
+    # (build 212) Every part of the windows' sheets on every screen that
+    # shows windows, and the title's text: tools/window_parts_check.py's
+    # own routes under the colour check. window_parts.txt is the verdict
+    # alone; the full output carries each of its routes' colour hash.
+    rm -rf "/tmp/proofs/$NAME.parts"
+    python3 tools/window_parts_check.py --jobs "$JOBS" \
+        --out "/tmp/proofs/$NAME.parts" > "$P/window_parts_full.txt" 2>&1
+    tail -1 "$P/window_parts_full.txt" | sed -E \
+        's/^(SAME|DIFF): [0-9]+ routes \(([0-9]+) failed\), [0-9]+ frames composed both ways, ([0-9]+) differ;.* ([0-9]+) window pixels with no sheet; ([0-9]+) of the ([0-9]+) views[^;]*; ([0-9]+) of the ([0-9]+) faces.*/\1: \2 routes failed, \3 frames differ, \4 window pixels with no sheet, \5 of \6 views whole, \7 of \8 faces right/' \
+        > "$P/window_parts.txt"
+    rm -rf "/tmp/proofs/$NAME.parts"
+    stamp window_parts
 fi
 make crt_check 2>&1 | tail -1 > "$P/crt_check.txt"
 make crt_sim_check 2>&1 | tail -1 > "$P/crt_sim_check.txt"
@@ -103,9 +133,13 @@ make crt_sim_check 2>&1 | tail -1 > "$P/crt_sim_check.txt"
     > "$P/patches_check.txt"
 
 stamp crt_patches
+}
+
+chain_copy() {
+CHAIN=.copy; stamp start
 rm -rf "$S"; mkdir -p "$S"
 cp -r assets tools routes "$S/"; cp "ps2_headless$X" "route_probe$X" "$S/"
-cd "$S" || exit 1
+cd "$S" || return 1
 stamp copied
 python3 tools/audio_level_check.py 2>&1 | tail -1 > "$P/audio_check.txt"
 stamp audio_check
@@ -123,10 +157,33 @@ python3 tools/mods_check.py --jobs "$JOBS" > "$P/mods_check.txt" 2>&1
 stamp mods_check
 cp route_out/boss_trials_dark_force.json route_out/boss_trials_dark_force.md "$P/"
 test ! -e saves || echo "WARNING: something wrote $S/saves"
+}
 
-awk 'NR > 1 { printf "%-14s %6.1f s\n", $1, $2 - p }
-     { p = $2; if (NR == 1) { s = $2 } }
-     END { printf "%-14s %6.1f s\n", "total", p - s }' "$TIMES" > "$TIMES.txt"
+# (build 212) Each chain in a shell of its own (its CHAIN, its folder).
+if [ "${PROOF_SERIAL:-0}" != 1 ] \
+   && [ $((3 * JOBS)) -le "$(nproc 2>/dev/null || echo 1)" ]; then
+    HOW="side by side"
+    (chain_routes) &
+    (chain_sheets) &
+    (chain_copy) &
+    wait
+else
+    HOW="one after another"
+    (chain_routes)
+    (chain_sheets)
+    (chain_copy)
+fi
+stamp end
+
+# Each stage's seconds, chain by chain, then the whole run's by the clock.
+for f in "$TIMES" "$TIMES.routes" "$TIMES.sheets" "$TIMES.copy"; do
+    awk 'NR > 1 && $1 != "end" { printf "%-14s %6.1f s\n", $1, $2 - p }
+         { p = $2 }' "$f"
+done > "$TIMES.txt"
+awk -v how="$HOW" 'NR == 1 { s = $2 } { p = $2 }
+     END { printf "%-14s %6.1f s (the chains %s)\n", "total", p - s, how }' \
+    "$TIMES" >> "$TIMES.txt"
+rm -f "$TIMES.routes" "$TIMES.sheets" "$TIMES.copy"
 cd "$P"
 echo "$NAME: $(grep -c '^PASS' routes_pass.txt) PASS of $(wc -l < routes_pass.txt) routes," \
      "$(wc -l < routes_files.sha) files; crt $(cat crt_check.txt);" \
@@ -143,5 +200,8 @@ if [ -f sprite_things.txt ]; then
 fi
 if [ -f level_sheets.txt ]; then
     echo "level sheets: $(cat level_sheets.txt)"
+fi
+if [ -f window_parts.txt ]; then
+    echo "window parts: $(cat window_parts.txt)"
 fi
 sha256sum attract.wav boss_trials_dark_force.json

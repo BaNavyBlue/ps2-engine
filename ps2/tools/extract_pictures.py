@@ -89,6 +89,24 @@ drawn):
 A thing whose level has a tile animation has the three a frame of it,
 <thing>_<n>*.png, keyed by the frame's number (motavia_outside, the sea;
 underwater_passage).
+
+(build 210) The windows and the font (asset_format.md, "Windows and the
+font"), the art the windows and three other things draw from (windows_
+pictures says how each is drawn):
+  windows/font/font.json           the description: the sheet's size, the
+                                   cells and how many across, a name for
+                                   each cell, the lines it is drawn in, the
+                                   entry the game over and the ending
+                                   clear, the 16 colours
+  windows/font/font.png            FontsIconsArt, a cell a part, 16 across,
+                                   a part's cell its number, RGBA
+  windows/font/font_entries.png    each pixel's palette entry, 0 where
+                                   nothing is drawn; its PNG palette the
+                                   16 colours
+  windows/credits_letters/         the same for the ending's 26 capitals
+  objects/title_text/              the title's text object, a sprite thing
+                                   as step 3's: frame 0 the copyright line,
+                                   frame 1 PUSH START BUTTON
 """
 
 import argparse
@@ -1557,6 +1575,196 @@ def level_pictures(a, da, out, ptrs, problems):
     return len(pairs), notes
 
 
+# ---- (build 210) Windows and the font: asset_format.md's step 5, its
+# extractor. After build 208 the game draws from the tile pool only what
+# build 209's survey found there: the font, the ending's credits letters,
+# the title's text object and the proportional languages' runs (which are
+# drawn from the font's cells and the language's own face). The first
+# three become pictures here, and since build 214 the game reads nothing
+# else for them.
+#
+# The font is FontsIconsArt, which every screen with a window puts at tile
+# $500 (on the field, in battle, on the title, the game over and the
+# ending): 192 cells, every window map byte and every text code a number
+# into the one set -- frame parts, icons and letters mixed in a row -- so
+# one sheet, laid out as the game numbers its parts, 16 across, a part's
+# cell its number. Drawn in line 0 alone and never flipped; line 0 is the
+# same on the field, the title, the game over and the ending (field_common's
+# and title_screen's first lines), and differs in battle (entry 0 $200,
+# entry 6 $444), so the sheet is made in the field's line 0 and its entry
+# map says each pixel's entry, the sprites' rule drawing it in battle's.
+# On the game over and the ending the game places it with entry 11, the
+# fill, made 0 (DrawArtTiles2, ps2.asm:12320): the text sits on the
+# picture with no box ("cleared_entry").
+#
+# The credits letters (loc_B6C2C, EndingCreditsLettersArt) are the
+# ending's alone, put over the font's first 26 tiles: the capitals A-Z,
+# drawn in line 0 for a capital and in line 1 for a lower-case letter
+# (the same capital, entry 1 of line 1 made $A44 by the ending), in the
+# title's palette, which the ending loads. Their one entry is 1.
+#
+# The title's text (Obj_CopyrightText, ps2.asm:8116, and
+# Obj_PushStartButton, 8074) is two objects on one map, loc_6D75A, tile
+# word $2300: title_copyright_art at $300 in line 1 of the title's
+# palette, frame 0 the copyright line, frame 1 PUSH START BUTTON. A sprite
+# thing as step 3's, objects/title_text.
+
+FONT_ART = "FontsIconsArt"
+FONT_CLEARED_ENTRY = 11             # DrawArtTiles2: the fill
+CREDITS_ART = "EndingCreditsLettersArt"
+TITLE_SCREEN = 0x01                 # PalettePtrs: Pal_TitleScr
+TITLE_TEXT_ART = ("title_copyright_art", 0x300)
+TITLE_TEXT_MAP = "loc_6D75A"
+SHEET_ACROSS = 16
+KATAKANA = ["mo", "ya", "yu", "yo", "ra", "ri", "ru", "re", "ro", "wa",
+            "wo", "n", "small_a", "small_i"]
+KATAKANA_LATE = ["small_e", "small_o", "small_tsu", "small_ya",
+                 "small_yu", "small_yo", "long_vowel"]
+
+
+def font_names():
+    """A name for each of the font's 192 cells, by its number: what the
+    game draws it for where it draws it -- the window charset's characters
+    (ps2.asm:25824, 'A' $27) by themselves -- and what it shows where the
+    game never draws it (the Japanese cartridge's katakana and the copies
+    the US font kept)."""
+    names = [None] * 192
+
+    def put(first, seq):
+        for i, n in enumerate(seq):
+            if names[first + i] is not None:
+                raise ValueError(f"font cell {first + i:#x} named twice")
+            names[first + i] = n
+
+    # WinArt_BattleEmptySpots: the battle's empty party place, 4x4
+    put(0x00, [f"empty_place_{i}" for i in range(16)])
+    put(0x10, ["B_wide", "C_wide"])
+    # loc_114DA: the battle commands' 2x2 icons (WinArt_BattleCommands)
+    for i, command in enumerate(("attack", "technique", "item", "defend")):
+        put(0x12 + 4 * i, [f"{command}_icon_{k}" for k in range(4)])
+    # Map_Cursor_Triangle's 2x2 sprite, its tiles down its columns
+    put(0x22, [f"triangle_{k}" for k in range(4)])
+    put(0x26, ["fill"])                 # the space; the name entry's cursor
+    put(0x27, [chr(ord("A") + i) for i in range(26)])
+    put(0x41, [chr(ord("a") + i) for i in range(26)])
+    put(0x5B, [",", ".", ";", "\"", "?", "!", "'", "-", "ellipsis_dot",
+               "/", "down_triangle", "lamp_housing_left_2",
+               "lamp_housing_right_2", "lamp_left_2", "lamp_right_2"])
+    # loc_114EA: the battle's status marks over the HP and TP labels
+    put(0x6A, ["asleep_0", "asleep_1", "paralysed_0", "paralysed_1",
+               "poisoned_0", "poisoned_1", "dead_0", "dead_1",
+               "poisoned_2", "poisoned_3", "dead_2", "dead_3"])
+    put(0x76, [chr(ord("0") + i) for i in range(10)])
+    put(0x80, [":"])
+    put(0x81, [f"katakana_{k}" for k in KATAKANA])
+    put(0x8F, ["frame_top_dakuten"])
+    put(0x90, [f"katakana_{k}" for k in KATAKANA_LATE])
+    # the number printers' digits ($97 + the digit: loc_1135A, loc_9746)
+    # and the windows' labels (NEXT, HP, TP, LV; label_E the equipped mark)
+    put(0x97, [f"number_{i}" for i in range(10)])
+    put(0xA1, [f"label_{c}" for c in "ADEHLMNOPSTVWXY"])
+    put(0xB0, ["corner_bracket_open", "corner_bracket_close", "slash_2",
+               "down_triangle_2", "lamp_housing_left", "lamp_housing_right",
+               "lamp_left", "lamp_right", "frame_top_left", "frame_top",
+               "frame_top_right", "frame_left", "frame_right",
+               "frame_bottom_left", "frame_bottom", "frame_bottom_right"])
+    if None in names:
+        raise ValueError(f"font cell {names.index(None):#x} has no name")
+    return names
+
+
+def cell_sheet(tiles, colours, across):
+    """Tiles laid out `across` a row, a tile a cell, in `colours` (16):
+    (w, h, RGBA, entry map), pixel 0 transparent and entry 0."""
+    rows = (len(tiles) + across - 1) // across
+    w, h = across * 8, rows * 8
+    rgba = bytearray(w * h * 4)
+    entries = bytearray(w * h)
+    for n, t in enumerate(tiles):
+        cx, cy = (n % across) * 8, (n // across) * 8
+        for y in range(8):
+            for x in range(8):
+                k = t[y * 8 + x]
+                if k == 0:
+                    continue
+                i = (cy + y) * w + cx + x
+                rgba[i * 4:i * 4 + 4] = bytes(colours[k]) + b"\xff"
+                entries[i] = k
+    return w, h, bytes(rgba), bytes(entries)
+
+
+def write_cell_sheet(out, thing, tiles, colours, names, lines, extra,
+                     source):
+    """windows/<thing>/: the sheet, its entry map and its description."""
+    import ps2png
+    folder = out / "windows" / thing
+    folder.mkdir(parents=True, exist_ok=True)
+    w, h, rgba, entries = cell_sheet(tiles, colours, SHEET_ACROSS)
+    Image.frombytes("RGBA", (w, h), rgba).save(folder / f"{thing}.png")
+    ps2png.write_flat(folder / f"{thing}_entries.png", w, h, entries,
+                      colours)
+    desc = {"thing": thing, "kind": "windows", "size": [w, h],
+            "cell": [8, 8], "cells": len(tiles), "across": SHEET_ACROSS,
+            "names": names, "lines": lines}
+    desc.update(extra)
+    desc["frames"] = {"1": {"file": f"{thing}.png",
+                            "entries": f"{thing}_entries.png"}}
+    desc["palette"] = hex_colours(colours)
+    desc["source"] = source
+    write_json(folder / f"{thing}.json", desc)
+
+
+def windows_pictures(a, da, out, ptrs, problems):
+    """The font, the credits letters and the title's text. Returns how
+    many things."""
+    import extract_npcs
+    field = palette_for_line(a, FIELD_COMMON, ptrs, 0)[0]
+    title = [palette_for_line(a, TITLE_SCREEN, ptrs, line)[0]
+             for line in (0, 1)]
+    if None in field + title[0] + title[1]:
+        problems.append("windows: a palette line is not loaded")
+        return 0
+
+    tiles = da.tiles(FONT_ART)
+    font = [sum(tiles[i], []) for i in range(da.art_count(FONT_ART))]
+    names = font_names()
+    if len(font) != len(names):
+        problems.append(f"font: {len(font)} tiles, {len(names)} names")
+        return 0
+    write_cell_sheet(out, "font", font, field, names, [0],
+                     {"cleared_entry": FONT_CLEARED_ENTRY},
+                     f"{FONT_ART} at tile 0x500, line 0 of PalettePtrs "
+                     f"{FIELD_COMMON} (field_common); entry "
+                     f"{FONT_CLEARED_ENTRY} cleared on the game over and "
+                     f"the ending (DrawArtTiles2)")
+
+    tiles = da.tiles(CREDITS_ART)
+    letters = [sum(tiles[i], []) for i in range(da.art_count(CREDITS_ART))]
+    if len(letters) != 26:
+        problems.append(f"credits_letters: {len(letters)} tiles, not 26")
+        return 1
+    write_cell_sheet(out, "credits_letters", letters, title[0],
+                     [chr(ord("A") + i) for i in range(26)], [0, 1], {},
+                     f"{CREDITS_ART} (loc_B6C2C) over the font's first 26 "
+                     f"tiles in the ending, line 0 of PalettePtrs "
+                     f"{TITLE_SCREEN} (title_screen); a lower-case letter "
+                     f"the capital in line 1, its entry 1 $A44")
+
+    art, at = TITLE_TEXT_ART
+    pool = art_pool(da, art, at, {})
+    frames = {f: (pieces, title[1]) for f, pieces in
+              enumerate(extract_npcs.parse_mappings(da.rom, TITLE_TEXT_MAP))}
+    if write_sprite_thing(out, "objects", "object", "title_text", frames,
+                          pool, at,
+                          f"ObjID_CopyrightText (frame 0) and "
+                          f"ObjID_PushStartButton5 (frame 1): "
+                          f"{TITLE_TEXT_MAP} over {art} at tile {at:#x}, "
+                          f"line 1 of PalettePtrs {TITLE_SCREEN} "
+                          f"(title_screen)"):
+        problems.append("title_text: tiles no art covers")
+    return 3
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("rom", type=Path, help="the cartridge image")
@@ -1627,6 +1835,10 @@ def main():
     print(f"levels: {sheets} things -> {args.out / 'levels'}")
     for n in level_notes:
         print("  " + n)
+    windows = windows_pictures(a, da, args.out, ptrs, problems)
+    print(f"windows: {windows} things -> {args.out / 'windows'} (the font, "
+          f"the credits letters) and {args.out / 'objects'} (the title's "
+          f"text)")
     for p in problems:
         print("  " + p, file=sys.stderr)
     return 1 if problems else 0

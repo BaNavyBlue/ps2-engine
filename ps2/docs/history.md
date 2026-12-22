@@ -16823,15 +16823,12 @@ macOS; GCC 16 and SDL3 on Linux.
 ## Build 202: lory90's disassembly corrected (2026-12-16)
 
 The owner asked whether the error found in lory90's disassembly had a
-corrected version written. It had none: `PSII_Disasm/` was lory90's
-release as committed in 69fe423, untouched, and the two errors the port
-had found were notes in the tree -- the level constant in
-tools/extract_flag_names.py (build 185), the Neisword comment in Build
-92's section above. His answer, asked whether to correct them in place:
-"I was thinking of re-releasing the fixed version for the community with
-full credit to lory90". This build makes the corrections, and the
-record a re-release needs of every change from lory90's files. The
-release itself waits on him (NOTES' "Next").
+corrected version written. It had none: `PSII_Disasm/` was lory90's release
+as committed in 69fe423, untouched, and the two errors the port had found
+were notes in the tree -- the level constant in tools/extract_flag_names.py
+(build 185), the Neisword comment in Build 92's section above. He wanted
+them corrected in place. This build makes the corrections, and the record
+of every change from lory90's files.
 
 **Three corrections** (PSII_Disasm/CHANGES.txt, new, says each to a
 hacker; every one in place, no line moved):
@@ -17065,11 +17062,9 @@ lines are ex_make's, held above), extract_c_check (no step changed).
 
 ## Build 205: the world maps' block sheets, the extractor (2026-12-17)
 
-The owner: "continue ps2". The re-release waits on his talk with the
-Phantasy Star Cave (NOTES' "Next"), so the queued work: docs/
-asset_format.md's step 4, the world maps, its first build -- the
-extractor, as steps 2 and 3 began (the pictures made and held to the
-tiles before the game draws from them).
+The owner: "continue ps2". The queued work: docs/asset_format.md's step 4,
+the world maps, its first build -- the extractor, as steps 2 and 3 began
+(the pictures made and held to the tiles before the game draws from them).
 
 **What a sheet is.** Build 203's survey settled the facts; this build
 the layout (asset_format.md, "World maps", as built). A thing a level
@@ -17173,12 +17168,11 @@ ps2_extract` (ex_pictures.c).
 
 ## Build 206: the world maps drawn from their block sheets, the tiles still the reference (2026-12-19)
 
-The owner: "continue phantasy star 2". The re-release still waits on
-his talk with the Phantasy Star Cave (NOTES' "Next"), so the queued
-work: docs/asset_format.md's step 4, its second build -- the planes drawn
-from build 205's sheets, the index plane as it was so the routes stay
-byte for byte, the colour from the sheet, and the colour check holding
-every sheet pixel to its tile, as build 195 began step 3's sprites.
+The owner: "continue phantasy star 2". The queued work:
+docs/asset_format.md's step 4, its second build -- the planes drawn from
+build 205's sheets, the index plane as it was so the routes stay byte for
+byte, the colour from the sheet, and the colour check holding every sheet
+pixel to its tile, as build 195 began step 3's sprites.
 
 **The cells.** Every level cell is made in one place, core/level.c's
 level_draw_plane, from the block map and the block's word. A cell could
@@ -17314,16 +17308,13 @@ looked at here in the real window. `make ps2`.
 
 ## Build 207: every block of every level sheet drawn under the colour check (2026-12-19)
 
-The owner: "continue", after asking what was outstanding. The
-re-release still waits on the owner's talk with the Phantasy
-Star Cave, so the queued work: docs/asset_format.md's step 4, its
-third build -- the
-committed check that draws every block of every level sheet the game
-can show, as build 200's sprite_things_check drew every sprite thing,
-before the tiles go. Build 206's colour check held 7.2 billion sheet
-pixels to their tiles over the routes, but from 25 of the 27 sheets
-(no route goes into the blue or the yellow dam), and of those only the
-blocks their maps put on screen.
+The owner: "continue", after asking what was outstanding. The queued
+work: docs/asset_format.md's step 4, its third build -- the committed check
+that draws every block of every level sheet the game can show, as build
+200's sprite_things_check drew every sprite thing, before the tiles go.
+Build 206's colour check held 7.2 billion sheet pixels to their tiles over
+the routes, but from 25 of the 27 sheets (no route goes into the blue or
+the yellow dam), and of those only the blocks their maps put on screen.
 
 **The way, with no route through the game.** NOTES' "Next" proposed it:
 a level of each thing loaded as the game loads it, and its plane laid
@@ -17407,3 +17398,731 @@ Linux: `make -k -j4 Q=0 headless route_probe ps2_extract` on the server
 macOS; GCC 16 on Linux. Nothing under src/extract/ changed. In the game
 nothing changes (the view is the probes' alone); nothing to look at in
 the window. `make route_probe` (and `make` for the rest).
+
+## Build 208: the loader out -- the world maps drawn from their sheets alone (2026-12-20)
+
+The owner: "continue phantasy star 2". The queued work:
+docs/asset_format.md's step 4, its last part -- the level's art no longer
+placed in the tile pool, as build 201 took the sprites' out. Since build
+206 every level cell was drawn from its sheet with the tile beneath it as
+the reference, and since 207 every block of all 27 sheets had been held to
+its tiles under the colour check (3,083 blocks; the routes' 7.2 billion
+pixels besides).
+
+**The compositor** (src/core/video.c, video.h). sheet_pixel no longer
+reads a tile: the sheet's alpha says where a level's cell draws, and its
+entry map gives each pixel's index, line * 16 + entry -- by builds
+206-207's check the tile's line and index wherever the screen shows
+anything. Unlike a sprite frame's pixel (201's `FB_PIC_FRAME`), a sheet
+pixel is not marked in the picture plane: the palette path draws it
+through the live palette from the entry map, which is the sheet in its
+palette's colours, so the colour check (fb_colour_differs) still holds
+every sheet pixel's colour to its entry map's on every tick, and a route
+shot of a level stays an indexed PNG -- the proof below could ask for
+every route file byte for byte. (The notes had proposed marking them,
+as 201 did the sprites'; this keeps the stronger check and the files.)
+A block's cell with no sheet named draws nothing (it was drawn from its
+tile), counted as Framebuffer's `level_no_sheet`. The strays
+(`level_strays`), `level_tile_pixels` and video_covered went with the
+tiles.
+
+**The loaders out** (src/game/game.c): load_level reads the tileset's
+blocks and not its art (the record's `tiles`, which the round trip still
+packs into the cartridge); enter_level and enter_level_walk place only
+the font; level_mist sets only the mist's colour (line 1 entry 7, $ECA,
+which the sheets of tilesets 1, 3 and 6 were made in); level_noah_stars
+is gone (the stars are `noah`'s blocks 69 and 70); the tile animations
+keep loc_118F4's timing and the frame it would put up
+(`g_tile_anim_shown`, the sheet the planes are drawn from), counting
+level_anims.json's frames instead of loading their tiles. The tile pool
+keeps the font, the copyright line, the credits' letters and the
+windows' text (step 5). assets/tiles' `tileset_*.png`, `level_mist.png`,
+`level_noah_stars.png` and `anim_*.png` stay in the tree for the tools
+(the extractors write them, the round trip packs them back); the game
+reads none of them now.
+
+**The checks.** route_probe's report drops `N frames covered over tiles
+not their sheets'` and turns `N level pixels from tiles` into `N level
+pixels with no sheet`; colour_check.py totals it, level_sheets_check.py
+passes only at 0, and proof.sh's level_sheets.txt says it. tools/
+level_probe draws its frame from the level's sheet (frame 0 on a level
+with a tile animation, 1 otherwise), linking art.c. mods_check's new
+case, `level_tiles_painted`: Motavia's tileset sheet and its sea's two
+frames with every index but 0 moved on 7 in its 1-15, the crawl drawn
+the palette's way (PS2_DRAW=palette) -- the same last frame and sound as
+with no mods drawn so: the game does not read them. On build 207's game
+(built from its commit in a scratch folder) the same case fails: the
+last frame changed (the crawl's land and sea drawn from the painted
+tiles' indices), the sound the same.
+
+**Proof**, in two stages as 201's, this machine, 4 jobs,
+PROOF_COLOUR=1:
+
+* A, the compositor and the checks alone, every loader still in (a
+  scratch copy of the tree): b208a against b207 -- 174 PASS, every route
+  file (824 of 824) byte for byte, every colour hash (174 of 174), the
+  sprite things' (101 of 101) and the level sheets' (24 of 24), the
+  attract WAV, the Dark Force trial, crt 27, crt_sim 40, patches 14,
+  audio, probe 8, mods_check 31, no build warning; the colour check SAME
+  (286,973 frames and 435 shots drawn both ways, 0 differ;
+  7,242,812,278 pixels from 25 sheets in 76,488 frames, 0 with no
+  sheet); sprite things SAME, 211 of 219; level sheets SAME, 27 of 27.
+  compare.py's one DIFF is level_sheets.txt, whose counter was renamed
+  (`0 level pixels with no sheet` for `0 level pixels from tiles`).
+  The eight routes through the covered frames and the erase (noah_stars,
+  passage_first_water, gum_way_out, map_wipeout, rumble_floor,
+  paseo_shop, dam_escapipe, ending) gave build 207's hashes first.
+* B, the loaders out, in the tree: b208b against b208a -- 174 PASS,
+  every route file (824 of 824) byte for byte, every colour hash (174 of
+  174), the sprite things' (101 of 101) and the level sheets' (24 of
+  24), the attract WAV, the Dark Force trial, crt 27, crt_sim 40,
+  patches 14, audio, no build warning; the colour check SAME with the
+  same counts (286,973 frames, 435 shots, 0 differ; 7,242,812,278 sheet
+  pixels, 0 with no sheet); sprite things SAME, 211 of 219; level
+  sheets SAME, 27 of 27. compare.py's DIFFs: mods_check.txt, 32 ok for
+  31 (the new case), and probe_check.txt, whose missing_asset case
+  timed out at 120 s with the other seven ok. Not this build's: build
+  207's game and stage A's ran into the same timeout on the copy then,
+  with the machine at 100% under another session's 31 processes, and
+  run without a timeout stage B's took 273 s to exit 2 -- game_init
+  opens every file the manifest names, 8,300 in a copy just written,
+  each scanned on its first open. Its timeout is now 600 s
+  (tools/probe_check.py); the case from the tree then: ok (exit 2, the
+  message, the file named in the log), 152 s, under the same load. The
+  whole set 1,760 s at 4 jobs (mods_check 571 s of it, under that load).
+
+**Shown to catch** (a scratch copy of assets/, tools/ and routes/ with
+this build's route_probe; the tree's files untouched), now that the
+sheet is all that draws: one pixel of `noah`'s block 0 with its red
+inverted in the sheet: level_sheets_check's noah route DIFF, 128 of
+278 frames, the first `(0,0) index 33 palette #5774FF colour plane
+#A874FF`; the same pixel's entry moved to the next in its line in the
+entry map (33 to 34): DIFF, 128 frames, the first `(0,0) index 34
+palette #FFCEFF colour plane #5774FF`. Restored, SAME.
+
+`make -j8 headless route_probe level_probe` and the window's `make ps2`
+build with no warning. Linux: `make -k -j4 Q=0 headless route_probe
+ps2_extract level_probe` on the server (GCC 13,
+`-Werror=implicit-function-declaration`) clean. Not compiled: macOS;
+GCC 16 on Linux. Nothing under src/extract/ changed. In the game
+nothing should change (every route file and colour hash the same); the
+window was not looked at: The owner's eye on a walk, a crawl through
+the sea and Noah's stars would settle it. `make` (and `make
+route_probe level_probe` for the tools).
+
+## Build 209: what is still drawn from tiles, surveyed (2026-12-21)
+
+The owner: "continue phantasy star 2". The queued work:
+docs/asset_format.md's step 5, windows and the font, its first build -- the
+survey of what draws from what, as build 203 began step 4.
+
+**The count.** The compositor counts every pixel it still takes from
+the tile pool: a plane cell's tile with no picture bound over it, no
+frame (Cell's `art`) and no level block, or a sprite's with no frame
+(video.c's `tile_seen`, called beside put_pixel in draw_plane's and
+draw_sprite's tile paths; the Framebuffer's `tile_pixels`, cleared in
+video_compose). When the caller sets the Framebuffer's `tile_survey` (a
+VideoTileSurvey: per tile, the plane and sprite pixels, the palette
+lines, priorities and flips), it counts by tile too. route_probe sets it
+under `PS2_TILE_SURVEY=1` beside the colour check, one survey a game
+screen, and writes `DIR/<route>.tiles.txt`; colour_check.py, run with
+the variable, ends with a `tiles:` line summing them (docs/harness.md,
+"(build 209)"). Off, nothing is counted by tile, and no route file or
+report changes.
+
+**What it found** (every route, every tick, at this build: 174 PASS,
+286,973 frames, the colour check SAME): 3,735,532,570 pixels from tiles
+in 211,863 frames, from 361 tiles, in 141 routes (33 draw none) -- all
+of them in three ranges of the pool, and four things:
+
+- **The font** (FontsIconsArt at $500-$5BF, 192 tiles): 3,693 million
+  pixels, every window's cells on every screen but the SEGA screen and
+  the title -- the frame, the fill, the letters, the icons -- 4.3
+  million of them from the four sprites made of it (the menus' lamp,
+  the "more" triangle, the name entry's blinking cell and destination
+  mark). Line 0
+  only, never flipped, both priorities (plane B's enemy boxes without
+  it). Line 0 is one palette on the title, the field, the game over and
+  the ending (PALETTE_TITLE_SCREEN's and PALETTE_FIELD_COMMON's first
+  lines are equal) and another in battle (entry 6 $444 where the field
+  has $888, a colour 42 of the font's 192 tiles use), so the font as a
+  picture needs an entry map and the sprites' rule, as the sprites and
+  the level sheets have. Placed with entry 11 cleared on the game over
+  (1.9 million) and the ending (3.0 million); the game over's erase
+  takes its places from every tile below $5C0, the font's among them.
+- **The credits letters** (loc_B6C2C, over the font's first 26 tiles on
+  the ending): 5.1 million, lines 0 and 1 (the lower case is the same
+  capital in line 1).
+- **The title's text object** (title_copyright_art at $300): 2.1 million,
+  sprites in line 1, the copyright line and PUSH START BUTTON.
+- **The text pool** ($800, 1,024 tiles): 35.4 million, the
+  proportional languages' runs in the 23 `lang_*` routes, each tile the
+  paper copied from the font's cells with the face's glyph marks in
+  entry 1.
+
+Nothing of a level, a sprite or a scene is drawn from a tile any more:
+builds 201 and 208 left nothing behind. docs/asset_format.md, "Each
+kind", Windows and the font, "As surveyed (build 209)", has the facts
+and the layout the next builds propose: kind `windows`, the font one
+sheet laid out by its parts' numbers (`assets/art/windows/font/`, a
+JSON naming each cell), the credits letters the same, the title's text
+object a sprite thing (`objects/title_text`), each cell and sprite
+naming its sheet and part; the text pool's runs drawn from the font's
+parts and the faces' glyphs last; then the loader out, the survey's
+count 0.
+
+**Proof** (b209 against b208b, this machine, 4 jobs, PROOF_COLOUR=1;
+the tree was build 208's at the session's start, so b208b is the
+baseline): 174 PASS, 824 route files byte for byte, every route's colour
+hash (174 of 174), sprite things' 101 of 101, level sheets' 24 of 24,
+the attract WAV, the Dark Force trial, crt 27, crt_sim 40, patches 14,
+audio, mods_check 32, colour, sprite_things and level_sheets SAME, no
+build warning -- each b208b's. compare.py's one DIFF is probe_check.txt:
+b208b's was build 208's timeout under another session's load (its
+traceback); b209's is 8 of 8 PASS, b208a's file to the byte. 601 s.
+The survey's own run (colour_check.py with `PS2_TILE_SURVEY=1`, 4 jobs)
+printed every route's colour line as the proof's run without it, all
+175 lines the same.
+
+Linux: `make -k -j4 Q=0 headless route_probe ps2_extract` with
+`-Werror=implicit-function-declaration` on the server (GCC 13.3) clean,
+no warning. Not compiled: macOS; GCC 16 on Linux; SDL3 on Linux. Nothing
+for the window: the game draws as before. `make route_probe` (and every
+target, video.c being in all of them).
+
+## Build 210: the windows and the font, the extractor (2026-12-21)
+
+The owner: "continue ps2". The queued work: step 5's first item, the
+extractor, as builds 195 and 205 began steps 3 and 4 -- the pictures made
+and held to the tiles before the game draws from them.
+
+**What is made** (docs/asset_format.md, "Each kind", Windows and the
+font, as built 210). Build 209's survey found three things besides the
+text pool still drawn from tiles; each is a picture now:
+
+- `assets/art/windows/font/`, kind `windows`: FontsIconsArt as one
+  sheet, `font.png`, 16 cells across, cell n the part the game numbers
+  n -- every window map byte and text code is a number into the one set,
+  frame parts, icons and letters mixed in a row, so the sheet keeps the
+  numbering. RGBA in line 0's colours as the field loads them (PalettePtrs
+  2), transparent at entry 0; `font_entries.png` each pixel's entry, its
+  PNG palette the 16 colours; `font.json` names every cell, says the
+  lines it is drawn in ([0]) and the entry the game over and the ending
+  clear (`cleared_entry` 11: DrawArtTiles2 makes it 0, so the text sits
+  on the picture with no box).
+- `assets/art/windows/credits_letters/`: the ending's 26 capitals
+  (loc_B6C2C), the same layout, "A"-"Z", lines [0, 1], made in line 0
+  of the title's palette, which the ending loads. Their one entry is 1;
+  a lower-case letter is the capital in line 1, whose entry 1 the ending
+  makes $A44, so the sprites' rule gives it that colour.
+- `assets/art/objects/title_text/`, a sprite thing as step 3's: the
+  title's text object, loc_6D75A's two frames over title_copyright_art
+  at $300 in line 1 of the title's palette -- frame 0 the copyright line
+  (Obj_CopyrightText), frame 1 PUSH START BUTTON (Obj_PushStartButton),
+  136x8, anchor (32, 0), a picture and an entry map a frame.
+
+**The font's names.** Each cell is named for what the game draws it for
+where it draws it, read from the window maps (assets/winart), the code
+that writes font tiles ($85xx words, the number printers), the sprite
+maps on $500 and build 209's survey (which cells any route draws), and
+for what it shows where the game never draws it. The window charset's
+characters are themselves ("A", "z", "0", "?"); the frame
+`frame_top_left` $B8 to `frame_bottom_right` $BF; `fill` $26 (the space
+and the name entry's blinking cell); the menus' lamp (`lamp_housing_left`
+and `_right` $B4-$B5, the cursorbox pair; `lamp_left` and `_right`
+$B6-$B7, the 2x1 sprite); the "more" triangle's 2x2 sprite
+(`triangle_0`-`_3` $22-$25, down its columns); the battle's empty party
+place (`empty_place_0`-`_15` $00-$0F, 4x4); the command icons (loc_114DA:
+attack, technique, item, defend, 2x2 each from $12); the status marks
+over the HP and TP labels (loc_114EA, read in Win_BattleCharStats'
+loc_10946): `asleep_` $6A-$6B (status bit 14, which the sleep technique
+sets: bset #6 of the status's high byte, ps2.asm:4312), `paralysed_`
+$6C-$6D (the low byte, which EnemyTechnique_Paralyze sets), `poisoned_`
+and `dead_` 2x2; the number printers' digits `number_0`-`_9` $97-$A0
+(loc_1135A and loc_9746 write $97 + the digit: the same pictures as the
+charset's "0"-"9" at $76); the windows' label letters `label_A` ...
+`label_Y` $A1-$AF (NEXT, HP, TP, LV; `label_E` the equipped mark);
+`ellipsis_dot` $63 (the scripts' code $47 lands there: three of them in
+"ooops, I fell asleep"). Never drawn by any route and named by no map
+or code: the Japanese cartridge's katakana left in the US font
+(`katakana_mo` $81 ... `katakana_long_vowel` $96), with
+`frame_top_dakuten` $8F among them (the frame's top edge with a voiced
+mark under it, where ゥ would be); copies of other cells (`down_triangle`
+$65 and `_2` $B3, `slash_2` $B2, the second lamp $66-$69); the corner
+brackets $B0-$B1; `B_wide` and `C_wide` $10-$11. The table is
+font_names in extract_pictures.py and ex_pictures.c (a name given twice
+or a cell left unnamed stops both).
+
+**The code.** tools/extract_pictures.py's `windows_pictures` (last in
+main: `cell_sheet`, `write_cell_sheet`, `font_names`; the title's text
+through step 3's `write_sprite_thing`, its map read by extract_npcs'
+`parse_mappings`), and its C twin in src/extract/ex_pictures.c
+(`windows_pictures`, `write_cell_sheet`, `font_names`, `map_frames`).
+11 files, 15 KB, all in the manifest (8,316 files). Nothing under src/
+but src/extract/ changed: the game does not read them yet.
+
+**Held to the tiles** (a scratch script, not kept: the drawing build's
+colour check is the lasting one): the font's entry map is
+assets/tiles/FontsIconsArt.png's indices pixel for pixel, every drawn
+pixel its entry's colour in field_common's line 0 and every transparent
+one entry 0; the credits letters' entry map is
+EndingCreditsLettersArt.png's; each title frame's entries are its pieces
+drawn from title_copyright_art.png where the map puts them, written out
+by hand from loc_6D75A's bytes (330 and 495 pixels), 0 differ.
+
+**Checks.** tools/extract_c_check.py PASS, all 21 steps in C: 8,255
+files the Python's (8,244 and the 11 new), the whole extraction 0
+differ; asset names current. tools/roundtrip.py PASS: level 1 8,255 of
+8,255 files the same bytes as assets/, level 2's flat pictures 35 of 35
+(the two new entry maps read back as the indices they were written
+from), every other kind as before. tools/rom_left.py exit 0; its
+routines.tsv gains extract_pictures.py in the `tools_cite` of the two
+title objects, DrawArtTiles2 (with ex_pictures.c), loc_9722 and
+loc_1135A. tools/make_assets_c_check.py PASS without a retranslation
+here (20 runs, 108,133 files compared; digests 8,338 of 8,342 the
+Python's, the 4 left unread as they should be).
+
+**Proof** (b210 against b209, this machine, 4 jobs, PROOF_COLOUR=1):
+174 PASS, 824 route files byte for byte, every route's colour hash
+(174 of 174), sprite things' 101 of 101, level sheets' 24 of 24, the
+attract WAV, the Dark Force trial, crt 27, crt_sim 40, patches 14,
+audio, probe_check 8, mods_check 32, colour, sprite_things and
+level_sheets SAME, no build warning -- compare.py exit 0, every file
+b209's. 3,530 s, under another session's 32 processes holding the
+CPU at 100% (b209's took 601 s). The manifest's 11 new files are
+preloaded and read by nothing.
+
+Linux: `make -k -j4 Q=0 headless route_probe ps2_extract` with
+`-Werror=implicit-function-declaration` on the server (GCC 13.3) clean,
+no warning. Not compiled: macOS; GCC 16 on Linux; SDL3 on Linux.
+Nothing for the window: the game draws as before. The pictures can be
+looked at as files (the entry maps in colour). `make ps2_extract`
+(ex_pictures.c).
+
+## Build 211: the windows, the font and the title's text drawn from their pictures, the tiles still the reference (2026-12-21)
+
+The owner: "continue phantasy star 2". The queued work: step 5's first
+item -- what build 210 made drawn where the game draws it, the index plane
+as it was so the routes stay byte for byte, the colour from the pictures,
+and the colour check holding every window pixel to its tile, as build 206
+began the world maps.
+
+**The sheets.** core/art.c's `art_window_sheet(thing)` reads
+`assets/art/windows/<thing>/<thing>.json` and its two PNGs into a
+`CellSheet` (art.h): the description held to the format (a `size`, a
+`cell` of 8 x 8, `across` and `cells` that fit the size, a `palette` of
+16 colours, an optional `cleared_entry` 1-15, the frame "1"), the
+picture and the entry map to its size (the entries below 16), read the
+first time the sheet is named and kept; one it refuses is remembered
+and not read again, and a mod it refuses sets the thing's folder aside
+and the game's own is read (assetfs_mods_refused_under, as the level
+sheets'). `art_windows_free` frees them (called by nothing yet, as
+art_levels_free).
+
+**The cells and the sprites.** A cell or a sprite names its sheet and
+part as a level cell names its block (206): video.h's Cell gains `sheet`
+(two bits: none, VIDEO_SHEET_FONT, VIDEO_SHEET_CREDITS) and `part` (a
+u16), Sprite the same. Made so: window.c's put (the window charset's
+letters and the frame), put_based (a window map's byte whose tile, its
+base added, lands in the $100 places from the font's first, $500 -- the
+font's 192 parts and, past them, nothing; the pictures' and portraits'
+cells elsewhere in the pool name none), push_tile (the lamp $B6, the
+name entry's blinking cell $26 and its mark $5F) and the "more"
+triangle ($22); ui.c's raw cells; game.c's draw_message (the
+message window over a level, the crawl's); ending.c's credits rows (the credits letters' part, the
+tile less $500). A sprite's part k is its part plus the tile's place in
+it, down the columns, as its tiles are.
+
+**Who names the sheets.** Video's `sheets` (with `sheet_clear` and
+`sheet_hidden`) are cleared with the pictures each frame. game_render
+names the font's sheet while the font is placed (`g_font_placed`:
+place_font, the six places that put FontsIconsArt at $500, set it;
+vram_clear unsets it), with its `cleared_entry` cleared after the game
+over's message (tileset_place_clearing, DrawArtTiles2) and the ending
+(ending_enter) placed it so. The ending names the credits letters' sheet
+(ending_render). The game over's erase takes the same pixels from the
+sheet's parts as from the tiles under them: render_gameover hands its
+reveal mask to `sheet_hidden` as it does to `level_hidden` (the font is
+at $500-$5BF, inside the erase's range).
+
+**The pixel.** video.c's `part_pixel`, where draw_plane meets a cell or
+draw_sprite a sprite naming a sheet that is named this frame: the
+sheet's pixel at the part's place, before the cell's or sprite's flip
+(the tile's own place); nothing where it is transparent, where its
+entry is the cleared one, or where the reveal mask has taken it. The
+index plane takes the tile's line and index as before, `pic` 0, so
+every route file stays the same; the colour plane the sprites' rule
+with the entry from the sheet's entry map: the glow where an effect
+lights it, the line's colour where the line does not hold, at that
+entry, the colour the sheet was made in (battle's line 0, whose entry 6
+is $444 where the field's is $888; the credits' lower case in line 1,
+whose entry 1 the ending makes $A44; a palette mod), the sheet's own
+otherwise. A pixel whose sheet entry is not the tile's index, or where
+one draws and the other does not, is counted (Framebuffer's
+`sheet_strays`). A cell naming no sheet, or a sheet not named this
+frame, is drawn from its tile as before.
+
+**The title's text** is a sprite thing (210), drawn as one: art.c's
+`art_thing_frame(path, frame, line, &made)` finds a thing by its path
+(`objects/title_text` is in no sprites.json), loads it once and returns
+the frame with the colours it was made in. game.c's title_text_piece
+draws each of the copyright line's three pieces from frame 0 and each
+of PUSH START BUTTON's fifteen from frame 1, the frame's slice at the
+piece's place in the map (the anchor plus the piece's x), in line 1; a
+piece is drawn from its tiles only if the thing will not load. The
+sheet at $300 is still placed.
+
+**The colour check** (docs/harness.md, "(build 211)"): route_probe adds
+to each report `N pixels from window sheets in F frames (font,
+credits_letters)` and `N window sheet strays`; a tick or a shot with any
+stray fails and the first is named (`N window pixels whose sheet's entry
+is not their tile's index`); colour_check.py totals them. No cover is
+excepted. Its first run, the eight routes that show every kind (ending,
+gameover_message, map_wipeout, paseo_shop, title_under_menu,
+ac_slasher_name, lang_battle, lang_crawl): SAME, 33,078 frames, 0
+differ, 30 shots, 145.4 million pixels from the two sheets in 24,281
+frames, 0 strays, each route's colour hash b210's. With
+PS2_TILE_SURVEY=1 the only pixels left from tiles on them are the text
+pool's (2.55 million in battle cells, 1.43 million on the level), step
+5's later items: none of the font, the credits letters or the copyright
+art.
+
+**PUSH START BUTTON is drawn by no committed route**: the object shows
+only once a button is held on the title (Obj_PushStartButton's own
+quirk), and no route touches the title before it moves on (the survey's
+2.1 million title pixels are 330 a frame, the copyright line alone). A
+scratch route (a press on the title, then 560 ticks past the dissolves,
+three shots in its blink) ran on this build and on build 210's (its
+source from git archive, built in scratch): 1,395 frames, the frame
+drawn in 205 of them, the colours hash $3E0B89F5A33E1B0D on both and
+the three shots byte for byte. Step 5's next item (the committed check
+that draws every part) is where it goes for good.
+
+**Planted** (a scratch copy of assets, tools and routes with this
+build's route_probe): the font's entry map with every entry moved to the
+next (ac_slasher_name 140 of 161 frames differ, the first naming 1,536
+strays; lang_battle 2,317 of 2,339, 13,824); the font's colours
+inverted (the same frames differ); the credits letters' colours inverted
+(the ending, 10,084 of 21,829 frames, from its first credits row); the
+copyright line's frame inverted (title_under_menu's colours hash
+$BA8CBA65890CF0CA to $B441D622529558BE) and PUSH START BUTTON's (the
+scratch route's, $3E0B89F5A33E1B0D to $5D0A6214D21C9B6A). Each caught.
+
+**sprite_things_check** counted the title's text, now drawn from its
+frames by the committed title routes, as a thing "drawn, but not in
+sprites.json" and said DIFF with 0 frames differing (the first proof,
+b211a). It is a thing the game draws by its path, which sprites.json
+does not list: the check's new BY_PATH names it, a thing the routes must
+show like the listed ones, and the check is SAME again, 212 of 220
+things (211 of 219 before).
+
+**mods_check** 34 of 34 (docs/mods.md, "The windows' font as a
+picture"): in the Fire Ants' battle, whose party windows are on screen,
+`font_png_size` (the font's picture 8 x 8: refused, set aside, the
+battle as with no mods) and `font_painted` (the font inverted: taken,
+the last frame changed, the sound the same).
+
+**Left for later** (NOTES' "Next"): the Escape menu (sysmenu.c's
+overlay) blits the font's tiles itself, from the loaded TileSet and not
+the pool, onto the finished frame; the loader out has to give it the
+sheet. The text pool's runs copy the font's paper from its tiles
+(NOTES' "Next").
+
+**Proof** (this machine, 4 jobs, PROOF_COLOUR=1; b211a against b210):
+174 PASS, 824 route files byte for byte (the title's shots were RGB
+already, its photo a picture), every route's colour hash (174 of 174),
+sprite things' 101 of 101, level sheets' 24 of 24, the attract WAV, the
+Dark Force trial, crt, crt_sim, patches 14, audio, probe_check 8, no
+build warning, colour_check and level_sheets SAME. Two files differ:
+mods_check.txt (its two new cases, 34 of 34) and sprite_things.txt (the
+title's text, above; the check rerun after its change: SAME, 212 of
+220, every route's hash as before). The colour check over every route:
+286,973 frames, 0 differ, 435 shots, 0 differ, 3.70 billion pixels from
+the window sheets in 200,152 frames, 0 strays; `objects/title_text`
+among the sprite things (85). 979 s. A second run with the changed
+check (b211) finished after the commit: the same as b210 but those two
+files (sprite_things SAME, 212 of 220), the baseline. With PS2_TILE_SURVEY=1 over every route: 35.4 million
+pixels from tiles in 19,032 frames, 214 tiles, all the text pool's (the
+proportional languages' runs; build 209 counted 3.74 billion): the font,
+the credits letters and the title's text draw none from tiles.
+
+tools/rom_left.py exit 0. Every Windows target (`make all` and the
+probes) builds with no warning. Linux: `make -k -j4 Q=0 headless
+route_probe ps2_extract` with `-Werror=implicit-function-declaration`
+on the server (GCC 13.3) clean, no warning. Not compiled: macOS; SDL3
+on Linux. Nothing for the window to look at: the game shows the same
+pixels (every colour hash the same). `make`.
+
+## Build 212: every part of the windows' sheets drawn by a committed check (2026-12-21)
+
+The owner: "continue phantasy star 2". The queued work: step 5's next
+item -- the committed check that draws every part, as builds 200 and 207
+did the sprites and the world maps, before the tiles go. Build 211's colour
+check held 3.70 billion window pixels to their tiles, but only of the parts
+the routes' windows use, and PUSH START BUTTON was drawn by no committed
+route.
+
+**The view.** `game_debug_parts(g, sheet, line, first)` (game.h, the
+probes' only; the route command `parts SHEET LINE [FIRST]` / `parts
+off`, not a player's): once game_render has drawn whatever screen is on,
+its planes, pictures and sprites are put away and a windows' sheet is
+laid out in their place, 16 parts across as the sheet has them, at the
+left as plane A's cells and at the right as sprites four parts wide. The
+sheets stay as that screen named them for the frame -- the font whole,
+with its fill's entry cleared, or under the game over's erase
+(`sheet_hidden`) -- so each part is drawn exactly as the screen draws its
+own windows, and the game runs on beneath. The font's cells go on past
+its 192 parts to the 256th number, the last a window map's byte reaches
+(WIN_FONT_REACH, window.h's now), which have to draw nothing.
+game_debug_reset clears the view.
+
+**What was drawn.** route_probe under PS2_COLOUR_PARTS=1 keeps each part
+that was on screen whole, as a cell and as a sprite, by game screen,
+palette line and how the sheet was placed, and adds a `window parts:`
+line to the report. Without the variable no report or file changes.
+
+**tools/window_parts_check.py** (docs/harness.md, "(build 212)") writes
+six routes: the font on the field, in a building and on the name entry's
+screen; in a battle, in that palette's line 0, then through all 32 steps
+of the game over's erase and with the fill cleared under its message; on
+the ending (routes/ending.route's way there), parts 26-191, on the first
+epilogue page and under the credits, with the credits letters in line 0
+and in line 1; and the finished title with a button touched. In each view
+a pixel of each entry that differs by screen is held to its colour word:
+1 $EEE, 6 $888 ($444 in battle), 11 $800 (the backdrop where cleared),
+the credits' 1 $EEE, and $A44 in line 1. On the title a drawn pixel of
+each cell of the copyright line and of PUSH START BUTTON has to come from
+the text's frames, and the prompt's place shows the title's picture
+before the press.
+
+**Found by its first run**: on the ending the font's parts 26-31 were
+drawn by the sheet over tiles that were blank (12,096 strays in 16
+frames). The sheet is right. loc_B6C2C decompresses to 26 tiles, which
+the ROM writes at $500-$519, leaving the font's $51A-$51F as they were;
+the port's tile sheet is a PNG filled out to two rows of 16, and
+ending_enter placed its six blank tiles too, over the battle's item icon
+and the top of its defend icon. Nothing on the ending uses them, so no
+frame ever showed it. ending_enter places the 26 letters alone now
+(CREDITS_LETTERS); the check fails before the change and passes after.
+
+**The result**: 6 routes, 13,956 frames, 0 differ, 81,178,101 pixels from
+the two sheets, 0 strays, 9 of 9 views with every part on screen whole
+both ways; about 20 s at 6 jobs. The views were looked at (a shot of each
+kind).
+
+**PUSH START BUTTON held to its tiles**: title_text's commands, without
+the lines that ask for a frame's pixel, run on build 210's route_probe
+(built in scratch from git archive; it drew both lines from the tiles at
+$300) and on this build's: 1,140 frames, the colours hash
+$2799559F5CEF9521 on both, which is the check's own route's.
+
+**proof.sh** runs window_parts_check after level_sheets_check
+(`window_parts.txt`, `window_parts_full.txt`; compare.py compares both),
+and its stages after the build as three chains side by side where the
+machine has threads for them (3 x JOBS), one after another elsewhere or
+under PROOF_SERIAL=1: the routes, colour_check and sprite_things_check;
+the sheets' checks, the CRT's and patches'; and the runs in the scratch
+copy. They share no file.
+
+**Proof** (this machine, 5 jobs, PROOF_COLOUR=1; b212 against b211): 174
+PASS, 824 route files byte for byte, every route's colour hash (174 of
+174), sprite things' 101 of 101, level sheets' 24 of 24, the attract WAV,
+the Dark Force trial, crt 27, crt_sim 40, patches 14, audio, probe_check
+8, mods_check 34, no build warning; the colour check over every route
+286,973 frames, 0 differ, 3.70 billion pixels from the window sheets, 0
+strays. compare.py's one DIFF is window_parts.txt, which b211 has not:
+the new check, SAME, 9 of 9 views, its six hashes the ones its first
+passing run gave. 757 s with the chains side by side, another session
+holding 24 of the 32 threads (b211's took 1,168 s in series at 4 jobs).
+
+tools/rom_left.py exit 0. `make ps2 ps2_extract` and the probes build on
+Windows with no warning. Linux: every file of the headless game,
+route_probe and ps2_extract, then `make -k -j4 Q=0 headless route_probe
+ps2_extract` with `-Werror=implicit-function-declaration` on the server
+(GCC 13.3), clean, no warning. Not compiled: macOS; GCC 16 and SDL3 on
+Linux. Nothing for the window to look at: the game shows the same pixels.
+`make route_probe` (and `make`, ending.c being in the game).
+
+## Build 213: the languages' text drawn from its face, the text pool gone (2026-12-21)
+
+The owner: "continue phanatasy star 2". The queued work: step 5's next
+item -- a proportional language's lines (RETRANSLATED, JAPANESE) drawn from
+the font's parts and the face's glyphs, where each frame had drawn them
+into tiles of a pool (build 163).
+
+**A line of text.** video.h's VideoText is a line: the face (the
+language's own sheet, 256 glyphs), the plane column its left edge is at,
+and its glyphs, each with its own pixel x. The cells it covers name it
+(Cell's `text`) beside the font's part that is their paper. draw_plane
+draws a cell's own part first, as before, and then the ink of the glyphs
+that reach the cell (text_pixel), in the cell's palette line at entry 1,
+the windows' text colour. The pixel's cell work moved out of draw_plane
+into cell_pixel, its branches as they were. lang.c's `lang_text` places
+the glyphs by their advances with his engine's rule (a glyph that would
+cross the end dropped, and all after it), in place of lang_draw and
+lang_draw_upper; window.c's `win_text_put` puts a line down -- the
+windows' runs, a two-row face's marks over the row above, and the crawl's
+lines (game.c's draw_message_run), three copies of the work until now.
+The pool, its reset and its 1,024 tiles past the ROM's 2,048 are gone.
+`Video` is 380 KB larger (a line for everything a frame's windows can
+hold), so main.c and level_probe.c keep theirs off the stack.
+
+**Proved in two stages.** First the drawing alone, every behaviour kept:
+the 24 language routes' colour hashes and their 99 files build 212's, and
+`PS2_TILE_SURVEY=1` 0 pixels from tiles on them (212: 35.4 million, the
+last there were on any route). Then the fix below.
+
+**Found and fixed: the names stood through the game over's erase.** A
+lost battle's windows stay on screen while GameOverScreen (loc_6C54)
+takes the same places from every tile below $5C0, the windows' letters
+among them. The pool's tiles were past that range, so in RETRANSLATED and
+JAPANESE the paper under a name or an order went and its ink stayed,
+"Eusis", "Fight" and "Tactics" lit on the bare floor until the fade took
+them. text_pixel takes the ink with the paper (`sheet_hidden`). The
+Japanese cartridge's letters are the font's own tiles, which its erase
+takes; where the retranslation's engine keeps its glyphs' tiles was not
+looked at (its source is not on this machine), so there the port follows
+the window. Route `lang_gameover_erase`: a pixel of "Fight" and one of
+"Eusis" lit before the loss and gone after the erase; fails on build 212
+(`index 1, $EEA`), passes on 213.
+
+**A painted font reaches the paper.** The pool copied each cell's paper
+from the font's tiles, so a mod's painted font (211) had stock blue
+patches under every language's text. The paper is the font's part now: a
+scratch run of lang_battle with the font inverted shows them on 212 and
+not on 213. The ink stays the window's text colour (docs/mods.md).
+
+**Every glyph** (tools/window_parts_check.py): a route for each language
+with a face of its own, `face_retranslation` and `face_ja`. The view is
+`parts face 0` (game.h's GAME_PARTS_FACE): the 256 glyphs sixteen a line,
+each at its advance after the one before, and the Japanese marks beside
+them. There is no tile to hold them to, so the shot is held pixel for
+pixel to what the script makes of font.png, font_upper.png and lang.json's
+advances. 8 routes, 14,032 frames, 0 differ, 0 strays, 9 of 9 views, 2 of
+2 faces. The views were looked at. route_probe's report ends with the
+pixels a language's glyphs inked and the frames, which colour_check.py
+totals (10.4 million in 19,493 frames).
+
+**The cost.** The first version searched each line from its end for every
+pixel: lang_ending under the colour check took 26.9 s for 212's 20.8. A
+line keeps, by cell, how many glyphs start before the cell's end, and the
+search starts there: 20.2 s against 19.1 run beside it, about 0.1 ms a
+frame on the screen with the most text.
+
+**Proof** (this machine, 8 jobs, PROOF_COLOUR=1; b213b against b212):
+175 PASS, 828 route files, the 824 of build 212 byte for byte and the new
+route's four; the colour hashes of 173 of 212's 174 routes (lang_gameover's
+changed, its dissolve; the new route has its own), sprite things' 101 of 101, level sheets' 24 of 24, window parts' 6 of 6
+and the two faces' new; the attract WAV, the Dark Force trial, crt 27,
+crt_sim 40, patches 14, audio, probe_check 8, mods_check 34, no build
+warning. The colour check over every route: 287,458 frames, 0 differ, 437
+shots, 0 differ, 3.74 billion pixels from the window sheets, 0 strays.
+564 s with the chains side by side. b213, the same run before the glyphs'
+search was made faster, is the same as b213b in every file and hash. With
+PS2_TILE_SURVEY=1 over all 175: 0 pixels from tiles.
+
+tools/rom_left.py exit 0; tools/lang_check.py PASS. Every Windows target
+(`make all` and the probes) builds with no warning. Linux: `make -k -j4 Q=0
+headless route_probe ps2_extract` with
+`-Werror=implicit-function-declaration` on the server (GCC 13.3), clean, no
+warning. Not compiled: macOS; GCC 16 and SDL3 on Linux. For the window: a
+battle lost in RETRANSLATED or JAPANESE, the names going with their
+windows. `make`.
+
+## Build 214: the windows' loader out, and the tile pool with it (2026-12-21)
+
+The owner: "what is next for phantasy star2?" The queued work: step 5's
+last item, as builds 201 (the sprites) and 208 (the levels) did theirs.
+With the font, the credits letters and the title's text out of the tile
+pool nothing is left in it, so the pool is gone too. Everything the game
+draws is a picture now (docs/asset_format.md, "The order", all five steps).
+
+**The compositor** (video.c). part_pixel draws a windows' part from its
+sheet alone: the sheet says where it draws, and the index plane takes its
+entry, line * 16 + entry, which builds 211-213 held to the tile's index on
+every tick. It is not marked in the picture plane, as a level cell's pixel
+is not (208), so the palette path still draws the entry map through the
+live palette and the colour check still holds the sheet's colours to it. A
+part drawn while its sheet is not named draws nothing and is counted
+(`part_no_sheet`), in place of the strays. A cell or a sprite that names no
+picture draws nothing. Gone: `Video.tileset` and video_init's argument,
+tile_pixel, the survey (VideoTileSurvey, PS2_TILE_SURVEY, the `.tiles.txt`
+files).
+
+**The game.** g_vram, the font's, the copyright line's and the credits
+letters' tile sheets, and every placement of them are gone, from game.c,
+ending.c and the battle's three entry points. A screen's start
+(`screen_art_clear`, vram_clear until now) forgets the party's slots and
+the font; `place_font` only says the font is there, and the game over's
+erase is its reveal mask alone. The cells and sprites keep the ROM's tile
+numbers: a scene's picture is bound over its cells by them, and the erase
+takes by them. The font, the credits letters and the title's text are read
+as the game starts (`art_window_sheet`, the new `art_thing_load`), so a
+game without them stops there, as it did without their tiles.
+core/tileset.c is down to its loader, for the languages' faces.
+
+**The Escape menu** drew the font's tiles onto the finished frame itself
+(sysmenu.c). It draws the font's sheet now (`fb_overlay_part`): a part in
+the sheet's own colour while the menu's palette is the sheet's at that
+entry, the menu's otherwise. So a mod's painted font reaches the menu,
+which until 213 stayed blue.
+
+**What the tiles used to prove** is kept as a check of the files:
+window_parts_check.py holds every pixel of the font's 192 parts and the
+credits letters' 26 to the ROM's tile sheets, which the extractors still
+write: the entry map the tile's index, the picture drawn where the index is
+not 0, its colour the entry's. Build 210 did that by a scratch script. In
+copies of the sheets, one entry moved, one colour changed and one pixel
+rubbed out are each found, in both.
+
+**A gap closed in colour_check.py.** Pixels with no sheet are missing from
+both planes alike, so no frame differs for them, and the script printed
+their count without judging it (the levels' since 208, the windows' in this
+build's first stage). With the font's sheet never named, every window gone,
+12 of 12 short routes that look at no window's pixel passed with 0 frames
+differing. Either count fails the run now, and that build is DIFF.
+
+**mods_check** 40 of 40 (34): the three tile sheets broken and not read;
+the font painted under RETRANSLATED's text and in the Escape menu, no pixel
+of the stock fill left; the title's text painted; the credits letters' and
+the title text's pictures the wrong size, refused. `png_not_a_png` and
+`tile_sheet_grid` broke the title's tile sheet, which nothing reads now:
+the font's entry map and RETRANSLATED's face in its place. Run on build
+213's game, three of the new cases fail (the tile sheets, the Escape menu,
+the credits letters), and on 212's those and the painted font under the
+language's text. Its runs share one assets/ now, each with its own mods and
+saves folders: until 214 every run made its own copy of the 8,255 files
+(the proof's stage took 223 s, now 146 with more runs). The results were
+the same 40 either way. probe_check's `missing_asset` leaves out the font's
+picture in place of the title's sheet.
+
+**The probes**: building_probe and intro_probe draw the font's sheet
+(core/art.c in their rules). Their 48 frames and their logs, and
+level_probe's, are build 213's, both run in scratch folders.
+
+**Proof**, in two stages, as 208's. b214a, the compositor and the Escape
+menu alone, every loader still in, against b213b: 175 PASS, 828 route
+files, every colour hash (the routes' 175, sprite things' 101, level
+sheets' 24, window parts' 8), every other result; the one DIFF
+window_parts.txt's wording. b214b, everything, against b213b and b214a (8
+jobs, PROOF_COLOUR=1): the same again, 175 PASS, 828 files byte for byte,
+all 308 colour hashes, the attract WAV, the Dark Force trial, crt 27,
+crt_sim 40, patches 14, audio, probe_check 8, sprite things 212 of 220,
+level sheets 27 of 27, no build warning. The DIFFs are the three result
+files this build changed: mods_check's cases, probe_check's file name,
+window_parts' wording. The colour check over every route: 287,458 frames, 0
+differ, 437 shots, 0 differ, 3.74 billion pixels from the window sheets, 0
+with no sheet. 465 s with the chains side by side (213: 564). The stricter
+colour_check.py came after it, and judged the next run.
+
+**With no tile sheets at all**: a scratch copy with `assets/tiles/` taken
+away, every route under the colour check: 175 PASS, 0 of 287,458 frames
+differ, every colour hash build 213's.
+
+tools/rom_left.py exit 0. tools/lang_check.py PASS, tools/controls_check.py
+PASS (both through the Escape menu). Every Windows target and probe builds
+with no warning. Linux: `make -k -j4 Q=0 headless route_probe ps2_extract
+building_probe intro_probe level_probe menu_probe pause_probe art_dump` on
+the server (GCC 13.3), clean, no warning. Not compiled: macOS; GCC 16 and
+SDL3 on Linux. The window was not looked at: the game shows the same
+pixels, the Escape menu too without a mod. `make`.

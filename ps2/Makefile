@@ -233,17 +233,18 @@ fm_demo: tools/fm_demo.c src/audio/fm.c src/audio/ym3438.c \
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
 # Diagnostic for the level renderer: one frame at an arbitrary camera
-# position, as both a PPM and a raw index plane for diffing.
+# position, as both a PPM and a raw index plane for diffing. (build 208)
+# From the level's sheet (art.c), as the game draws it.
 level_probe: tools/level_probe.c src/core/level.c src/core/video.c \
-             src/core/assetfs.c src/core/json.c \
-             src/core/palette.c src/core/tileset.c src/core/png.c
+             src/core/assetfs.c src/core/json.c src/core/art.c \
+             src/core/palette.c src/core/png.c
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
 # Diagnostic for the window system and the new-game / continue / erase
 # flow: scripted pad, real save files under ./saves, frames as PPM.
 intro_probe: tools/intro_probe.c src/game/window.c src/game/intro_select.c \
              src/game/gamedata.c src/game/lang.c src/core/json.c \
-             src/core/tileset.c \
+             src/core/tileset.c src/core/art.c \
              src/core/assetfs.c \
              src/core/video.c src/core/palette.c src/core/png.c \
              src/core/script.c src/core/winmap.c src/core/tmx.c
@@ -259,7 +260,7 @@ save_resave: tools/save_resave.c src/game/gamedata.c src/game/lang.c \
 # Diagnostic for the buildings: scripted pad through each one.
 building_probe: tools/building_probe.c src/game/window.c src/game/building.c \
             src/game/gamedata.c src/game/lang.c src/core/json.c \
-            src/core/tileset.c \
+            src/core/tileset.c src/core/art.c \
             src/core/assetfs.c src/core/rng.c \
             src/core/video.c src/core/palette.c src/core/png.c \
             src/core/script.c src/core/winmap.c src/core/tmx.c

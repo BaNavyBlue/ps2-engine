@@ -19,13 +19,16 @@
 #include "../core/json.h"
 #include "../core/script.h"
 #include "../core/table.h"
-#include "../core/tileset.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 /* ---- VRAM tile bases, from the load addresses in the screen routines ----
+ *
+ * (build 214) The numbers alone: the art is pictures, and nothing is
+ * placed at them. The cells and sprites keep them as the ROM's, for the
+ * pictures bound over the cells and the game over's erase (video.h).
  *
  * SegaScreen writes SegaLogoArt to $40000000 -> VRAM 0, tile 0 (build
  * 149: the logo is its picture, the art not loaded).
@@ -35,7 +38,6 @@
  * FontsIconsArt to $60000002 -> VRAM $A000, tile $500. */
 #define TILE_COPYRIGHT  0x300
 #define TILE_FONT       0x500
-#define FONT_FILL_COLOUR 11     /* the window fill; DrawArtTiles2 clears it */
 
 /* FadeArtTiles destinations in the title sequence:
  * the figures go to $5C200000 -> VRAM $1C20, tile $E1, 287 tiles;
@@ -65,8 +67,6 @@
 #define SEGA_LOGO_COL 14
 #define SEGA_LOGO_ROW 12
 
-static TileSet   g_vram;          /* mirrors VRAM tile space */
-static TileSet   g_copyright, g_font;
 static Nametable g_sega_map, g_title_a, g_title_b;
 /* (build 153) GameOverScreen's plane B: loc_6C5DA, 160 bytes into the
  * title's background -- the same picture two rows up, and two rows of its
@@ -194,7 +194,8 @@ static Palette     g_fx_target;
 /* (build 195) The walk frame each party slot shows (render_walker): what
  * the level loop last sent it -- a character and a walk frame (0-11, the
  * picture's number) -- kept where nothing sends (the game over over the
- * map), and forgotten with the tiles (vram_clear). (build 201) Every slot
+ * map), and forgotten as a screen starts (screen_art_clear). (build 201)
+ * Every slot
  * a walker is drawn in: the party's four, and the Earthmen's last step's
  * cast in slots 1-6 (ENDING_CAST, below), whose slots 4-6 were drawn from
  * the tiles sent there until the tiles went. */
@@ -213,12 +214,33 @@ static struct {
 #define GAMEOVER_ERASE_TILES 0x5C0
 static u64 g_erase_hidden;
 
-/* (build 195) Every tile blank, and the party's slots with them: no walk
- * frame shown until the level loop sends one. */
-static void vram_clear(void)
+/* (build 211) The font as the ROM's VRAM would hold it, for the cells and
+ * sprites drawn from its sheet (assets/art/windows/font): not placed, placed
+ * whole, or placed with its fill's entry cleared (DrawArtTiles2: the game
+ * over's message and the ending, whose text sits on the picture with no
+ * box). game_render names the sheet by it (video_sheet_set). */
+typedef enum {
+    FONT_NOT_PLACED = 0,
+    FONT_PLACED,
+    FONT_PLACED_CLEARED
+} FontPlaced;
+static FontPlaced g_font_placed;
+
+/* A screen's start, where the ROM fills VRAM with zero: (build 195) no
+ * walk frame shown until the level loop sends one, (build 211) and no font
+ * until it is placed. (build 214) The tile pool this blanked too
+ * (vram_clear until then) is gone. */
+static void screen_art_clear(void)
 {
-    tileset_clear(&g_vram);
     memset(g_slot_shows, 0, sizeof g_slot_shows);
+    g_font_placed = FONT_NOT_PLACED;
+}
+
+/* FontsIconsArt at $500, every screen's windows' parts and letters:
+ * (build 214) its sheet, named from now on. */
+static void place_font(void)
+{
+    g_font_placed = FONT_PLACED;
 }
 
 /* (build 195) The erase so far on the sprites drawn from their frames, as
@@ -383,13 +405,15 @@ static WalkResult g_floor_rest_result;
 static bool       g_floor_rest_busy;
 
 #define TILE_ANIMS_MAX   4
-#define TILE_ANIM_FRAMES 4
 #define TILE_ANIM_SEQ    8
 
+/* (build 208) An animation's frames are its level's sheets (one a frame:
+ * motavia_outside 0-1, underwater_passage 0-2), named by their number;
+ * their tiles are not placed. `frame_count` is how many the description
+ * lists, the numbers the sequence may name. */
 typedef struct {
     int     level, tile, period;
     int     frame_count;
-    TileSet frame[TILE_ANIM_FRAMES];
     int     seq[TILE_ANIM_SEQ];
     int     seq_len;
 } TileAnim;
@@ -404,7 +428,8 @@ static s16     g_tile_anim_wait;
 /* (build 206) The animation frame last placed over the level's tiles,
  * the level's sheet's frame (level_sheet_frame): 0 when the level's art
  * is placed -- Motavia's sea frame 0 is the tileset's own art at tiles
- * 1-8 -- then each frame level_tile_anim places. */
+ * 1-8 -- then each frame level_tile_anim places. (build 208) Nothing is
+ * placed: the frame each would place, when it would. */
 static int     g_tile_anim_shown;
 
 /* $FFFFF622 / $FFFFF61E on a plane-B backdrop (Gaira, Noah): nothing
@@ -449,9 +474,10 @@ static bool    g_rolf_portrait_loaded;
 static int     g_building_music[BUILDINGS_MAX];
 static Level    g_level;
 static BlockSet g_blocks;
-static TileSet  g_level_art;
-static TileSet  g_level_mist_art;   /* (build 141b) loc_412F8 */
-static TileSet  g_level_noah_stars_art;   /* (build 203) loc_39E9C */
+/* (build 208) No level art in the tile pool: the tileset's art, the mist
+ * (141b, loc_412F8), Noah's stars (203, loc_39E9C) and the tile
+ * animations' frames are in the level's sheets (assets/art/levels/), which
+ * the planes are drawn from alone (docs/asset_format.md, step 4). */
 static char     g_level_stem[64];
 static bool     g_level_ready;
 
@@ -638,20 +664,14 @@ static bool load_optional_nametable(Nametable *nt, const char *path)
     return nametable_load(nt, path);
 }
 
-/* (build 163) The text pool (window.h's win_text_pool): tiles past the
- * VDP's 2048, which no screen's art reaches, for a proportional
- * language's runs. A frame's text takes at most a few hundred. */
-#define TILE_TEXT_POOL      0x800
-#define TEXT_POOL_TILES     1024
+/* (build 211) The title's text object's thing (draw_copyright). */
+#define TITLE_TEXT_THING "objects/title_text"
 
-static bool load_assets(Video *video)
+static bool load_assets(void)
 {
-    bool ok = tileset_alloc(&g_vram, TILE_TEXT_POOL + TEXT_POOL_TILES);
-    win_text_pool(&g_vram, TILE_TEXT_POOL, TEXT_POOL_TILES);
-
-    ok = tileset_load(&g_copyright,
-                      "assets/tiles/title_copyright_art.png")        && ok;
-    ok = tileset_load(&g_font,      "assets/tiles/FontsIconsArt.png")  && ok;
+    /* (build 214) The windows' font: its sheet, read now so that a game
+     * without it stops at its start, as it did without the font's tiles. */
+    bool ok = art_window_sheet("font") != NULL;
 
     ok = nametable_load(&g_sega_map,
                         "assets/nametables/SegaLogoTileInd.tmx")        && ok;
@@ -691,6 +711,7 @@ static bool load_assets(Video *video)
     g_lutz_picture = art_scene("lutz");
     ok = (g_lutz_picture != NULL)                                        && ok;
     ok = load_scene_pictures()                                           && ok;
+    ok = art_thing_load(TITLE_TEXT_THING)       /* (build 214) */        && ok;
     /* Item names before windows and the chests: the shop stock and
      * chests.json look items up by name. */
     ok = gamedata_load_tables()                                          && ok;
@@ -699,7 +720,6 @@ static bool load_assets(Video *video)
     ok = win_load_assets()                                               && ok;
     ok = ending_load_assets()                                            && ok;
 
-    video->tileset = &g_vram;
     return ok;
 }
 
@@ -731,7 +751,7 @@ bool game_init(Game *g, Video *video)
     }
     g->sysmenu.language = lang_current();
 
-    g_assets_ready = load_assets(video);
+    g_assets_ready = load_assets();
     return g_assets_ready;
 }
 
@@ -797,9 +817,9 @@ static void enter_sega(Game *g)
     /* (build 149) SegaLogoArt and Pal_Sega are the logo's picture
      * (assets/art/scenes/sega_logo): neither is loaded. The art's first
      * tile, blank, is what the ROM's load leaves at tile 0, which every
-     * empty cell names; VRAM cleared keeps it so. The sweep still runs
-     * on line 0's entries 2-12, which the picture's slot map names. */
-    vram_clear();
+     * empty cell names. The sweep still runs on line 0's entries 2-12,
+     * which the picture's slot map names. */
+    screen_art_clear();
     video_colours_clear(g->video, &g->video->palette);
 
     g->demo_timer       = SEGA_DURATION;
@@ -810,14 +830,9 @@ static void enter_sega(Game *g)
 
 static void enter_title(Game *g)
 {
-    /* TitleScreen opens with a DMA VRAM fill to zero (ps2.asm:10640).
-     * Re-entering without it leaves the figures and logo from the last
-     * visit resident, so they show fully drawn until the dissolve phase
-     * blanks them again. */
-    vram_clear();
-
-    tileset_place(&g_vram, &g_copyright, TILE_COPYRIGHT);
-    tileset_place(&g_vram, &g_font,      TILE_FONT);
+    /* TitleScreen opens with a DMA VRAM fill to zero (ps2.asm:10640). */
+    screen_art_clear();
+    place_font();
 
     g->push_start_armed = false;
     g->push_start_timer = 0x27;
@@ -1002,9 +1017,22 @@ static void intro_music_latch(void *ctx, u8 id)
  * $70200000), tiles $181-$197: the mist the tilesets' backdrop blocks are
  * drawn with (plane A's wrapping backdrop, line 1, high priority; blocks
  * 101-104 of tilesets 1 and 3, 64-67 of tileset 6). Until build 141b the
- * port did neither and drew those blocks empty. */
-#define LEVEL_MIST_TILE   0x181
-#define LEVEL_MIST_TILES  23
+ * port did neither and drew those blocks empty. (build 208) The tiles are
+ * the sheets' (the mist is drawn in the sheets of the pairs of those
+ * tilesets, level_mist.png's tiles at $181), so only the colour is set
+ * here: the sheets were made in it, and a line not holding it would show
+ * the line's colour there instead (video.c's sheet_pixel).
+ *
+ * LoadLevelData's next step (ps2.asm:13383, loc_923C): on every level from
+ * NoahGroundF on, whatever the tileset, loc_39E9C's six tiles go to VRAM
+ * $1E20 (the VDP command $5E200000), tiles $F1-$F6: Noah's star field --
+ * the tiles of blocks 69 and 70 of tileset 6, which Noah's plane B
+ * backdrop is drawn from alone, in line 3 (entries 3, 8 and 10, the three
+ * cycle_glow twinkles there, the backdrop drifting up: level_walk_rest).
+ * Until build 203 the port did not place them and drew that backdrop
+ * empty; builds 203-207 placed level_noah_stars.png there
+ * (level_noah_stars); (build 208) they are noah's sheet's blocks 69 and
+ * 70, which only the levels of that pair draw. */
 #define LEVEL_MIST_ENTRY  (1 * PAL_ENTRIES + 7)
 #define LEVEL_MIST_COLOUR 0x0ECA
 
@@ -1016,41 +1044,6 @@ static void level_mist(Game *g)
     }
     video_colours_set(g->video, &g->video->palette, LEVEL_MIST_ENTRY,
                       LEVEL_MIST_COLOUR);
-    if (g_level_mist_art.count == 0) {
-        tileset_load(&g_level_mist_art, "assets/tiles/level_mist.png");
-    }
-    /* The 23 tiles alone: the sheet's padding to a full row is not art. */
-    TileSet mist = g_level_mist_art;
-    mist.count = (mist.count < LEVEL_MIST_TILES) ? mist.count
-                                                 : LEVEL_MIST_TILES;
-    tileset_place(&g_vram, &mist, LEVEL_MIST_TILE);
-}
-
-/* LoadLevelData's next step (ps2.asm:13383, loc_923C): on every level from
- * NoahGroundF on, whatever the tileset, loc_39E9C's six tiles go to VRAM
- * $1E20 (the VDP command $5E200000), tiles $F1-$F6: Noah's star field.
- * They are the tiles of blocks 69 and 70 of tileset 6, which Noah's plane
- * B backdrop is drawn from alone, in line 3 -- entries 3, 8 and 10, the
- * three cycle_glow twinkles there, the backdrop drifting up
- * (level_walk_rest). Until build 203 the port did not place them and drew
- * that backdrop empty: the backdrop's black, no stars. */
-#define LEVEL_NOAH_STARS_TILE  0xF1
-#define LEVEL_NOAH_STARS_TILES 6
-
-static void level_noah_stars(void)
-{
-    if (g_level.index < LEVEL_NOAH_GROUND_F) {
-        return;
-    }
-    if (g_level_noah_stars_art.count == 0) {
-        tileset_load(&g_level_noah_stars_art,
-                     "assets/tiles/level_noah_stars.png");
-    }
-    /* The six tiles alone: the sheet's padding to a full row is not art. */
-    TileSet stars = g_level_noah_stars_art;
-    stars.count = (stars.count < LEVEL_NOAH_STARS_TILES)
-                ? stars.count : LEVEL_NOAH_STARS_TILES;
-    tileset_place(&g_vram, &stars, LEVEL_NOAH_STARS_TILE);
 }
 
 static Nametable g_scene_map[2];        /* loc_AF4EA, loc_AF7FA */
@@ -1276,8 +1269,8 @@ static void level_scene_camera(Game *g)
  * way VRAM is cleared, the font goes to $500 and the title palette loads. */
 static void enter_intro(Game *g)
 {
-    vram_clear();
-    tileset_place(&g_vram, &g_font, TILE_FONT);
+    screen_art_clear();
+    place_font();
     video_colours_clear(g->video, &g->video->palette);
     video_colours_load(g->video, &g->video->palette, 0, PALETTE_TITLE_SCREEN);
     g->video->backdrop = 0;
@@ -1471,12 +1464,10 @@ static bool load_level(int index)
 
     level_free(&g_level);
     level_blocks_free(&g_blocks);
-    tileset_free(&g_level_art);
 
     /* Files are named <index>_<name>; the names are in the manifest. */
     char stem[64] = "";
     char blocks_file[64] = "";
-    char tiles_file[64] = "";
     JsonValue *manifest = json_parse_file("assets/levels/levels.json");
     const JsonValue *levels = json_get(manifest, "levels");
     for (const JsonValue *lv = (levels != NULL) ? levels->child : NULL;
@@ -1494,8 +1485,6 @@ static bool load_level(int index)
             const JsonValue *files = json_get(lv, "files");
             snprintf(blocks_file, sizeof blocks_file, "%s",
                      json_str(files, "blocks", ""));
-            snprintf(tiles_file, sizeof tiles_file, "%s",
-                     json_str(files, "tiles", ""));
         }
     }
     json_free(manifest);
@@ -1506,14 +1495,12 @@ static bool load_level(int index)
     snprintf(g_level_stem, sizeof g_level_stem, "%s", stem);
 
     /* The tileset's blocks and tiles, by the names the level's record
-     * gives them (build 97b: blocks_<tileset>.txt, tileset_<tileset>.png). */
+     * gives them (build 97b: blocks_<tileset>.txt, tileset_<tileset>.png).
+     * (build 208) The blocks alone: the planes are drawn from the level's
+     * sheet, and the tileset's art (the record's "tiles", which the
+     * round trip packs into the cartridge) is not read. */
     snprintf(path, sizeof path, "assets/levels/%s", blocks_file);
     if (!level_blocks_load(&g_blocks, path)) {
-        return false;
-    }
-
-    snprintf(path, sizeof path, "assets/tiles/%s", tiles_file);
-    if (!tileset_load(&g_level_art, path)) {
         return false;
     }
     level_map_patches();
@@ -1612,9 +1599,10 @@ static void enter_level_walk(Game *g)
                         "extract-collision, then make manifest\n");
     }
 
-    vram_clear();
-    tileset_place(&g_vram, &g_level_art, 0);
-    tileset_place(&g_vram, &g_font, TILE_FONT);
+    /* (build 208) The level's art is not placed: its planes are drawn from
+     * its sheet. */
+    screen_art_clear();
+    place_font();
     g_tile_anim_shown = 0;          /* (build 206) the tileset's own art */
 
     video_colours_clear(g->video, &g->video->palette);
@@ -1630,7 +1618,6 @@ static void enter_level_walk(Game *g)
      * LoadSpritesInLevel fills $FFFFE800 from LevelSpriteData. */
     npc_spawn(&g_npcs, g_data.level_index, g_level.tileset, g_data.c700);
     level_mist(g);
-    level_noah_stars();
     g_walk.npcs  = &g_npcs;
     g_npcs.jet_scooter = &g_data.jet_scooter;
 
@@ -2002,15 +1989,14 @@ static void enter_level(Game *g)
 
 
     /* LoadLevelData sends the Nemesis tile art to VDP address 0, so the
-     * block definitions index the tileset from tile 0. */
-    vram_clear();
-    tileset_place(&g_vram, &g_level_art, 0);
+     * block definitions index the tileset from tile 0. (build 208) Not
+     * placed: the planes are drawn from the level's sheet. */
+    screen_art_clear();
     g_tile_anim_shown = 0;          /* (build 206) the tileset's own art */
 
-    /* FontsIconsArt at $500, the same place every other screen puts it,
-     * so the window frame and glyph codes index it directly. It has to
-     * follow the clear, not precede it. */
-    tileset_place(&g_vram, &g_font, TILE_FONT);
+    /* FontsIconsArt at $500, the same place every other screen puts it.
+     * It has to follow the clear, not precede it. */
+    place_font();
 
     /* Two PalettePtrs entries: index 2 is lines 0 and 1 and is the same
      * for every level; the level's own index is lines 2 and 3. */
@@ -2018,7 +2004,6 @@ static void enter_level(Game *g)
     video_colours_load(g->video, &g->video->palette, 0, PALETTE_FIELD_COMMON);
     video_colours_load(g->video, &g->video->palette, 2, g_level.palette);
     level_mist(g);
-    level_noah_stars();
 
     /* No music is queued. MoveToOpeningScreen writes $82 straight into
      * the last-sound latch at $FFFFF640 without going through the sound
@@ -3994,7 +3979,10 @@ static bool pause_gate(Game *g)
  * one LevelScreen waits for before its fade in (enter_level), not the
  * loop's first. It runs in the
  * damage floor's eight-field wait (that is VBlank $10 too) but not while
- * paused (GamePausedLoop is VBlank $20). */
+ * paused (GamePausedLoop is VBlank $20). (build 208) No art is copied:
+ * the level's sheets have a sheet for each frame (motavia_outside 0-1,
+ * underwater_passage 0-2), and the frame the copy would have put up is
+ * the sheet the planes are drawn from (level_sheet_frame). */
 
 /* Optional: without the file the water simply stands still. */
 static void tile_anims_load(void)
@@ -4016,25 +4004,21 @@ static void tile_anims_load(void)
         ta->tile   = (int)json_int(a, "tile", 0);
         ta->period = (int)json_int(a, "period", 0x20);
 
-        bool ok = true;
+        /* (build 208) The frames are counted, not read: each is a sheet of
+         * the level's thing (art.h's art_level_sheet), keyed by its
+         * number. Until 208 each frame's tiles were loaded here (its
+         * "file" in assets/tiles) and placed at `tile`. */
         const JsonValue *frames = json_get(a, "frames");
         for (const JsonValue *f = (frames != NULL) ? frames->child : NULL;
-             f != NULL && ta->frame_count < TILE_ANIM_FRAMES; f = f->next) {
-            char path[160];
-            snprintf(path, sizeof path, "assets/tiles/%s",
-                     json_str(f, "file", ""));
-            if (!tileset_load(&ta->frame[ta->frame_count++], path)) {
-                fprintf(stderr, "level: tile animation frame %s will not "
-                                "load\n", path);
-                ok = false;
-            }
+             f != NULL; f = f->next) {
+            ta->frame_count++;
         }
         const JsonValue *seq = json_get(a, "sequence");
         for (const JsonValue *s = (seq != NULL) ? seq->child : NULL;
              s != NULL && ta->seq_len < TILE_ANIM_SEQ; s = s->next) {
             ta->seq[ta->seq_len++] = (int)s->number;
         }
-        if (ok && ta->frame_count > 0 && ta->seq_len > 0) {
+        if (ta->frame_count > 0 && ta->seq_len > 0) {
             g_tile_anim_count++;
         }
     }
@@ -4055,8 +4039,9 @@ static void level_tile_anim(void)
         g_tile_anim_wait = (s16)(ta->period - 1);
         int k = ta->seq[g_tile_anim_step % ta->seq_len];
         g_tile_anim_step++;
+        /* (build 208) The frame the sheets show from now; until 208 its
+         * tiles were placed at `tile` here (loc_118F4's DMA). */
         if (k >= 0 && k < ta->frame_count) {
-            tileset_place(&g_vram, &ta->frame[k], ta->tile);
             g_tile_anim_shown = k;      /* (build 206) */
         }
         return;
@@ -4680,8 +4665,8 @@ static u16         g_flight_timer;     /* demo_timer */
 static void enter_building(Game *g)
 {
 
-    vram_clear();
-    tileset_place(&g_vram, &g_font, TILE_FONT);
+    screen_art_clear();
+    place_font();
     /* BuildingScreen's library case (loc_8304): LibrGraphPortArt and its
      * palette where Rolf's portrait would go. */
     /* Its roof case (loc_8318) branches past RolfPortraitArt and
@@ -5371,8 +5356,8 @@ static Nametable g_mother_brain_picture;   /* loc_AE8A0 */
  * drawn with the display still off. */
 static void enter_battle(Game *g)
 {
-    vram_clear();
-    tileset_place(&g_vram, &g_font, TILE_FONT);
+    screen_art_clear();
+    place_font();
 
     /* (build 148) The floor is its picture (g_battle_floor_picture): its
      * art is not put at $F020 (tile $781); its table still lays the
@@ -5399,7 +5384,7 @@ static void enter_battle(Game *g)
     g_win.enemy_text        = battle_enemy_text_hook;     /* (build 163) */
 
     battle_enter(&g_battle, g_battle_formation, &g_data, &g_win, &g->rng,
-                 &g_vram, g->video, &g_battle_loaded);
+                 g->video, &g_battle_loaded);
     g_battle.cycle_step = g_cycle_step;     /* $F632/$F634 carry on */
     g_battle.cycle_wait = g_cycle_wait;
 
@@ -5444,8 +5429,8 @@ static void tick_battle(Game *g)
     }
 
     BattleResult r = battle_tick(&g_battle, &g_data, &g_win, &g->rng,
-                                 &g_vram, g->video,
-                                 &g_battle_loaded, &g->input, intro_sound, g);
+                                 g->video, &g_battle_loaded, &g->input,
+                                 intro_sound, g);
     if (battle_in_loop(&g_battle)) {
         win_prepare(&g_win, &g->input);
         win_process(&g_win);
@@ -5545,6 +5530,9 @@ static void gameover_setup_windows(Game *g)
     g_win.character_index = 0;
 }
 
+/* loc_6C54's pass: one byte -- two pixels -- of every tile below $5C0, as
+ * the reveal mask everything drawn there is drawn through
+ * (render_gameover). (build 214) The mask alone: the tiles are gone. */
 static void gameover_erase_step(int order_index)
 {
     if (order_index >= g_fade_order.count) {
@@ -5555,10 +5543,6 @@ static void gameover_erase_step(int order_index)
      * loses the byte too (Mother Brain's star field is drawn through it). */
     g_battle.art_hidden |= (u64)3 << pixel;
     g_erase_hidden      |= (u64)3 << pixel;      /* (build 195) */
-    for (int i = 0; i < 0x5C0 && i < g_vram.count; i++) {
-        g_vram.tiles[i].px[pixel]     = 0;
-        g_vram.tiles[i].px[pixel + 1] = 0;
-    }
 }
 
 static void tick_gameover(Game *g)
@@ -5576,11 +5560,11 @@ static void tick_gameover(Game *g)
             fade_out_step(g);
             if (++g_go_step >= FADE_FRAMES) {
                 /* The screen rebuilt with the display off: the font by
-                 * DrawArtTiles2, colour 11 (the window fill) cleared, so
-                 * the message sits on the picture with no box. */
-                vram_clear();
-                tileset_place_clearing(&g_vram, &g_font, TILE_FONT,
-                                       FONT_FILL_COLOUR);
+                 * DrawArtTiles2, colour 11 (the window fill; the sheet's
+                 * `cleared_entry`) cleared, so the message sits on the
+                 * picture with no box. */
+                screen_art_clear();
+                g_font_placed = FONT_PLACED_CLEARED;    /* (build 211) */
                 gameover_setup_windows(g);
                 /* (build 154) The background is its picture: its art
                  * is not loaded. */
@@ -5638,6 +5622,9 @@ static void render_gameover(Game *g)
         /* (build 206) And on the level's cells drawn from its sheet:
          * every tile a level's block names is below $5C0. */
         g->video->level_hidden = g_erase_hidden;
+        /* (build 211) And on the windows' cells and sprites drawn from
+         * the font's sheet: the font is at $500-$5BF. */
+        g->video->sheet_hidden = g_erase_hidden;
         return;
     }
     nametable_draw(g->video, LAYER_B, &g_gameover_b, 0, 0);
@@ -5674,13 +5661,14 @@ static void enter_ending(Game *g)
     EndingHost host;
     memset(&host, 0, sizeof host);
     host.video       = g->video;
-    host.vram        = &g_vram;
-    host.font        = &g_font;
     host.win         = &g_win;
     host.fade_target = &g->fade_target;
     host.queue_sound = ending_sound;
     host.ctx         = g;
     ending_enter(&host);
+    /* (build 211) EndingScreen's DrawArtTiles2: the font with its fill
+     * cleared, the credits letters over its first parts (ending_render). */
+    g_font_placed = FONT_PLACED_CLEARED;
 }
 
 static void tick_ending(Game *g)
@@ -5724,7 +5712,7 @@ static void render_battle(Game *g)
                                  g_mother_brain_stars, 0, 0,
                                  g_battle.art_hidden);
     }
-    battle_render(&g_battle, g->video, &g_vram);
+    battle_render(&g_battle, g->video);
     win_render(&g_win, g->video, TILE_FONT, 0, 0);
 }
 
@@ -5783,7 +5771,7 @@ static void tick_level(Game *g)
  * both pass a span centred on the box, so the borders walk outward and
  * then back in. */
 /* (build 163) A crawl line in a proportional language: the line a run on
- * the box's fill (win_text_draw), interior columns [first + 1, last - 1)
+ * the box's fill (win_text_put), interior columns [first + 1, last - 1)
  * of it put down. Its {XX} bytes are glyphs -- his ellipsis is three
  * {47} -- and its other {...} spans are skipped, as the stock line's. */
 static void draw_message_run(Game *g, const char *line, size_t len,
@@ -5805,36 +5793,25 @@ static void draw_message_run(Game *g, const char *line, size_t len,
 
     u8  codes[WIN_RUN_LEN];
     int n     = lang_codes(text, codes, WIN_RUN_LEN);
-    int cells = MSG_W - 2;
-    Tile paper[MSG_W];
-    for (int c = 0; c < cells; c++) {
-        paper[c] = g_vram.tiles[TILE_FONT + TILE_WIN_FILL];
-    }
-    int tile = win_text_draw(codes, n, cells, paper);
-    if (tile < 0) {
-        return;
-    }
-    for (int c = first + 1; c < last - 1; c++) {
-        Cell cell;
-        memset(&cell, 0, sizeof cell);
-        cell.tile = (u16)(tile + c - 1);
-        cell.prio = 1;
-        video_set_tile(g->video, LAYER_A, base_col + c, row, cell);
-    }
+    WinTextPut p;
+    memset(&p, 0, sizeof p);
+    p.layer      = LAYER_A;
+    p.font_first = TILE_FONT;
+    p.base       = 0x8000 | TILE_FONT;
+    p.col        = base_col + 1;
+    p.row        = row;
+    p.codes      = codes;
+    p.n          = n;
+    p.cells      = MSG_W - 2;
+    p.lo         = first;
+    p.hi         = last - 2;
+    win_text_put(g->video, &p);
     /* (build 165) A two-row face's marks in the row above (the crawl's
      * lines two rows apart then), where they have ink. */
-    bool inked[MSG_W];
-    int  marks = lang_tall() ? win_text_draw_marks(codes, n, cells, paper,
-                                                   inked) : -1;
-    for (int c = first + 1; marks >= 0 && c < last - 1; c++) {
-        if (!inked[c - 1]) {
-            continue;
-        }
-        Cell cell;
-        memset(&cell, 0, sizeof cell);
-        cell.tile = (u16)(marks + c - 1);
-        cell.prio = 1;
-        video_set_tile(g->video, LAYER_A, base_col + c, row - 1, cell);
+    if (lang_tall()) {
+        p.row   = row - 1;
+        p.upper = true;
+        win_text_put(g->video, &p);
     }
 }
 
@@ -5893,8 +5870,10 @@ static void draw_message(Game *g, int entry, int first, int last)
 
             Cell cell;
             memset(&cell, 0, sizeof cell);
-            cell.tile = (u16)(TILE_FONT + tile);
-            cell.prio = 1;
+            cell.tile  = (u16)(TILE_FONT + tile);
+            cell.prio  = 1;
+            cell.sheet = VIDEO_SHEET_FONT;  /* (build 211) the font's part */
+            cell.part  = (u16)tile;
             video_set_tile(g->video, LAYER_A, base_col + x, base_row + y,
                            cell);
         }
@@ -7014,6 +6993,7 @@ void game_debug_reset(Game *g)
     g_story_words     = 0;          /* (build 162) game_story_beat's */
     memset(g_story_seen, 0, sizeof g_story_seen);
     g_blocks_view.first = -1;       /* (build 207) */
+    game_debug_parts(g, VIDEO_SHEET_NONE, 0, 0);    /* (build 212) */
 }
 
 bool game_debug_continue(Game *g, int slot)
@@ -7891,7 +7871,33 @@ static void render_intro(Game *g)
  * 4x1 at +56, tiles $300, $301 and $305 -- the symbol, the word and the
  * year. VDP sprite coordinates carry a 128-pixel offset, so on screen
  * that is (224, 208). Being a sprite it is untouched by FadeArtTiles and
- * is present from the first frame, coming up with the palette. */
+ * is present from the first frame, coming up with the palette.
+ *
+ * (build 211) Both objects' pieces are drawn from the text object's frames
+ * (assets/art/objects/title_text, docs/asset_format.md step 5: frame 0
+ * the copyright line, frame 1 PUSH START BUTTON, anchored where the
+ * object's place puts them), made in line 1 of the title's palette, as a
+ * sprite thing of step 3's. (build 214) From them alone: the art at $300 is
+ * not placed, and a piece with no frame is not drawn. */
+#define TITLE_TEXT_LINE  1
+
+static void title_text_piece(Game *g, Sprite *s, int frame, int piece_x)
+{
+    const Rgb8 *made = NULL;
+    const Picture *art = art_thing_frame(TITLE_TEXT_THING, frame,
+                                         video_line_colours(g->video,
+                                                            TITLE_TEXT_LINE),
+                                         &made);
+    if (art == NULL) {
+        return;
+    }
+    s->art      = art;
+    s->art_x    = (s16)(art->anchor_x + piece_x);
+    s->art_y    = (s16)art->anchor_y;
+    s->art_made = made;
+    video_sprite_push(g->video, s);
+}
+
 static void draw_copyright(Game *g)
 {
     static const struct { s8 x; u8 w; u8 tile; } PIECE[3] = {
@@ -7910,9 +7916,9 @@ static void draw_copyright(Game *g)
         s.tile = (u16)(TILE_COPYRIGHT + PIECE[i].tile);
         s.w    = PIECE[i].w;
         s.h    = 1;
-        s.pal  = 1;
+        s.pal  = TITLE_TEXT_LINE;
         s.prio = 0;
-        video_sprite_push(g->video, &s);
+        title_text_piece(g, &s, 0, PIECE[i].x);
     }
 }
 
@@ -7940,10 +7946,141 @@ static void draw_push_start(Game *g)
         s.tile = (u16)(TILE_COPYRIGHT + PIECE[i].tile);
         s.w    = 1;
         s.h    = 1;
-        s.pal  = 1;
+        s.pal  = TITLE_TEXT_LINE;
         s.prio = 0;
-        video_sprite_push(g->video, &s);
+        title_text_piece(g, &s, 1, PIECE[i].x);
     }
+}
+
+/* (build 212) game_debug_parts's view: the windows' sheet shown
+ * (VIDEO_SHEET_NONE: the screen as it is), the palette line and the first
+ * part. */
+static struct {
+    int sheet;      /* a VideoSheetId, or (build 213) GAME_PARTS_FACE */
+    int line;
+    int first;
+} g_parts_view;
+
+#define PARTS_VIEW_COL       2      /* the sheet as cells, on plane A */
+#define PARTS_VIEW_ROW       4
+#define PARTS_VIEW_SPRITES_X 176    /* and as sprites, beside it */
+#define PARTS_VIEW_SPRITE_W  4      /* a sprite's cells, at most */
+
+/* (build 213) The language's face: a line of sixteen glyphs a row, and at
+ * the right, where the sheets' sprites go, a two-row face's marks. */
+#define FACE_VIEW_ACROSS 16
+#define FACE_VIEW_GLYPHS 256
+
+static void render_face_view(Video *v)
+{
+    for (int code = g_parts_view.first; code < FACE_VIEW_GLYPHS;
+         code += FACE_VIEW_ACROSS) {
+        u8  codes[FACE_VIEW_ACROSS];
+        int n = 0;
+        while (n < FACE_VIEW_ACROSS && code + n < FACE_VIEW_GLYPHS) {
+            codes[n] = (u8)(code + n);
+            n++;
+        }
+        WinTextPut p;
+        memset(&p, 0, sizeof p);
+        p.layer      = LAYER_A;
+        p.font_first = TILE_FONT;
+        p.base       = (u16)(0x8000 | ((g_parts_view.line & 3) << 13)
+                             | TILE_FONT);
+        p.col        = PARTS_VIEW_COL;
+        p.row        = PARTS_VIEW_ROW
+                       + (code - g_parts_view.first) / FACE_VIEW_ACROSS;
+        p.codes      = codes;
+        p.n          = n;
+        p.cells      = FACE_VIEW_ACROSS;
+        p.hi         = FACE_VIEW_ACROSS;
+        win_text_put(v, &p);
+        p.col   = PARTS_VIEW_SPRITES_X / TILE_W;
+        p.upper = true;
+        win_text_put(v, &p);
+    }
+}
+
+/* The screen just drawn put away, and a windows' sheet's parts laid out in
+ * its place as the sheet lays them (16 across), once as plane A's cells
+ * and once as sprites. The sheets stay as the screen named them for this
+ * frame -- the font whole, with its fill cleared (the game over's message,
+ * the ending), or under the game over's erase -- so each part is drawn as
+ * the screen draws its own. A sheet the screen does not name leaves an
+ * empty screen. */
+static void render_parts_view(Game *g)
+{
+    Video *v = g->video;
+    const CellSheet *sheets[VIDEO_SHEETS];
+    u16 clear[VIDEO_SHEETS];
+    u64 hidden = v->sheet_hidden;
+    memcpy(sheets, v->sheets, sizeof sheets);
+    memcpy(clear, v->sheet_clear, sizeof clear);
+
+    Cell blank;
+    memset(&blank, 0, sizeof blank);
+    video_fill(v, LAYER_A, blank);
+    video_fill(v, LAYER_B, blank);
+    video_pictures_clear(v);
+    video_sprites_begin(v);
+    memcpy(v->sheets, sheets, sizeof sheets);
+    memcpy(v->sheet_clear, clear, sizeof clear);
+    v->sheet_hidden = hidden;
+    video_scroll(v, LAYER_A, 0, 0);
+    video_scroll(v, LAYER_B, 0, 0);
+
+    if (g_parts_view.sheet == GAME_PARTS_FACE) {
+        render_face_view(v);
+        return;
+    }
+    const CellSheet *s = v->sheets[g_parts_view.sheet];
+    if (s == NULL) {
+        return;
+    }
+    /* The font's cells go on past its last part to the last a window
+     * map's byte reaches, which draw nothing. */
+    bool font  = g_parts_view.sheet == VIDEO_SHEET_FONT;
+    int  tiles = font ? TILE_FONT : CREDITS_LETTERS_TILE;
+    int  cells = font ? WIN_FONT_REACH : s->cells;
+    for (int part = g_parts_view.first; part < cells; part++) {
+        Cell cell;
+        memset(&cell, 0, sizeof cell);
+        cell.tile  = (u16)(tiles + part);
+        cell.pal   = (u8)(g_parts_view.line & 3);
+        cell.prio  = 1;
+        cell.sheet = (u8)g_parts_view.sheet;
+        cell.part  = (u16)part;
+        video_set_tile(v, LAYER_A, PARTS_VIEW_COL + part % s->across,
+                       PARTS_VIEW_ROW + part / s->across, cell);
+    }
+    int w = 0;
+    for (int part = g_parts_view.first; part < cells; part += w) {
+        int col = part % s->across;
+        w = PARTS_VIEW_SPRITE_W - col % PARTS_VIEW_SPRITE_W;
+        w = (w > s->across - col) ? s->across - col : w;
+        w = (w > cells - part) ? cells - part : w;
+        Sprite sp;
+        memset(&sp, 0, sizeof sp);
+        sp.x     = (s16)(PARTS_VIEW_SPRITES_X + col * TILE_W);
+        sp.y     = (s16)((PARTS_VIEW_ROW + part / s->across) * TILE_H);
+        sp.tile  = (u16)(tiles + part);
+        sp.w     = (u8)w;
+        sp.h     = 1;
+        sp.pal   = (u8)(g_parts_view.line & 3);
+        sp.prio  = 1;
+        sp.sheet = (u8)g_parts_view.sheet;
+        sp.part  = (u16)part;
+        video_sprite_push(v, &sp);
+    }
+}
+
+void game_debug_parts(Game *g, int sheet, int line, int first)
+{
+    (void)g;
+    bool none = sheet <= VIDEO_SHEET_NONE || sheet > GAME_PARTS_FACE;
+    g_parts_view.sheet = none ? VIDEO_SHEET_NONE : sheet;
+    g_parts_view.line  = line;
+    g_parts_view.first = (first < 0) ? 0 : first;
 }
 
 void game_render(Game *g)
@@ -7955,7 +8092,11 @@ void game_render(Game *g)
     video_fill(g->video, LAYER_B, blank);
     video_pictures_clear(g->video);     /* (build 142) with the planes */
     video_sprites_begin(g->video);
-    win_text_pool_reset();              /* (build 163) the frame's text */
+    /* (build 211) The font's sheet while the font is placed. */
+    if (g_font_placed != FONT_NOT_PLACED) {
+        video_sheet_set(g->video, VIDEO_SHEET_FONT, art_window_sheet("font"),
+                        g_font_placed == FONT_PLACED_CLEARED);
+    }
 
     switch (g->screen) {
         case SCREEN_SEGA:
@@ -8016,9 +8157,12 @@ void game_render(Game *g)
             break;
     }
 
+    if (g_parts_view.sheet != VIDEO_SHEET_NONE) {
+        render_parts_view(g);               /* (build 212) */
+    }
 }
 
 void game_overlay(Game *g, Framebuffer *fb)
 {
-    sysmenu_overlay(&g->sysmenu, fb, &g_font);
+    sysmenu_overlay(&g->sysmenu, fb, art_window_sheet("font"));
 }

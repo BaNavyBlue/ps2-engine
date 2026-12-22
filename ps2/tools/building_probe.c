@@ -6,7 +6,7 @@
  * The pad advances only when the game is waiting on the player. */
 #include "../src/core/palette.h"
 #include "../src/core/script.h"
-#include "../src/core/tileset.h"
+#include "../src/core/art.h"
 #include "../src/core/json.h"
 #include "../src/game/building.h"
 
@@ -246,18 +246,16 @@ static void run(const Scenario *sc, GameData *gd, Rng *rng, const char *dir)
 int main(int argc, char **argv)
 {
     const char *dir = (argc > 1) ? argv[1] : ".";
-    TileSet  vram, font;
     GameData gd;
     Rng      rng;
 
-    if (!tileset_alloc(&vram, 0x800)
-        || !tileset_load(&font, "assets/tiles/FontsIconsArt.png")
-        || !gamedata_load_tables() || !win_load_assets()) {
+    const CellSheet *font = art_window_sheet("font");
+    if (font == NULL || !gamedata_load_tables() || !win_load_assets()) {
         return 1;
     }
     load_banks();
-    tileset_place(&vram, &font, 0x500);
-    video_init(&g_video, &vram);
+    video_init(&g_video);
+    video_sheet_set(&g_video, VIDEO_SHEET_FONT, font, false);  /* (214) */
     palette_load_entry(&g_video.palette, 0, 0x02);    /* PALETTE_FIELD_COMMON */
     rng_init(&rng, 0x2A6D365Au);
 

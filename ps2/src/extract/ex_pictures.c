@@ -2826,6 +2826,312 @@ static int level_pictures(Ctx *c, ExStr *notes)
     return npals;
 }
 
+/* ---- (build 210) the windows and the font: the font (FontsIconsArt) and
+ * the ending's credits letters as sheets, a cell a part, 16 across; the
+ * title's text object (loc_6D75A) as a sprite thing. extract_pictures.py
+ * says how each is drawn. ---- */
+
+#define FONT_ART            "FontsIconsArt"
+#define FONT_CELLS          192
+#define FONT_CLEARED_ENTRY  11              /* DrawArtTiles2: the fill */
+#define CREDITS_ART         "EndingCreditsLettersArt"
+#define CREDITS_LETTERS     26
+#define TITLE_SCREEN        0x01            /* PalettePtrs: Pal_TitleScr */
+#define TITLE_TEXT_ART      "title_copyright_art"
+#define TITLE_TEXT_TILE     0x300
+#define TITLE_TEXT_MAP      "loc_6D75A"
+#define SHEET_ACROSS        16
+
+static const char *const COMMANDS[] = {
+    "attack", "technique", "item", "defend",
+};
+static const char *const PUNCTUATION[] = {          /* $5B-$69 */
+    ",", ".", ";", "\"", "?", "!", "'", "-", "ellipsis_dot", "/",
+    "down_triangle", "lamp_housing_left_2", "lamp_housing_right_2",
+    "lamp_left_2", "lamp_right_2",
+};
+static const char *const STATUS_MARKS[] = {         /* $6A-$75, loc_114EA */
+    "asleep_0", "asleep_1", "paralysed_0", "paralysed_1", "poisoned_0",
+    "poisoned_1", "dead_0", "dead_1", "poisoned_2", "poisoned_3", "dead_2",
+    "dead_3",
+};
+static const char *const KATAKANA[] = {             /* $81-$8E */
+    "mo", "ya", "yu", "yo", "ra", "ri", "ru", "re", "ro", "wa", "wo", "n",
+    "small_a", "small_i",
+};
+static const char *const KATAKANA_LATE[] = {        /* $90-$96 */
+    "small_e", "small_o", "small_tsu", "small_ya", "small_yu", "small_yo",
+    "long_vowel",
+};
+static const char LABELS[] = "ADEHLMNOPSTVWXY";     /* $A1-$AF */
+static const char *const LAST_ROW[] = {             /* $B0-$BF */
+    "corner_bracket_open", "corner_bracket_close", "slash_2",
+    "down_triangle_2", "lamp_housing_left", "lamp_housing_right",
+    "lamp_left", "lamp_right", "frame_top_left", "frame_top",
+    "frame_top_right", "frame_left", "frame_right", "frame_bottom_left",
+    "frame_bottom", "frame_bottom_right",
+};
+
+#define COUNT(a) ((int)(sizeof (a) / sizeof (a)[0]))
+
+static void font_put(Extract *x, const char **names, int at, const char *name)
+{
+    if (names[at] != NULL) {
+        ex_fail(x, "font cell %#x named twice", at);
+    }
+    names[at] = name;
+}
+
+/* font_names: a name for each of the font's 192 cells, by its number */
+static const char **font_names(Extract *x)
+{
+    const char **names = ex_alloc(x, sizeof *names * FONT_CELLS);
+    memset(names, 0, sizeof *names * FONT_CELLS);
+    for (int i = 0; i < 16; i++) {
+        font_put(x, names, 0x00 + i, ex_fmt(x, "empty_place_%d", i));
+    }
+    font_put(x, names, 0x10, "B_wide");
+    font_put(x, names, 0x11, "C_wide");
+    for (int i = 0; i < COUNT(COMMANDS); i++) {
+        for (int k = 0; k < 4; k++) {
+            font_put(x, names, 0x12 + 4 * i + k,
+                     ex_fmt(x, "%s_icon_%d", COMMANDS[i], k));
+        }
+    }
+    for (int k = 0; k < 4; k++) {
+        font_put(x, names, 0x22 + k, ex_fmt(x, "triangle_%d", k));
+    }
+    font_put(x, names, 0x26, "fill");
+    for (int i = 0; i < 26; i++) {
+        font_put(x, names, 0x27 + i, ex_fmt(x, "%c", 'A' + i));
+        font_put(x, names, 0x41 + i, ex_fmt(x, "%c", 'a' + i));
+    }
+    for (int i = 0; i < COUNT(PUNCTUATION); i++) {
+        font_put(x, names, 0x5B + i, PUNCTUATION[i]);
+    }
+    for (int i = 0; i < COUNT(STATUS_MARKS); i++) {
+        font_put(x, names, 0x6A + i, STATUS_MARKS[i]);
+    }
+    for (int i = 0; i < 10; i++) {
+        font_put(x, names, 0x76 + i, ex_fmt(x, "%c", '0' + i));
+    }
+    font_put(x, names, 0x80, ":");
+    for (int i = 0; i < COUNT(KATAKANA); i++) {
+        font_put(x, names, 0x81 + i, ex_fmt(x, "katakana_%s", KATAKANA[i]));
+    }
+    font_put(x, names, 0x8F, "frame_top_dakuten");
+    for (int i = 0; i < COUNT(KATAKANA_LATE); i++) {
+        font_put(x, names, 0x90 + i,
+                 ex_fmt(x, "katakana_%s", KATAKANA_LATE[i]));
+    }
+    for (int i = 0; i < 10; i++) {
+        font_put(x, names, 0x97 + i, ex_fmt(x, "number_%d", i));
+    }
+    for (int i = 0; LABELS[i] != '\0'; i++) {
+        font_put(x, names, 0xA1 + i, ex_fmt(x, "label_%c", LABELS[i]));
+    }
+    for (int i = 0; i < COUNT(LAST_ROW); i++) {
+        font_put(x, names, 0xB0 + i, LAST_ROW[i]);
+    }
+    for (int n = 0; n < FONT_CELLS; n++) {
+        if (names[n] == NULL) {
+            ex_fail(x, "font cell %#x has no name", n);
+        }
+    }
+    return names;
+}
+
+/* write_cell_sheet (cell_sheet within): windows/<thing>/, the tiles (64
+ * indices each) a cell each, 16 across, in `colours`; its entry map and
+ * its description. `cleared` < 0: no cleared entry. */
+static void write_cell_sheet(Ctx *c, const char *thing, const u8 *tiles,
+                             int count, const Line *colours,
+                             const char *const *names, const int *lines,
+                             int nlines, int cleared, const char *source)
+{
+    Extract *x = c->x;
+    char *folder = ex_path(x, ex_path(x, c->out, "windows"), thing);
+    ex_mkdirs(x, folder);
+    int rows = (count + SHEET_ACROSS - 1) / SHEET_ACROSS;
+    int w = SHEET_ACROSS * 8;
+    int h = rows * 8;
+    u8 *rgba = ex_alloc(x, (size_t)w * (size_t)h * 4);
+    u8 *entries = ex_alloc(x, (size_t)w * (size_t)h);
+    memset(rgba, 0, (size_t)w * (size_t)h * 4);
+    memset(entries, 0, (size_t)w * (size_t)h);
+    for (int n = 0; n < count; n++) {
+        int cx = (n % SHEET_ACROSS) * 8;
+        int cy = (n / SHEET_ACROSS) * 8;
+        for (int y = 0; y < 8; y++) {
+            for (int xx = 0; xx < 8; xx++) {
+                u8 k = tiles[(size_t)n * 64 + (size_t)(y * 8 + xx)];
+                if (k == 0) {
+                    continue;
+                }
+                size_t i = (size_t)(cy + y) * (size_t)w + (size_t)(cx + xx);
+                rgba[i * 4]     = colours->rgb[k][0];
+                rgba[i * 4 + 1] = colours->rgb[k][1];
+                rgba[i * 4 + 2] = colours->rgb[k][2];
+                rgba[i * 4 + 3] = 255;
+                entries[i] = k;
+            }
+        }
+    }
+    char *file  = ex_fmt(x, "%s.png", thing);
+    char *efile = ex_fmt(x, "%s_entries.png", thing);
+    write_rgba(x, ex_path(x, folder, file), w, h, rgba);
+    ExRgb rgb;
+    memset(&rgb, 0, sizeof rgb);
+    for (int k = 0; k < 16; k++) {
+        ex_rgb_add(&rgb, colours->rgb[k][0], colours->rgb[k][1],
+                   colours->rgb[k][2]);
+    }
+    ex_png_flat(x, ex_path(x, folder, efile), w, h, entries, &rgb);
+
+    JOut *name_list = jo_arr(x);
+    for (int n = 0; n < count; n++) {
+        jo_add(name_list, jo_str(x, names[n]));
+    }
+    JOut *line_list = jo_arr(x);
+    for (int i = 0; i < nlines; i++) {
+        jo_add(line_list, jo_int(x, lines[i]));
+    }
+    JOut *fr = jo_obj(x);
+    jo_sets(x, fr, "file", file);
+    jo_sets(x, fr, "entries", efile);
+    JOut *desc_frames = jo_obj(x);
+    jo_set(x, desc_frames, "1", fr);
+    JOut *desc = jo_obj(x);
+    jo_sets(x, desc, "thing", thing);
+    jo_sets(x, desc, "kind", "windows");
+    jo_set(x, desc, "size", pair(x, w, h));
+    jo_set(x, desc, "cell", pair(x, 8, 8));
+    jo_seti(x, desc, "cells", count);
+    jo_seti(x, desc, "across", SHEET_ACROSS);
+    jo_set(x, desc, "names", name_list);
+    jo_set(x, desc, "lines", line_list);
+    if (cleared >= 0) {
+        jo_seti(x, desc, "cleared_entry", cleared);
+    }
+    jo_set(x, desc, "frames", desc_frames);
+    jo_set(x, desc, "palette", colours_json(x, colours));
+    jo_sets(x, desc, "source", source);
+    write_json(x, ex_path(x, folder, ex_fmt(x, "%s.json", thing)), desc);
+}
+
+/* extract_npcs.parse_mappings: a sprite map's frames -- word offsets from
+ * its label to the next, then for each frame a piece count and five bytes
+ * a piece (y, size, tile word, x) */
+static SprFrame *map_frames(Extract *x, const char *label,
+                            const Line *colours, int *nframes)
+{
+    long long base = ex_addr(x, label);
+    size_t len = 0;
+    const u8 *offsets = ex_blob(x, label, &len);
+    int n = (int)(len / 2);
+    SprFrame *frames = ex_alloc(x, sizeof *frames * (size_t)(n + 1));
+    for (int f = 0; f < n; f++) {
+        long long at = base + (offsets[2 * f] << 8 | offsets[2 * f + 1]);
+        int count = ex_u8(x, at);
+        Piece *pieces = ex_alloc(x, sizeof *pieces * (size_t)(count + 1));
+        for (int i = 0; i < count; i++) {
+            const u8 *p = ex_read(x, at + 1 + i * 5, 5);
+            int word = p[2] << 8 | p[3];
+            pieces[i].x      = (p[4] > 127) ? p[4] - 256 : p[4];
+            pieces[i].y      = (p[0] > 127) ? p[0] - 256 : p[0];
+            pieces[i].w      = ((p[1] >> 2) & 3) + 1;
+            pieces[i].h      = (p[1] & 3) + 1;
+            pieces[i].tile   = word & 0x7FF;
+            pieces[i].flip_h = (word & 0x0800) != 0;
+            pieces[i].flip_v = (word & 0x1000) != 0;
+        }
+        frames[f].pieces  = pieces;
+        frames[f].count   = count;
+        frames[f].colours = colours;
+    }
+    *nframes = n;
+    return frames;
+}
+
+static bool line_loaded(const Line *l)
+{
+    for (int k = 0; k < 16; k++) {
+        if (!l->have[k]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* windows_pictures: the font, the credits letters and the title's text;
+ * how many things */
+static int windows_pictures(Ctx *c)
+{
+    Extract *x = c->x;
+    Line field = palette(x, c->assets, c->ptrs, FIELD_COMMON, 0);
+    Line title[2];
+    for (int line = 0; line < 2; line++) {
+        title[line] = palette(x, c->assets, c->ptrs, TITLE_SCREEN, line);
+    }
+    if (!line_loaded(&field) || !line_loaded(&title[0])
+        || !line_loaded(&title[1])) {
+        problem(c, "windows: a palette line is not loaded");
+        return 0;
+    }
+
+    const ExSheet *font = ex_sheet(c->art, FONT_ART);
+    const char **names = font_names(x);
+    if (font->tiles != FONT_CELLS) {
+        problem(c, ex_fmt(x, "font: %d tiles, %d names", font->tiles,
+                          FONT_CELLS));
+        return 0;
+    }
+    static const int FONT_LINES[] = { 0 };
+    write_cell_sheet(c, "font", font->px, font->tiles, &field, names,
+                     FONT_LINES, COUNT(FONT_LINES), FONT_CLEARED_ENTRY,
+                     ex_fmt(x, "%s at tile 0x500, line 0 of PalettePtrs %d "
+                               "(field_common); entry %d cleared on the game "
+                               "over and the ending (DrawArtTiles2)",
+                            FONT_ART, FIELD_COMMON, FONT_CLEARED_ENTRY));
+
+    const ExSheet *letters = ex_sheet(c->art, CREDITS_ART);
+    if (letters->tiles != CREDITS_LETTERS) {
+        problem(c, ex_fmt(x, "credits_letters: %d tiles, not 26",
+                          letters->tiles));
+        return 1;
+    }
+    const char *capitals[CREDITS_LETTERS];
+    for (int i = 0; i < CREDITS_LETTERS; i++) {
+        capitals[i] = ex_fmt(x, "%c", 'A' + i);
+    }
+    static const int CREDITS_LINES[] = { 0, 1 };
+    write_cell_sheet(c, "credits_letters", letters->px, letters->tiles,
+                     &title[0], capitals, CREDITS_LINES,
+                     COUNT(CREDITS_LINES), -1,
+                     ex_fmt(x, "%s (loc_B6C2C) over the font's first 26 "
+                               "tiles in the ending, line 0 of PalettePtrs "
+                               "%d (title_screen); a lower-case letter the "
+                               "capital in line 1, its entry 1 $A44",
+                            CREDITS_ART, TITLE_SCREEN));
+
+    Pool pool;
+    memset(&pool, 0, sizeof pool);
+    art_pool(c, TITLE_TEXT_ART, TITLE_TEXT_TILE, &pool);
+    int nframes = 0;
+    SprFrame *frames = map_frames(x, TITLE_TEXT_MAP, &title[1], &nframes);
+    if (write_sprite_thing(c, "objects", "object", "title_text", frames,
+                           nframes, &pool, TITLE_TEXT_TILE,
+                           ex_fmt(x, "ObjID_CopyrightText (frame 0) and "
+                                     "ObjID_PushStartButton5 (frame 1): %s "
+                                     "over %s at tile %#x, line 1 of "
+                                     "PalettePtrs %d (title_screen)",
+                                  TITLE_TEXT_MAP, TITLE_TEXT_ART,
+                                  TITLE_TEXT_TILE, TITLE_SCREEN)) != 0) {
+        problem(c, "title_text: tiles no art covers");
+    }
+    return 3;
+}
+
 /* ---- the step ---- */
 
 /* The notes, a line each, indented. */
@@ -2963,6 +3269,11 @@ void ex_step_pictures(Extract *x, const ExArgs *a)
     int sheets = level_pictures(&c, &level_notes);
     ex_say(x, "levels: %d things -> %s", sheets, ex_path(x, c.out, "levels"));
     say_notes(x, level_notes.buf);
+    int window_things = windows_pictures(&c);
+    ex_say(x, "windows: %d things -> %s (the font, the credits letters) and "
+              "%s (the title's text)", window_things,
+           ex_path(x, c.out, "windows"),
+           ex_path(x, c.out, "objects"));
     if (c.problems.len > 0) {
         c.problems.buf[c.problems.len - 1] = '\0';
         ex_fail(x, "%s", c.problems.buf);

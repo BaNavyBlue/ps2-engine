@@ -8,41 +8,14 @@
  * padding tiles are blank, so the count comes out of the image
  * dimensions and nothing needs to record it.
  *
- * Every tileset is loaded once at startup and stays resident. The original
- * spends a lot of effort juggling 64 KB of VRAM; none of that is needed
- * when the whole game's art fits comfortably in RAM. */
+ * (build 214) The languages' faces (lang.c) are the only ones the game
+ * reads: 256 glyphs a sheet. All its art was tilesets once, placed in a
+ * pool that stood for the ROM's VRAM; it is pictures now
+ * (docs/asset_format.md), and the pool and what filled it
+ * (tileset_place, tileset_clear, DrawArtTiles2's tileset_place_clearing)
+ * are gone. */
 
 bool tileset_load(TileSet *ts, const char *path);
 void tileset_free(TileSet *ts);
-
-/* Appends src to dst and reports where it landed, so several sources can
- * share one index space. */
-bool tileset_append(TileSet *dst, const TileSet *src, int *first_index);
-
-/* Allocates a blank tileset of `count` tiles. Used to mirror VRAM tile
- * space so nametable entries index it directly. */
-bool tileset_alloc(TileSet *ts, int count);
-
-/* Copies src into dst starting at an absolute tile index, matching the
- * VRAM address a load used. Tiles past the end of dst are dropped. */
-void tileset_place(TileSet *dst, const TileSet *src, int first_index);
-
-/* Blanks every tile. The original screens open with a DMA VRAM fill to
- * zero; without it, art revealed on a previous visit is still resident
- * and shows through until something overwrites it. */
-void tileset_clear(TileSet *ts);
-
-/* DrawArtTiles2 (ps2.asm:12320): src placed as tileset_place places it,
- * with every pixel of colour `clear` made transparent. The game over and
- * ending screens put the font in this way with colour 11, which is the
- * whole of the window fill tile -- so their text sits on the picture
- * with nothing behind it. */
-void tileset_place_clearing(TileSet *dst, const TileSet *src, int first_index,
-                            u8 clear);
-
-/* (build 201) tileset_reveal_pixel, FadeArtTiles' one pixel position of
- * every tile in a range, went with its last users (the battle's enemy art
- * and Tyler's monitor view): every dissolve is a reveal mask now
- * (video.h's `hidden`). */
 
 #endif /* PS2_TILESET_H */

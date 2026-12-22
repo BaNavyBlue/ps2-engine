@@ -46,6 +46,8 @@ static Cell raw_cell(int tile, u8 pal)
     cell.tile = (u16)(g_font.first_tile + tile);
     cell.pal  = pal & 3;
     cell.prio = 1;
+    cell.sheet = VIDEO_SHEET_FONT;      /* (build 211) the font's part */
+    cell.part  = (u16)tile;
     return cell;
 }
 

@@ -250,10 +250,16 @@ the sheet to the same place under `mods/`: every level of that palette
 draws the block as painted, inside the block's cells (a block's 16 cells
 draw whatever the map's block names there). A pixel keeps to the low or
 the over picture its cell is in: a high cell's pixels are drawn from
-`_over`, a low one's from the low picture. While the tiles are still the
-reference (the next builds take them out), the palette path
-(`PS2_DRAW=palette`) and the checks still draw the tiles, and the
-colour check counts a painted pixel as one that differs.
+`_over`, a low one's from the low picture. (build 208) The sheet alone
+draws the level: where its pictures are transparent nothing is drawn,
+and its entry map gives each pixel's palette entry. The palette path
+(`PS2_DRAW=palette`) draws the entry map through the palette, so it
+shows a painted sheet in its entries' colours, not the paint; the colour
+check counts a painted pixel as one that differs (it is for the game's
+own files). Until 208 the tiles drew beneath the sheet and gave every
+pixel its entry. The tiles (`tiles/tileset_*.png`, `level_mist.png`,
+`level_noah_stars.png`, `anim_*.png`) are not read by the game any more:
+a mod of them changes nothing -- paint the sheet.
 
 The colours follow the sprites' rule (build 199, above): a pixel shows
 its own colour while the line it is in holds, at its entry, the colour
@@ -270,7 +276,78 @@ refused, and the thing's folder set aside. tools/mods_check.py:
 `level_sheet_png_size` (Motavia's sheet the wrong size: the crawl as
 with no mods), `level_sheet_painted` (Motavia's two pictures inverted:
 the crawl drawn from them) and `palette_edited` (Motavia's palette
-inverted: the crawl the same as the palette's way draws it).
+inverted: the crawl the same as the palette's way draws it); (build 208)
+`level_tiles_painted` (Motavia's tileset and its sea's two frames with
+every index moved: not read, the crawl drawn the palette's way as with
+no mods).
+
+## The windows' font as a picture (build 211)
+
+The windows' cells -- their frames, fills, letters, digits, icons and
+marks -- and the four sprites made of the same parts (the menus' lamp,
+the "more" triangle, the name entry's blinking cell and its destination
+mark) are drawn from the font's sheet since build 211
+(docs/asset_format.md, "Windows and the font"):
+
+    art/windows/font/font.png                 the 192 parts, 16 to a row
+    art/windows/font/font_entries.png         each pixel's palette entry
+                                              (0-15), 0 where nothing is
+                                              drawn
+    art/windows/font/font.json                the size, the parts' names,
+                                              the 16 colours it was made
+                                              in, the entry cleared
+
+Part `n` is the 8 x 8 cell at column `n % 16`, row `n / 16`, the number
+the window maps (`assets/winart/*.tmx`) and the text name it by --
+`font.json`'s `names` say what each is ("A", "frame_top_left", "fill",
+"attack_icon_0" ...). Paint a part and copy the sheet to the same place
+under `mods/`: every window draws it so. The colours follow the sprites'
+rule, as the level sheets' do: a pixel shows its own colour while palette
+line 0 holds, at its entry, the colour the sheet was made in there (the
+field's line 0), the line's otherwise -- so in battle, whose line 0 has
+another grey at entry 6, the font's greys there are the battle's, as
+they always were, and a palette edited in `mods/palettes/` recolours the
+windows. On the game over and the ending the font is placed with its
+fill's entry (`cleared_entry`, 11) drawn as nothing, so the text sits on
+the picture with no box; a pixel painted in that entry is not drawn
+there either. (build 213) A language's text (RETRANSLATED, JAPANESE) sits
+on the painted parts too -- until 213 its paper was the stock font's --
+and its ink stays the window's text colour, palette line 0's entry 1: the
+face's PNG (`lang/<language>/font.png`) says where the ink is, not its
+colour.
+
+`art/windows/credits_letters/` is the same for the ending's 26 credits
+capitals (part 0 "A"), drawn in line 0, and in line 1 for a lower-case
+letter, whose entry 1 the ending makes $A44: paint a letter once and the
+credits show it in both. The title's copyright line and PUSH START BUTTON
+are a sprite thing of their own, `art/objects/title_text/` (frames 0 and
+1, a picture and an entry map each, made in line 1 of the title's
+palette), as the map's things are (above).
+
+(build 214) The sheets are all there is: the tiles they were made from
+(`tiles/FontsIconsArt.png`, `EndingCreditsLettersArt.png`,
+`title_copyright_art.png`) are not read, and a mod of them changes
+nothing. The Escape menu is drawn from the font's sheet as well, so a
+painted font reaches it. The palette path (`PS2_DRAW=palette`) draws the
+entry map through the live palette, so a painted sheet is seen only in
+the colour plane, the one the game shows, and the colour check counts
+every painted pixel as one that differs (it is for the game's own files).
+A sheet whose picture or
+entry map is not the description's `size`, an entry map holding an index
+past 15, a `cell` that is not 8 x 8, an `across` and `cells` that do not
+fit the size, a `palette` that is not 16 colours or a `cleared_entry`
+that is not an entry 1-15 is refused, the thing's folder set aside and
+the game's own read.
+tools/mods_check.py, in a battle with its party windows on screen:
+`font_png_size` (the font's picture the wrong size: the battle as with no
+mods) and `font_painted` (the font inverted: the windows drawn from it,
+the sound the same); `battle_palette_edited` now draws the windows in the
+edited colours too, the same as the palette's way. (build 214)
+`window_tiles_broken` (the three tile sheets no PNGs: nothing refused, the
+battle as with no mods), `font_painted_in_his_language` and
+`font_painted_in_the_menu` (the font inverted under RETRANSLATED's text
+and in the Escape menu: no pixel of the stock fill left),
+`credits_letters_png_size`, `title_text_png_size` and `title_text_painted`.
 
 ## When a mod is refused
 
@@ -294,15 +371,15 @@ same, refused in tracker.py's words:
 picture, a map, a JSON file, a script or the credits that its loader
 refuses is set aside, and the loader reads the game's own in its place:
 
-    png: assets/tiles/title_copyright_art.png is not a PNG
-    mods: mods/tiles/title_copyright_art.png set aside
-    mods: it was refused (above); the game's own assets/tiles/title_copyright_art.png is read in its place
+    png: assets/lang/retranslation/font.png is not a PNG
+    mods: mods/lang/retranslation/font.png set aside
+    mods: it was refused (above); the game's own assets/lang/retranslation/font.png is read in its place
 
 What counts as refused is what the loader itself turns down. The formats:
 a PNG it cannot read (png_load_indexed, png_load_rgba), a Tiled map
 (tmx_load), a JSON file that does not parse (json_parse_file). Then each
-loader's own rules about a file that reads: a tile sheet not whole tiles
-(tileset_load), a colour ramp with a pixel past its palette and a dissolve
+loader's own rules about a file that reads: a language's face not whole
+tiles (tileset_load), a colour ramp with a pixel past its palette and a dissolve
 order not 64 places of 0-7 (table.c), a nametable cell flipped
 diagonally or in no tileset (nametable_load), a window map cell flipped,
 empty or past its tileset (winmap_load), a script with no entries

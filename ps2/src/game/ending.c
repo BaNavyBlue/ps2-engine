@@ -5,7 +5,6 @@
 #include "../core/credits.h"
 #include "../core/nametable.h"
 #include "../core/table.h"
-#include "../core/tileset.h"
 #include "npc.h"
 #include "window.h"
 
@@ -31,10 +30,6 @@
 /* The VRAM tile each of the screen's loads lands on. */
 #define STARFIELD_UFO_TILE      0x480   /* loc_B6E30 at $9000 */
 #define FONT_TILE               0x500   /* FontsIconsArt at $A000 */
-#define CREDITS_LETTERS_TILE    0x500   /* loc_B6C2C at $A000: the credits'
-                                           alphabet over the font's first
-                                           26 tiles, icons no text uses */
-#define FONT_CLEARED_COLOUR     11      /* DrawArtTiles2: the window fill */
 
 #define MUSIC_NEVER_DREAM       0x97    /* MusicID_NeverDream: the credits */
 #define SOUND_FADE_OUT          0xE0    /* the music faded before the white */
@@ -211,7 +206,6 @@ static int        g_ufo_drawn_frame;        /* BuildSprites' last list */
 /* Assets, loaded at startup. */
 /* (build 201) EndingStarfieldUfoArt is not loaded: the star field is its
  * picture (build 149), the UFO its frames. */
-static TileSet    g_credits_letters;
 static Nametable  g_starfield, g_last_picture;
 static Nametable  g_portrait[EPILOGUE_PAGES];
 
@@ -255,8 +249,9 @@ bool ending_load_assets(void)
     bool ok = true;
     char path[96];
 
-    ok = tileset_load(&g_credits_letters,
-                      "assets/tiles/EndingCreditsLettersArt.png")        && ok;
+    /* (build 214) The credits' letters: their sheet, read now so that a
+     * game without it stops at its start. */
+    ok = art_window_sheet("credits_letters") != NULL                     && ok;
     ok = nametable_load(&g_starfield,
                         "assets/nametables/EndingStarfieldTileInd.tmx")  && ok;
     ok = nametable_load(&g_last_picture,
@@ -481,6 +476,10 @@ static void credits_write_row(void)
         memset(&cell, 0, sizeof cell);
         cell.pal  = (code & CREDITS_LOWERCASE) ? 1 : 0;
         cell.tile = (u16)((code & ~CREDITS_LOWERCASE) + CREDITS_LETTER_BASE);
+        /* (build 211) The letter's part of the credits letters' sheet
+         * (assets/art/windows/credits_letters, 'A' its part 0). */
+        cell.sheet = VIDEO_SHEET_CREDITS;
+        cell.part  = (u16)(cell.tile - CREDITS_LETTERS_TILE);
         out[col++] = cell;
     }
 }
@@ -558,10 +557,10 @@ void ending_enter(const EndingHost *host)
     g_host = *host;
     Video *v = host->video;
 
-    tileset_clear(host->vram);
-    tileset_place_clearing(host->vram, host->font, FONT_TILE,
-                           FONT_CLEARED_COLOUR);
-    tileset_place(host->vram, &g_credits_letters, CREDITS_LETTERS_TILE);
+    /* (build 214) The art DrawArtTiles2 and loc_B6C2C's load put in VRAM
+     * here, the font with its fill cleared and the 26 letters over its
+     * first parts, are the two sheets game_render and ending_render name:
+     * nothing is placed. */
 
     /* $9011: both planes 64x64. ClearSpriteAndScroll zeroed them and the
      * scroll. */
@@ -790,6 +789,11 @@ void ending_render(void)
             video_set_tile(v, LAYER_A, c, r, g_plane_a[r][c]);
         }
     }
+    /* (build 211) The credits rows' letters from their sheet: the ROM
+     * loads them over the font's first parts at the screen's start, and
+     * keeps them. */
+    video_sheet_set(v, VIDEO_SHEET_CREDITS,
+                    art_window_sheet("credits_letters"), false);
     if (g_plane_picture != NULL) {
         nametable_picture(v, LAYER_A, g_plane_table, g_plane_picture,
                           g_plane_col, g_plane_row);

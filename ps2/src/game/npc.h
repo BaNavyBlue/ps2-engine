@@ -2,7 +2,6 @@
 #define PS2_NPC_H
 
 #include "../core/rng.h"
-#include "../core/tileset.h"
 #include "../core/video.h"
 
 /* The people in a town: LoadSpritesInLevel (ps2.asm:799), the Obj_Mota*

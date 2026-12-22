@@ -8,9 +8,9 @@
  *     P CC V H TTTTTTTTTTT
  *     priority(1) palette(2) vflip(1) hflip(1) tile(11)
  *
- * The tile field is an absolute VRAM tile index, so the tileset mirrors
- * VRAM tile space and each art blob is placed at the index its load
- * address implies. */
+ * The tile field is an absolute VRAM tile index. (build 214) No art is at
+ * those indices any more: every nametable is drawn from its picture, bound
+ * over its cells by their tile numbers (nametable_picture). */
 
 #define NAMETABLE_MAX_CELLS 1200
 
