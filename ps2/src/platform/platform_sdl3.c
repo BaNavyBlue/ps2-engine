@@ -24,11 +24,7 @@
  * -- a gamepad's buttons, sticks and triggers, and a joystick SDL has no
  * mapping for, its buttons, first hat and first two axes -- and turned
  * into the pad's buttons by the Controls the Escape menu hands over;
- * gamecontrollerdb.txt beside the game adds mappings.
- *
- * (build 194) On battery the SDL_GPU chain lets a frame more be in flight
- * (follow_power): the picture's slack for a GPU that sleeps between the
- * game's light frames and wakes late for some. */
+ * gamecontrollerdb.txt beside the game adds mappings. */
 
 #include "platform.h"
 #include "crt_gpu.h"
@@ -113,14 +109,6 @@ struct Platform {
                                    drawn; (141) the colour plane unless
                                    PS2_DRAW=palette; (141a) the GPU chain's
                                    too */
-    /* (build 194) The frames SDL_GPU may have in flight (follow_power):
-     * as set (SDL's 2 until changed); PS2_FRAMES_IN_FLIGHT's, 0 to follow
-     * the power; the power as the watch last read it. */
-    int              in_flight;
-    int              in_flight_fixed;
-    SDL_Thread      *power_thread;
-    SDL_Semaphore   *power_stop;
-    SDL_AtomicInt    on_battery;    /* -1 not read yet, else 0 or 1 */
 };
 
 /* (build 160) The keys and gamepad inputs that are the pad (keys.h). Until
@@ -321,109 +309,6 @@ static bool gpu_start(Platform *p)
     p->composition = SDL_GPU_SWAPCHAINCOMPOSITION_SDR;
     p->comp_known  = false;
     return true;
-}
-
-/* (build 194) The picture's slack on battery. There the game's light
- * frames leave the GPU at its lowest clock and asleep between them, and a
- * frame it wakes late for misses its refresh (on the Linux laptop,
- * PS2_PACE's "long" 6 to 18 in 5 s with the game's work under 12 ms of
- * the 16.7). A frame more in flight lets the game draw that much ahead,
- * so a late wake still lands in time; it costs a frame of latency, so
- * only on battery. SDL_GetPowerInfo can be slow (SDL's advice: every
- * minute or so) and is not thread safe, so a thread of its own reads it
- * every POWER_POLL_MS and the present takes what it read.
- * PS2_FRAMES_IN_FLIGHT=1, 2 or 3 fixes the number instead. */
-#define POWER_POLL_MS     5000
-#define IN_FLIGHT_MAINS   2     /* SDL's default */
-#define IN_FLIGHT_BATTERY 3     /* SDL's most */
-
-static int SDLCALL power_watch(void *data)
-{
-    Platform *p = (Platform *)data;
-    do {
-        SDL_PowerState s = SDL_GetPowerInfo(NULL, NULL);
-        SDL_SetAtomicInt(&p->on_battery,
-                         (s == SDL_POWERSTATE_ON_BATTERY) ? 1 : 0);
-    } while (!SDL_WaitSemaphoreTimeout(p->power_stop, POWER_POLL_MS));
-    return 0;
-}
-
-static void power_start(Platform *p)
-{
-    p->in_flight = IN_FLIGHT_MAINS;
-    SDL_SetAtomicInt(&p->on_battery, -1);
-    const char *env = SDL_getenv("PS2_FRAMES_IN_FLIGHT");
-    if (env != NULL) {
-        if (env[0] >= '1' && env[0] <= '3' && env[1] == '\0') {
-            p->in_flight_fixed = env[0] - '0';
-            return;
-        }
-        fprintf(stderr, "display: PS2_FRAMES_IN_FLIGHT=%s is not 1, 2 or "
-                        "3, so the power decides\n", env);
-    }
-    p->power_stop = SDL_CreateSemaphore(0);
-    if (p->power_stop != NULL) {
-        p->power_thread = SDL_CreateThread(power_watch, "power", p);
-    }
-    if (p->power_thread == NULL) {
-        fprintf(stderr, "display: the power cannot be watched (%s), so %d "
-                        "frames in flight\n", SDL_GetError(),
-                IN_FLIGHT_MAINS);
-        if (p->power_stop != NULL) {
-            SDL_DestroySemaphore(p->power_stop);
-            p->power_stop = NULL;
-        }
-    }
-}
-
-static void power_end(Platform *p)
-{
-    if (p->power_thread != NULL) {
-        SDL_SignalSemaphore(p->power_stop);
-        SDL_WaitThread(p->power_thread, NULL);
-        p->power_thread = NULL;
-    }
-    if (p->power_stop != NULL) {
-        SDL_DestroySemaphore(p->power_stop);
-        p->power_stop = NULL;
-    }
-}
-
-/* Before each frame: the number the power (or PS2_FRAMES_IN_FLIGHT) asks
- * for, set when it changes -- SDL stalls and flushes the queue to set
- * it -- and a line saying so. */
-static void follow_power(Platform *p)
-{
-    int want    = p->in_flight_fixed;
-    int battery = SDL_GetAtomicInt(&p->on_battery);
-    if (want == 0) {
-        if (battery < 0) {
-            return;             /* not read yet: SDL's default */
-        }
-        want = (battery != 0) ? IN_FLIGHT_BATTERY : IN_FLIGHT_MAINS;
-    }
-    if (want == p->in_flight) {
-        return;
-    }
-    if (!SDL_SetGPUAllowedFramesInFlight(p->gpu, (Uint32)want)) {
-        fprintf(stderr, "display: %d frames in flight refused (%s), so %d\n",
-                want, SDL_GetError(), p->in_flight);
-        p->in_flight_fixed = p->in_flight;      /* not asked again */
-        return;
-    }
-    const char *why = "on mains";
-    if (p->in_flight_fixed != 0) {
-        why = "PS2_FRAMES_IN_FLIGHT";
-    } else if (battery != 0) {
-        why = "on battery";
-    }
-    p->in_flight = want;
-    fprintf(stderr, "display: %d frames in flight (%s)\n", want, why);
-}
-
-int platform_frames_in_flight(const Platform *p)
-{
-    return (p->gpu != NULL) ? p->in_flight : 0;
 }
 
 /* (build 194) The refresh of the display the window is on, as its mode
@@ -712,9 +597,6 @@ Platform *platform_create(const char *title)
         SDL_Quit();
         return NULL;
     }
-    if (p->gpu != NULL) {
-        power_start(p);                         /* (build 194) */
-    }
     p->aspect   = ASPECT_TV;
     p->hdr_said = -1;
     crt_settings_default(&p->crt);
@@ -769,7 +651,6 @@ void platform_destroy(Platform *p)
             SDL_CloseJoystick(sl->joy);
         }
     }
-    power_end(p);                               /* (build 194) */
     if (p->gpu != NULL) {
         SDL_WaitForGPUIdle(p->gpu);
         crt_gpu_destroy(p->crt_gpu);
@@ -1398,7 +1279,6 @@ static bool present_gpu(Platform *p, const Framebuffer *fb,
         colour = reference;
     }
     gpu_follow_hdr(p);
-    follow_power(p);                            /* (build 194) */
     SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(p->gpu);
     if (cmd == NULL) {
         return false;

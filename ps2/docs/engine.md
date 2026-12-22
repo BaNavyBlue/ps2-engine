@@ -257,7 +257,7 @@ At startup the SDL build prints what is driving the screen:
 `PS2_TRACE=1` prints every frame. `PS2_PACE=1` prints one line every five
 seconds, which is the one to read first:
 
-    pace: 300/300 locked  est 16.68 ms  dt 15.9..17.6  60.00 fps  off-beat 0  long 0  made up 0  work max 0.94 ms  in flight 2
+    pace: 300/300 locked  est 16.68 ms  dt 15.9..17.6  60.00 fps  off-beat 0  long 0  made up 0  work max 0.94 ms
 
 `off-beat` counts frames that ran 0 or 2+ ticks (0 while locked, but for
 a missed refresh made up with a whole tick: below, build 194),
@@ -279,8 +279,8 @@ sequencer emits, with its tick, on stderr.
 
 Locked, a dropped frame costs one hold -- and until build 194 it cost the
 music a tick as well, since the sequencer moves only inside a game tick
-(tick_screens' `audio_music_tick`). The Linux laptop on battery missed 6
-to 18 refreshes in 5 s, and each was a stumble in the tune. The Mega
+(tick_screens' `audio_music_tick`). The Linux laptop missed 6 to 18
+refreshes in 5 s (why: below), and each was a stumble in the tune. The Mega
 Drive keeps its music going: when the game loop overruns a field, VBlank
 skips the display work (`vblank_routine` still 0) and goes straight to
 VBlankExit, which runs SoundDriverInput. The music keeps time while the
@@ -317,7 +317,8 @@ up, as before.
 A refresh is made up once three quarters of one is owed, at most 4 in a
 frame; the rest of a long stall (a window dragged) is let go. Frames that
 run ahead of the display come back to it, so what is owed goes below 0 by
-3 refreshes (the most frames in flight) at the most. A display that runs
+3 refreshes at the most (one more than the 2 frames SDL_GPU lets be in
+flight). A display that runs
 0.1% slower than its mode says gets a refresh made up every 17 s or so (a
 tick a sixtieth of a second early, unheard), and one 0.1% faster has 0.1%
 of its misses left unmade. Running free needs none of this: the
@@ -331,24 +332,23 @@ the time they took. That is under the display's rate only when
 refreshes were really missed, whatever `long` says (the desktop's spell
 had `long` at 30 in 300).
 
-### The picture's slack on battery (build 194)
+### What the laptop's misses were (build 215)
 
-On battery the game's light frames leave the GPU at its lowest clock and
-asleep between them, and a frame it wakes late for misses its refresh. On
-the Linux laptop `work max` stayed under 12 ms of the 16.7, and the long
-frames stayed with the CRT, HDR and fullscreen off. SDL_GPU lets 2 frames
-be in flight by default. On battery the SDL3 platform sets 3, SDL's most
-(`SDL_SetGPUAllowedFramesInFlight`), so the game draws a frame further
-ahead and a late wake still lands in time. That costs a frame (16.7 ms)
-of latency, so plugged in it stays 2. A thread of its own reads
-`SDL_GetPowerInfo` every 5 s (it can be slow, and is not thread safe),
-each frame takes what it read, and a line says each change:
+Not the game's, and not the battery's. The laptop missed as many refreshes
+plugged in as on battery (6 to 17 in 300 frames), and what caused them was
+another program: a task manager left open on the desktop ("Task Manager
+OG"). With it closed the picture was smooth. How it held the frames up was
+not looked into.
 
-    display: 3 frames in flight (on battery)
+Build 194 had put them down to a GPU asleep between light frames on
+battery, and let 3 frames be in flight there where SDL_GPU's default is 2.
+It made no difference to the misses and cost a frame (16.7 ms) of latency,
+so build 215 took it out: the thread that watched the power,
+`PS2_FRAMES_IN_FLIGHT`, and `in flight` on `PS2_PACE`'s line. SDL's 2
+stands everywhere.
 
-`PS2_FRAMES_IN_FLIGHT=1`, `2` or `3` fixes the number, to try one against
-another. `PS2_PACE`'s `in flight` says what it is: 0 for the SDL_Renderer
-placeholder, which has no such setting.
+So when `long` is high and `work max` low on a desktop that used to be
+smooth, close any system monitor first.
 
 ## Fullscreen (build 100)
 

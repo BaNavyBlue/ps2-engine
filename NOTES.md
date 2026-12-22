@@ -249,6 +249,27 @@ page; this file holds the decisions, what is proved and what is next.
   The private tree's commit compiled on glibc with no warning. Not run: the
   Japanese files and routes, the first-start window, the packages, macOS,
   GCC 16.
+* (2026-12-22) Synced at the private tree's build 215, on the owner's word
+  ("sync the public engines too"), on the Windows desktop. It takes build
+  194's third frame in flight on battery back out, with
+  `PS2_FRAMES_IN_FLIGHT` and `PS2_PACE`'s `in flight`: the Linux laptop's
+  choppy picture was a task manager open on its desktop, not the battery
+  (`ps2/docs/engine.md`, "What the laptop's misses were"). The music's
+  make-up of missed refreshes stays. Six files change, no extractor among
+  them, so the list of proved files is the same. After the sync: `make -j8
+  all headless route_probe ps2_extract` with no warning, patches_check
+  PASS; `./ps2_extract assets` on the raw image, 8,290 of 8,290 as proved,
+  and on the zipped image in a copy of the files to commit, the same.
+  `make routes` 166 of 175, the 9 Japanese routes failing (no Japanese
+  cartridge on this machine); the 166's 791 files byte for byte the private
+  tree's proof of build 215 but the two pictures of `lang_switch_select`,
+  as at 214. The leak check over the files changed: the same findings as
+  their committed versions (docs/history.md). The private tree's commit
+  compiled on glibc with no warning, `platform_sdl3.c` against SDL3's
+  headers, and its window was run and closed on Windows. Not run here: the
+  level sheet, window part, mod and extraction checks (nothing they read
+  changed; they passed at 214), the Japanese files and routes, the
+  first-start window, the packages, macOS, GCC 16.
 
 ## How the tree is made
 
@@ -470,12 +491,10 @@ Windows's does).
    now"); the workflow stays on 24.04 until they pick.
 5. Later: other revisions of the cartridge (refused by their SHA-1;
    supporting one means a map of its own).
-6. (2026-12-16) The build 204 sync's push: read its CI run, the first
-   build of builds 195-204 on Windows and macOS. A release with them when
-   the owner says. (2026-12-20) The build 207 sync's too, once pushed: the
-   first build of builds 205-207 on macOS, and the first linked with SDL3
-   on Linux. (2026-12-21) And the build 214 sync's, once pushed: the first
-   build of builds 208-214 on macOS.
+6. A release with builds 194-215 when the owner says: v0.2.0 is build
+   193's. (2026-12-22) The CI runs of the syncs at builds 204, 207 and 214
+   (#11, #12, #13) passed every job, Windows, Linux and macOS. The build
+   215 sync's, once pushed, is still to be read.
 
 ## Open
 

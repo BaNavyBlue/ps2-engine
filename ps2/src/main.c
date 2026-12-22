@@ -58,7 +58,7 @@ static double pace_estimate(const double *ring)
 /* (build 194) The refreshes a locked frame missed. Locked, a frame is a
  * tick, so a frame the display held for two refreshes ran one tick, and
  * the music stood still for the other: a stumble in the tune at each miss
- * (the Linux laptop on battery: 6 to 18 in 5 s). The Mega Drive's VBlank
+ * (the Linux laptop: 6 to 18 in 5 s). The Mega Drive's VBlank
  * went on running the sound driver in the fields the game loop overran
  * (VBlankExit, ps2.asm), so its music kept time while the game slowed.
  * Here each refresh missed is made up before the frame's own tick: the
@@ -79,9 +79,9 @@ static double pace_estimate(const double *ring)
  * MISSED_AT of one is owed, at
  * most MISSED_MAX at a time: the rest of a longer stall (a window
  * dragged) is let go. Frames ahead of the display come back to it, so
- * what is owed goes below 0 by up to MISSED_AHEAD (the most frames in
- * flight) and no further. The headless clock is a tick a frame, and its
- * refresh that frame, so it owes nothing. */
+ * what is owed goes below 0 by up to MISSED_AHEAD (one more than the 2
+ * frames SDL_GPU lets be in flight) and no further. The headless clock is
+ * a tick a frame, and its refresh that frame, so it owes nothing. */
 #define MISSED_AT     0.75
 #define MISSED_MAX    4
 #define MISSED_AHEAD  3
@@ -973,18 +973,16 @@ int main(int argc, char **argv)
                 /* (build 194) "fps": the frames over the time they took
                  * -- under the display's rate only when refreshes were
                  * missed, whatever `long` says; "made up": refreshes
-                 * made up (refreshes_missed); "in flight": the display's
-                 * queue. */
+                 * made up (refreshes_missed). */
                 fprintf(stderr, "pace: %d/%d locked  est %.2f ms  "
                                 "dt %.1f..%.1f  %.2f fps  off-beat %d  "
-                                "long %d  made up %d  work max %.2f ms  "
-                                "in flight %d\n",
+                                "long %d  made up %d  work max %.2f ms\n",
                         rep_locked, PACE_REPORT_FRAMES, estimate * 1000.0,
                         rep_dt_min * 1000.0, rep_dt_max * 1000.0,
                         (rep_dt_sum > 0.0)
                             ? PACE_REPORT_FRAMES / rep_dt_sum : 0.0,
                         rep_offbeat, rep_long, rep_made_up,
-                        rep_work * 1000.0, platform_frames_in_flight(plat));
+                        rep_work * 1000.0);
                 rep_locked = rep_offbeat = rep_long = rep_made_up = 0;
                 rep_work = 0.0;
                 rep_dt_min = 1.0;

@@ -18126,3 +18126,42 @@ building_probe intro_probe level_probe menu_probe pause_probe art_dump` on
 the server (GCC 13.3), clean, no warning. Not compiled: macOS; GCC 16 and
 SDL3 on Linux. The window was not looked at: the game shows the same
 pixels, the Escape menu too without a mod. `make`.
+
+## Build 215: the third frame in flight taken back out (2026-12-22)
+
+The owner: "yes, take the third frame in flight out". Build 194 let
+SDL_GPU have 3 frames in flight on battery, for the Linux laptop's choppy
+picture. It was not the battery. Plugged in, with 2 in flight, the laptop
+missed as many refreshes (6 to 17 in 300 frames), and closing a task
+manager that was open on its desktop ("Task Manager OG") cured it. How that
+program held the frames up was not looked into. The third frame did nothing
+for the misses and cost a frame (16.7 ms) of latency.
+
+Gone from src/platform/platform_sdl3.c: `follow_power`, the thread that read
+`SDL_GetPowerInfo` (`power_watch`, `power_start`, `power_end`), the
+`display: 3 frames in flight` line and `PS2_FRAMES_IN_FLIGHT`. Gone with
+them: `platform_frames_in_flight` (platform.h, both platforms) and
+PS2_PACE's `in flight`. SDL's default of 2 stands everywhere.
+
+Build 194's other half stays: a missed refresh is still made up for the
+music (main.c, `refreshes_missed`), which is the Mega Drive's own behaviour.
+On the laptop `made up` came within 2 of `long` on every line. What it owes
+still stops at -3 (`MISSED_AHEAD`), the value it was tried with; the comment
+called that the most frames in flight, and it is one more than that now.
+
+docs/engine.md, "What the laptop's misses were", has the lesson: with `long`
+high and `work max` low on a desktop that used to be smooth, close any
+system monitor first.
+
+**Proof**: b215 against b214b (9 jobs, PROOF_COLOUR=1): 175 PASS, 828 route
+files byte for byte, all 308 colour hashes, the attract WAV, the Dark Force
+trial and every other result the same, no build warning. 292 s.
+tools/rom_left.py exit 0, tools/lang_check.py PASS, tools/controls_check.py
+PASS. Linux: `make -k -j4 Q=0 headless route_probe` on the server (GCC 13.3,
+`-Werror=implicit-function-declaration`), clean; platform_sdl3.c, main.c and
+crt_gpu.c compiled there against SDL3's headers (`-fsyntax-only`), clean.
+
+In the window here, from a scratch copy, over remote desktop (Direct3D 12,
+a 32 Hz display, no sound): it draws, prints no `frames in flight` line with
+`PS2_FRAMES_IN_FLIGHT=3` set, and closes with exit code 0. Not seen: a 60 Hz
+display; the laptop. Not compiled: macOS; SDL3 linked on Linux. `make`.

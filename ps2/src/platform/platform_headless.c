@@ -491,13 +491,6 @@ void platform_sleep(double seconds)
     (void)seconds;
 }
 
-int platform_frames_in_flight(const Platform *p)
-{
-    /* (build 194) No display queues anything. */
-    (void)p;
-    return 0;
-}
-
 double platform_refresh_seconds(Platform *p)
 {
     /* (build 194) The virtual clock's frame: a frame a refresh, so the
