@@ -2,14 +2,13 @@
 """(build 142) The pictures: the art as the game draws it
 (docs/asset_format.md) -- for now the portraits, LoadPortraits' (ps2.asm:
 11969) and Rolf's (BuildingScreen's), one full-colour picture each,
-from what the other extractors wrote out of the ROM -- each portrait's
-tile sheet (assets/tiles/<name>_portrait.png), its palette line
-(PalettePtrs, assets/palettes) and its window's map (assets/winart, the
-WindowArtLayoutPtrs entry). Run after them (`make extract` does).
-(build 156) The art itself is read from the disassembly (disasm_art.py:
-the tiles the sheet would hold), not from assets/tiles -- the portraits'
-and the scenes' sheets are not kept there any more. (build 185) From the
-cartridge image, by the disassembly's names for the art (tools/rommap.py):
+from the cartridge's art and what the other extractors wrote out of the ROM
+-- each portrait's palette line (PalettePtrs, assets/palettes) and its
+window's map (assets/winart, the WindowArtLayoutPtrs entry). Run after them
+(`make extract` does). The tiles are the cartridge image's, by the
+disassembly's names for the art (disasm_art.py; build 156, the tile sheets
+in assets/tiles/ until then, which build 217 took out); tools/pack_art.py
+goes the other way, from these pictures back to the tiles:
 
     python3 tools/extract_pictures.py ROM --assets assets -o assets/art
 

@@ -9,8 +9,7 @@
 
 Output: assets/data/portraits.json, assets/data/buildings.json,
 assets/data/portrait_windows.json. Art is named by the file the
-disassembly binclude's there, which is what extract_art.py names the PNG
-after.
+disassembly binclude's there (asset_names.art_name, disasm_art.py).
 
 (build 185) From the ROM itself (tools/rommap.py), not ps2.asm: a pointer
 is named by the label (or binclude'd file) at its address, a byte by the

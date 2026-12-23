@@ -206,16 +206,20 @@ LEVEL_CONTROL = ("level_sheet_painted",
                  {"art/levels/motavia_outside/motavia_outside_0.png": None,
                   "art/levels/motavia_outside/motavia_outside_0_over.png":
                   None})
-# (build 208) The loader out: Motavia's tileset art and its sea's two
-# frames, which builds to 207 placed in the tile pool -- the index plane's
-# source, so the palette path's -- painted (every index but 0 moved on 7
-# in its 1-15). The game reads none of them now: the crawl drawn the
-# palette's way is the same as with no mods drawn so, and the sound the
-# same. (On build 207's game the last frame differs.)
-LEVEL_TILES = ("level_tiles_painted",
-               ["tiles/tileset_motavia_outside.png",
-                "tiles/anim_motavia_outside_0.png",
-                "tiles/anim_motavia_outside_1.png"])
+# (build 217) A mod made for the game of builds up to 213 may hold tile
+# sheets, assets/tiles/: Motavia's and its sea's (placed in the tile pool to
+# build 207) and the windows', the credits' and the title's (to 213). The
+# game has no such files now and reads none: each here not a PNG, nothing
+# is refused and the crawl is as with no mods. (Until 217 two cases, the
+# first three painted and the last three broken, while the extractors still
+# wrote the sheets.)
+OLD_TILES = ("old_tile_sheets",
+             {f"tiles/{sheet}.png": b"not a png"
+              for sheet in ("tileset_motavia_outside",
+                            "anim_motavia_outside_0",
+                            "anim_motavia_outside_1", "FontsIconsArt",
+                            "EndingCreditsLettersArt",
+                            "title_copyright_art")})
 # (build 195) And a sprite's frames painted: Rolf's, each colour inverted,
 # taken and drawn. The crawl shows no sprite, so this one and a run with no
 # mods start on the map (PS2_LEVEL: Paseo, Rolf at cell 24,24, a
@@ -295,14 +299,7 @@ POSE_PALETTE = "palettes/battle.png"
 FONT_SHEET = "art/windows/font/font.png"
 
 # (build 214) The loader out: no window drawn over tiles, the Escape menu
-# from the font's sheet as well. The three tile sheets the game placed in
-# the tile pool until then, none of them a PNG, in the same battle: not
-# read, so nothing refused and the battle as with no mods (build 213's
-# game reads all three at its start, and sets them aside).
-WINDOW_TILES = ("window_tiles_broken",
-                {f"tiles/{sheet}.png": b"not a png"
-                 for sheet in ("FontsIconsArt", "EndingCreditsLettersArt",
-                               "title_copyright_art")})
+# from the font's sheet as well.
 # The font painted under a language's text: the same battle in RETRANSLATED
 # (settings.json), whose names and orders are drawn on the font's parts --
 # no pixel of the party's windows left in the stock fill's colour (blue,
@@ -359,17 +356,6 @@ def entries_dropped(rel):
     for frame in desc["frames"].values():
         frame.pop("entries", None)
     return (json.dumps(desc, indent=2) + "\n").encode()
-
-
-def tiles_moved(rel):
-    """(build 208) A tile sheet with every index but 0 moved on 7 in its
-    1-15: the same size and palette, the loaders would take it."""
-    src = Image.open(io.BytesIO(own(rel)))
-    pal = src.getpalette()
-    out = src.point(lambda v: v if v % 16 == 0
-                    else (v & ~15) | ((v % 16 - 1 + 7) % 15 + 1))
-    out.putpalette(pal)
-    return png_bytes(out)
 
 
 def sprite_inverted(rel):
@@ -466,7 +452,6 @@ def main():
         cases.append((name, mods, kind))
     control_mods = {rel: palette_inverted() for rel in CONTROL[1]}
     level_mods = {rel: sprite_inverted(rel) for rel in LEVEL_CONTROL[1]}
-    tiles_mods = {rel: tiles_moved(rel) for rel in LEVEL_TILES[1]}
     sprite_mods = {rel: sprite_inverted(rel) for rel in SPRITE_CONTROL[1]}
     door_mods = {rel: sprite_inverted(rel) for rel in DOOR_CONTROL[1]}
     tubes_mods = {DOOR_PALETTE: palette_inverted(DOOR_PALETTE)}
@@ -490,9 +475,7 @@ def main():
            ("palette_edited_drawn_by_palette", control_mods, a.frames,
             None, "palette", None),
            (LEVEL_CONTROL[0], level_mods, a.frames, None, None, None),
-           # (build 208) the level's tiles, no longer read
-           ("none_drawn_by_palette", {}, a.frames, None, "palette", None),
-           (LEVEL_TILES[0], tiles_mods, a.frames, None, "palette", None),
+           (OLD_TILES[0], OLD_TILES[1], a.frames, None, None, None),
            ("none_on_the_map", {}, SPRITE_FRAMES, SPRITE_LEVEL, None, None),
            (SPRITE_CONTROL[0], sprite_mods, SPRITE_FRAMES, SPRITE_LEVEL,
             None, None),
@@ -532,8 +515,6 @@ def main():
             MONSTER_BATTLE),
            # (build 214) no tiles under a window; the font under a
            # language's text and in the Escape menu; the title's text
-           (WINDOW_TILES[0], WINDOW_TILES[1], MONSTER_FRAMES, None, None,
-            MONSTER_BATTLE),
            ("none_in_his_language", {}, MONSTER_FRAMES, None, None,
             MONSTER_BATTLE, HIS_SETTINGS),
            ("tile_sheet_grid", face_grid, MONSTER_FRAMES, None, None,
@@ -600,20 +581,15 @@ def main():
           f"{used} of {len(LEVEL_CONTROL[1])} pictures in use, the last "
           f"frame {'changed' if changed else 'the same'}, the sound "
           f"{'the same' if same_wav else 'changed'}")
-    # (build 208) Motavia's tiles painted, and not read: drawn the
-    # palette's way, the crawl as with no mods.
-    rc_n, _, none_p = results["none_drawn_by_palette"]
-    rc, err, dig = results[LEVEL_TILES[0]]
+    # (build 217) An old mod's tile sheets: not read.
+    rc, err, dig = results[OLD_TILES[0]]
     aside = "set aside" in err
-    same = dig == none_p
-    ok = rc == 0 and rc_n == 0 and not aside and same
+    same = dig == base
+    ok = rc == 0 and not aside and same
     good = good and ok
-    print(f"{'ok  ' if ok else 'FAIL'} {LEVEL_TILES[0]} (not read): "
-          f"{len(LEVEL_TILES[1])} tile sheets painted, drawn the palette's "
-          f"way the last frame "
-          f"{'the same' if dig['out.ppm'] == none_p['out.ppm'] else 'changed'}"
-          f", the sound "
-          f"{'the same' if dig['out.wav'] == none_p['out.wav'] else 'changed'}"
+    print(f"{'ok  ' if ok else 'FAIL'} {OLD_TILES[0]} (not read): "
+          f"{len(OLD_TILES[1])} tile sheets that are no PNG, the crawl "
+          f"{'as with no mods' if same else 'changed'}"
           + (", something set aside" if aside else ""))
     rc_map, _, on_map = results["none_on_the_map"]
     rc, err, dig = results[SPRITE_CONTROL[0]]
@@ -767,16 +743,6 @@ def main():
     print(f"{'ok  ' if ok else 'FAIL'} font_painted (taken): {FONT_SHEET} "
           f"in use, the last frame {'changed' if changed else 'the same'}, "
           f"the sound {'the same' if same_wav else 'changed'}")
-    # (build 214) The windows' tile sheets broken, and not read.
-    rc, err, dig = results[WINDOW_TILES[0]]
-    aside = "set aside" in err
-    same = dig == in_battle
-    ok = rc == 0 and rc_b == 0 and not aside and same
-    good = good and ok
-    print(f"{'ok  ' if ok else 'FAIL'} {WINDOW_TILES[0]} (not read): "
-          f"{len(WINDOW_TILES[1])} tile sheets no PNGs, "
-          f"{'something' if aside else 'nothing'} set aside, the battle "
-          f"{'the same' if same else 'not the same'}")
     # A language's face refused, and the font painted under its text.
     rc_h, _, in_his = results["none_in_his_language"]
     rc, err, dig = results["tile_sheet_grid"]

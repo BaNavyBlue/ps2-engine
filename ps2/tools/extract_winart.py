@@ -13,8 +13,8 @@ bytes, and its size is the one the game draws it at, from the window
 records (WindowArtLayoutPtrs) that point at it -- see window_sizes.
 
 (build 134) Written as Tiled maps, assets/winart/<name>.tmx (see
-write_winart_tmx); before that, "PS2M" containers (.map). Reads the tile
-sheets and the portrait tables, so it runs after `art` and `buildings`.
+write_winart_tmx); before that, "PS2M" containers (.map). Reads the
+portrait tables, so it runs after `buildings`.
 
     python3 tools/extract_winart.py ROM -o assets/winart.json
 """
@@ -101,13 +101,16 @@ def collect(rom):
 # (build 134) The Tiled form. A cell is the map's byte plus the gid of the
 # tileset it is drawn from; each tileset's `byte_base` property turns a tile
 # of that sheet back into the byte (byte = gid - firstgid + byte_base), so
-# the map survives Tiled renumbering its tilesets on save. The sheets are
-# the tile PNGs under assets/tiles/ themselves, 16 tiles across in tile
-# order, as Tiled lays a tileset out.
+# the map survives Tiled renumbering its tilesets on save. (build 217) The
+# font's image is its picture, assets/art/windows/font/font.png, which is
+# laid out as a tileset is, 16 tiles across in tile order: Tiled shows a
+# window's text as the game draws it. Until then it was a tile sheet under
+# assets/tiles/.
 
 # loc_980A: a window cell is $F72C ($8500) plus the map byte, so the byte is
 # a tile of FontsIconsArt, which sits at $500.
 FONT_SHEET = "FontsIconsArt"
+FONT_IMAGE = "../art/windows/font/font.png"
 
 # Portrait slots PortraitTable pairs with a window map not their own (build
 # 127, art_export.MISMATCHED): not used to pick a map's art.
@@ -141,9 +144,11 @@ def sheet(da, art, byte_base):
     image width, image height, byte_base). (build 156) The size is the
     sheet's as the cartridge gives it (disasm_art.py): a portrait's sheet
     is not kept in the tree any more, and its tileset names an image Tiled
-    will not find (the portrait is its picture, assets/art/portraits)."""
+    will not find (the portrait is its picture, assets/art/portraits, which
+    is not laid out in its tiles' order)."""
     count, cols, w, h = da.geometry(art)
-    return (art, f"../tiles/{art}.png", count, cols, w, h, byte_base)
+    image = FONT_IMAGE if art == FONT_SHEET else f"../tiles/{art}.png"
+    return (art, image, count, cols, w, h, byte_base)
 
 
 def write_winart_tmx(path, width, height, data, tilesets, row_sets):
@@ -205,7 +210,7 @@ def main():
     args.out.write_text(json.dumps(maps, indent=1, sort_keys=True), newline="\n")
 
     # (build 134) Tiled maps for the runtime and for editing: one .tmx a
-    # window, beside the tile sheets it is drawn from.
+    # window.
     bin_dir = args.out.parent / "winart"
     bin_dir.mkdir(parents=True, exist_ok=True)
     for stale in bin_dir.glob("*.map"):

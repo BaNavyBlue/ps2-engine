@@ -252,8 +252,8 @@ technique into Attack, and an item no longer in the bag, or one with bit
 
 **Effects' art**: `WeaponTechArtPtrs` names up to two pieces a weapon
 or technique, loaded to `$8000`/`$9000` (tiles `$400`/`$480`) when the
-action starts; 29 of the 30 are inline in `ps2.asm` and come out with
-`extract_inline_art.py`, the Knife's is `art/knife_art.bin`.
+action starts; 29 of the 30 are inline in `ps2.asm`, the Knife's is
+`art/knife_art.bin` (tools/disasm_art.py reads them all).
 
 **Not faithful, on purpose**: Shinb takes the disassembly's fix (the
 ROM branches to `loc_27AA` and runs into data, which is why it never

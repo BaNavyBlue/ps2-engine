@@ -4,11 +4,9 @@
  * and the scene objects, each from its object's init in the 68000 code
  * (ex68k.c): the `move #value, n(a0)` instructions it runs before the
  * next label, `bra` or `rts`. Out: assets/data/level_sprites.json,
- * npc_types.json, people_dialogue.json, chests.json, scene_objects.json
- * and assets/tiles/sprite_<name>.png. */
+ * npc_types.json, people_dialogue.json, chests.json, scene_objects.json. */
 
 #include "ex68k.h"
-#include "exart.h"
 #include "excommon.h"
 
 #include <stdlib.h>
@@ -373,11 +371,6 @@ static int cmp_obj(const void *a, const void *b)
     return (p->rank > q->rank) - (p->rank < q->rank);
 }
 
-static int cmp_str(const void *a, const void *b)
-{
-    return strcmp(*(const char *const *)a, *(const char *const *)b);
-}
-
 static JOut *sprite_levels(Extract *x, const JsonValue *levels,
                            long long *objects)
 {
@@ -440,9 +433,11 @@ void ex_step_npcs(Extract *x, const ExArgs *a)
     int nlists = 0;
     long long *lists = offset_table(x, "loc_283EE", &nlists);
     JOut *art_lists = jo_arr(x);
-    int cap = 64;
-    int nwanted = 0;
-    const char **wanted = ex_alloc(x, sizeof *wanted * (size_t)cap);
+    int narts = 0;
+    while (EX_SPRITE_ART_NAMES[narts].key != NULL) {
+        narts++;
+    }
+    bool *listed = ex_alloc(x, sizeof *listed * (size_t)(narts + 1));
     for (int l = 0; l < nlists; l++) {
         long long at = lists[l];
         JOut *entries = jo_arr(x);
@@ -459,39 +454,18 @@ void ex_step_npcs(Extract *x, const ExArgs *a)
             jo_sets(x, e, "source", label);
             jo_seti(x, e, "tile", ex_u16(x, entry + 4) / 32);
             jo_add(entries, e);
-            bool seen = false;
-            for (int k = 0; k < nwanted; k++) {
-                if (strcmp(wanted[k], label) == 0) {
-                    seen = true;
+            for (int k = 0; k < narts; k++) {
+                if (strcmp(EX_SPRITE_ART_NAMES[k].key, label) == 0) {
+                    listed[k] = true;
                 }
-            }
-            if (!seen) {
-                if (nwanted == cap) {
-                    const char **more = ex_alloc(x, sizeof *more
-                                                    * (size_t)cap * 2);
-                    memcpy(more, wanted, sizeof *more * (size_t)cap);
-                    wanted = more;
-                    cap *= 2;
-                }
-                wanted[nwanted++] = label;
             }
         }
         jo_add(art_lists, entries);
     }
 
-    char *tiles_dir = ex_path(x, a->out, "tiles");
-    ex_mkdirs(x, tiles_dir);
-    qsort(wanted, (size_t)nwanted, sizeof *wanted, cmp_str);
-    ExRgb grey;
-    memset(&grey, 0, sizeof grey);
-    ex_rgb_grey_ramp(&grey);
-    for (int k = 0; k < nwanted; k++) {
-        long long at = ex_addr(x, wanted[k]);
-        ExTiles tiles = ex_art(x, x->map.rom + at, x->map.size - (size_t)at);
-        char *file = ex_fmt(x, "sprite_%s.png",
-                            ex_pair(EX_SPRITE_ART_NAMES, wanted[k]));
-        ex_png_tiles(x, ex_path(x, tiles_dir, file), tiles.data, tiles.count,
-                     &grey, 16, true, NULL, NULL);
+    int nlisted = 0;
+    for (int k = 0; k < narts; k++) {
+        nlisted += listed[k] ? 1 : 0;
     }
 
     /* ---- the townspeople's types: the Mota objects whose second routine
@@ -613,6 +587,6 @@ void ex_step_npcs(Extract *x, const ExArgs *a)
     ex_write_text(x, ex_path(x, data, "scene_objects.json"),
                   jo_dump(x, scene, 1, false));
     ex_say(x, "%lld objects in %d levels, %d types, %d art blocks, %d chests "
-              "-> %s", objects, jo_len(sprites), jo_len(types), nwanted,
+              "-> %s", objects, jo_len(sprites), jo_len(types), nlisted,
            jo_len(contents), a->out);
 }

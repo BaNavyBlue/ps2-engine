@@ -18,6 +18,7 @@ void ex_step_winart(Extract *x, const ExArgs *a);
 #define RECORD_WIDTH  6
 #define RECORD_HEIGHT 7
 #define FONT_SHEET    "FontsIconsArt"
+#define FONT_IMAGE    "../art/windows/font/font.png"
 #define MAX_SIZES     16
 
 typedef struct {
@@ -162,8 +163,11 @@ static void write_tmx(Extract *x, const char *path, const char *file,
         ex_str_addf(&t, "   <property name=\"byte_base\" type=\"int\" "
                         "value=\"%d\"/>\n", s->base);
         ex_str_add(&t, "  </properties>\n");
-        ex_str_addf(&t, "  <image source=\"../tiles/%s.png\" width=\"%d\" "
-                        "height=\"%d\"/>\n", s->name, s->iw, s->ih);
+        const char *image = (strcmp(s->name, FONT_SHEET) == 0)
+                          ? FONT_IMAGE
+                          : ex_fmt(x, "../tiles/%s.png", s->name);
+        ex_str_addf(&t, "  <image source=\"%s\" width=\"%d\" "
+                        "height=\"%d\"/>\n", image, s->iw, s->ih);
         ex_str_add(&t, " </tileset>\n");
     }
     ex_str_addf(&t, " <layer id=\"1\" name=\"window\" width=\"%d\" "

@@ -162,46 +162,6 @@ const char *const EX_ART_NOT_ART[] = {
     NULL
 };
 
-const char *const EX_PICTURE_ART[] = {
-    "DreamBattleArt",
-    "DreamHelpArt",
-    "DreamWakingArt",
-    "EndingPicturesArt",
-    "LutzPortraitArt",
-    "NeiDeathArt",
-    "SegaLogoArt",
-    "SpaceshipPlanetArt",
-    "amy_portrait",
-    "anna_portrait",
-    "armor_seller_portrait",
-    "battle_floor_art",
-    "central_tower_outside_portrait",
-    "clone_lab_grandma_portrait",
-    "data_memory_clerk_portrait",
-    "dezolian_portrait",
-    "doctor_portrait",
-    "governor_portrait",
-    "graph_portrait",
-    "hugh_portrait",
-    "item_keeper_portrait",
-    "item_seller_portrait",
-    "kain_portrait",
-    "librarian_portrait",
-    "nei_portrait",
-    "radar_portrait",
-    "rolf_portrait",
-    "roof_spaceship_portrait",
-    "rudo_portrait",
-    "shir_portrait",
-    "teleport_clerk_portrait",
-    "title_background_art",
-    "title_figures_art",
-    "title_logo_art",
-    "ustvestia_portrait",
-    "weapon_seller_portrait",
-    NULL
-};
-
 const ExRamp EX_RAMPS[] = {
     { "CyclingPal_SegaLogo", "sega_logo_sweep", 31 },
     { "loc_6B10", "ending_credits_fade", 4 },

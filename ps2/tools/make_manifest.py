@@ -21,8 +21,8 @@ import packfile  # noqa: E402
 NOT_READ_BY_GAME = ("icon",)
 
 # (build 132a) Listings no loader opens (src/ names none of them): the
-# extractors write them for tools and for reading by eye -- extract_art.py
-# colours its tile sheets from palettes.json. Kept in assets/, left out of
+# extractors write them for tools and for reading by eye. Kept in assets/,
+# left out of
 # the preload list and of `make dist`'s pack, as icon/ is.
 NOT_READ_FILES = ("music/songs.json", "nametables/nametables.json",
                   "palettes/palettes.json", "winart.json")

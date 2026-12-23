@@ -505,13 +505,37 @@ sheet of its kind is named (Framebuffer's `part_no_sheet`, as 208's
 no sheet`. They are missing from both planes alike, so no frame differs
 for them: colour_check.py's verdict is DIFF with any, a window's or a
 level's (which 208 only counted), as window_parts_check.py's and
-level_sheets_check.py's are. That a sheet is its tiles is
-window_parts_check.py's to say now, from the files: every pixel of the
-font's 192 parts and the credits letters' 26 against `assets/tiles/`'s
-FontsIconsArt and EndingCreditsLettersArt -- the entry map the tile's
-index, a picture pixel where the index is not 0 and none where it is, its
-colour the entry's in the description's palette (`ok   font: 0 pixels not
-its tiles'`).
+level_sheets_check.py's are. That a sheet is its tiles was
+window_parts_check.py's to say then, from the files, and is
+tools/pack_art.py's since build 217, with the rest of the art (below).
+
+(build 217) `python3 tools/pack_art.py ROM` packs the cartridge's art back
+from the pictures: all 158 blocks of tiles in the image, 18,286 tiles, from
+the 3,848 pictures under `assets/art/`, about 7 s. It is
+extract_pictures.py the other way round. Each picture is read with the
+file that says how the cartridge puts the same thing on the screen -- a
+block definition, a window's or a screen's map, a sprite's frame, an enemy's
+map, an art list -- so each 8x8 piece of it is a tile of a block of art,
+flipped or not; the picture then says what that tile's pixels can be, and
+every other picture showing the tile has to agree. An entry map gives the
+entry itself, and its picture has to be its entries' colours; a portrait or
+a cut-scene has only colours, which give the entries of that colour. Where
+sprite pieces overlap, a pixel is worked out from the front once the front
+piece is known from elsewhere. The result has to allow the cartridge's
+value at every pixel, and it is that value alone for 17,384 tiles. What no
+picture gives is written in the script's EXPECTED, and anything else fails:
+23 blank tiles no block or map names, 21 pixels of the slasher always under
+its other pieces, and Motavia's 8 sea tiles, which its animation draws over
+from the first field (the cartridge holds them twice; the animation's copy
+is packed, and is the same). 869 tiles of the portraits and the cut-scenes
+keep some pixels that are one of two or more entries of one colour (17,009
+pixels). It runs inside `make roundtrip`, its line `cartridge art`; it reads
+the files, not the game, and needs the image, so proof.sh does not run it.
+Eleven faults were planted in copies of the files when it was written -- an
+entry changed, a colour changed, both changed alike, a portrait's pixel, a
+hole in a scene, a level's entry, a level's pixel in the wrong picture, the
+font's fill, two words of a block swapped, a sprite piece's tile, a frame of
+the sea -- and it failed on each.
 
 (build 216) `tools/picture_pack_check.py [--jobs N] [--routes SUMS]` plays
 a game whose pictures are one file, `assets/art.pack`, as its first start

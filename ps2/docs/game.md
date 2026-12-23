@@ -700,7 +700,8 @@ object id and interaction type, a dialogue number, and a position.
 `LoadLevelData` decompresses the level's people art into VRAM from the
 list its extra-art byte names (`loc_283EE`). `tools/extract_npcs.py`
 writes all of that as `assets/data/level_sprites.json`, `npc_types.json`
-and `people_dialogue.json`, plus `assets/tiles/people_*.png`.
+and `people_dialogue.json`; the people themselves are drawn from their
+frames, `assets/art/people/`.
 
 The nine Motavian types share two wandering routines that differ only in
 axis (`game/npc.[ch]`); Roron's Motas (`$1B`, build 74), the Dezolians
@@ -1103,8 +1104,8 @@ green field where its water is (routes/passage_first_water.route; found
 by the level sheets' colour check, docs/history.md Build 206). It runs
 through the damage floor's wait (VBlank `$10` too) and stops while
 paused (VBlank `$20`).
-`extract_levels.py` writes the frames as `assets/tiles/anim_<label>_<n>.png`
-and where and when in `assets/data/level_anims.json`; the constants come
+`extract_levels.py` writes where and when the frames go in
+`assets/data/level_anims.json`; the constants come
 from the routine, which is code rather than a table, and are listed at
 the top of `write_tile_anims`. (build 208) Nothing is copied now: each
 frame is a sheet of the level's thing (`motavia_outside` 0-1,
@@ -1364,8 +1365,8 @@ Earthmen stops two cells below him, so he is the one the party faces for
 "Welcome to the spaceship Noah". His routine is an init only, run every
 frame: frame 0 of three (the other two are never shown), hit-box row 4 --
 he blocks the corridor and never moves -- and his `$2E` is 0, so A at him
-is event 0, "nothing unusual here" (`$1708`). Art
-`assets/tiles/sprite_earthman_leader.png`. Route earthman_leader.
+is event 0, "nothing unusual here" (`$1708`). Art `loc_5DFEA`
+(`sprite_earthman_leader` in tools/disasm_art.py). Route earthman_leader.
 
 ### The ending screen (build 93a)
 

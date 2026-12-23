@@ -33,16 +33,9 @@ definitions and the map dimensions.
 
 Output, all of it either a picture or text:
 
-    assets/tiles/tileset_<name>.png   the 8x8 tile graphics, indexed PNG (names:
-                                      tools/asset_names.py, build 97b)
-    assets/tiles/level_mist.png       (build 141b) the mist at tiles $181-$197
-                                      on tilesets 1, 3 and 6
-    assets/tiles/level_noah_stars.png (build 203) the star field at tiles
-                                      $F1-$F6 from NoahGroundF on
     assets/levels/blocks_<name>.txt   the block definitions, one block per
-                                      line, 16 hex nametable entries
-    assets/levels/blocks_<name>.png   the same blocks rendered 32x32, which
-                                      is the tileset Tiled draws with
+                                      line, 16 hex nametable entries (names:
+                                      tools/asset_names.py, build 97b)
     assets/levels/<id>_<name>.tmx     the block maps, as a Tiled map
     assets/levels/<id>_<name>_A.tmx   a backdrop plane, at its own 16x8
     assets/levels/<id>_<name>.json    dimensions, tileset, palette, music
@@ -51,6 +44,14 @@ Output, all of it either a picture or text:
     assets/data/map_patches.json      the block-map writes LoadLevelData
                                       makes after decompressing, by flag
                                       or item (loc_9258)
+
+(build 217) No tile sheets, and no picture of the blocks: the game draws
+the levels from their block sheets, assets/art/levels/ (extract_pictures.py,
+which reads the tiles from the cartridge), and a Tiled map shows its blocks
+with its own level's sheet there, in the level's colours. Until then the
+tilesets' tiles, the mist's, Noah's stars' and the tile animations' frames
+were written into assets/tiles/, and the blocks, in the colours of the first
+level on their tileset, as assets/levels/blocks_<name>.png.
 
 A backdrop plane gets its own file because Tiled maps have one size for
 all their layers and a backdrop is 16x8 whatever the level is. Expanding
@@ -72,12 +73,11 @@ sys.path.insert(0, str(Path(__file__).parent))
 import nemesis                                              # noqa: E402
 import ps2art                                               # noqa: E402
 import asset_names                                          # noqa: E402
-import ps2png                                               # noqa: E402
-from extract_paletteptrs import label_at, parse_table       # noqa: E402
+from extract_paletteptrs import label_at                    # noqa: E402
 from rommap import RomMap                                   # noqa: E402
 
 BLOCK_PX = 32
-SHEET_BLOCKS = 16          # blocks across the rendered block sheet
+SHEET_BLOCKS = 16          # blocks across a level's block sheet
 
 # A plane flagged as a backdrop is drawn from a fixed 16 x 8 block map
 # that wraps, whatever the level's own dimensions are (loc_8F70).
@@ -188,47 +188,6 @@ def write_blocks_text(path, defs, tileset):
             fh.write(" ".join(f"{w:04X}" for w in words) + "\n")
 
 
-def render_blocks(path, defs, tiles, palette_words):
-    """The block definitions drawn at 32x32, for Tiled to lay out with.
-
-    Flips and palette lines are resolved here, so the indices in the
-    image span all four lines: index = line * 16 + entry, with 0 kept
-    transparent whatever line it came from, the way the hardware treats
-    entry 0 of every line as the same backdrop.
-    """
-    count = len(defs) // 32
-    across = min(SHEET_BLOCKS, count) or 1
-    down = (count + across - 1) // across
-
-    px = [0] * (across * BLOCK_PX * down * BLOCK_PX)
-    sheet_w = across * BLOCK_PX
-
-    for b in range(count):
-        bx = (b % across) * BLOCK_PX
-        by = (b // across) * BLOCK_PX
-        for r in range(4):
-            for c in range(4):
-                o = b * 32 + (r * 4 + c) * 2
-                w = int.from_bytes(defs[o:o + 2], "big")
-                tile = tiles[w & 0x7FF] if (w & 0x7FF) < len(tiles) else \
-                    bytes(32)
-                hf, vf = (w >> 11) & 1, (w >> 12) & 1
-                line = (w >> 13) & 3
-                flat = ps2png.tile_indices(tile)
-                for y in range(8):
-                    sy = 7 - y if vf else y
-                    for x in range(8):
-                        sx = 7 - x if hf else x
-                        v = flat[sy * 8 + sx]
-                        px[(by + r * 8 + y) * sheet_w + bx + c * 8 + x] = \
-                            (line * 16 + v) if v else 0
-
-    rgb = [ps2png.cram_to_rgb(w) for w in palette_words]
-    rgb += [(0, 0, 0)] * (64 - len(rgb))
-    ps2png.write_flat(path, sheet_w, down * BLOCK_PX, px, rgb)
-    return across, down
-
-
 TMX = """<?xml version="1.0" encoding="UTF-8"?>
 <map version="1.10" orientation="orthogonal" renderorder="right-down"\
  width="{w}" height="{h}" tilewidth="32" tileheight="32" infinite="0">
@@ -236,7 +195,7 @@ TMX = """<?xml version="1.0" encoding="UTF-8"?>
 {props} </properties>
  <tileset firstgid="1" name="blocks_{ts}" tilewidth="32" tileheight="32"\
  tilecount="{count}" columns="{across}">
-  <image source="blocks_{ts}.png" width="{iw}" height="{ih}"/>
+  <image source="{sheet}" width="{iw}" height="{ih}"/>
  </tileset>
 {layers}</map>
 """
@@ -249,7 +208,19 @@ LAYER = """ <layer id="{id}" name="{name}" width="{w}" height="{h}">
 """
 
 
-def write_tmx(path, tileset, count, across, down, layers, props=None):
+def level_sheet_image(palette, level):
+    """(build 217) The picture a level's Tiled map draws its blocks with,
+    from assets/levels/: the entry map of the level's block sheet, which is
+    the whole sheet, both priorities, in the level's colours
+    (extract_pictures.py's level_pictures names and makes it: a thing a
+    level palette, a sheet a frame where the level has a tile animation, the
+    first here)."""
+    thing = asset_names.PALETTE_NAMES[palette].removeprefix("level_")
+    frame = "_0" if any(a["level"] == level for a in TILE_ANIMS) else ""
+    return f"../art/levels/{thing}/{thing}{frame}_entries.png"
+
+
+def write_tmx(path, tileset, count, across, down, layers, props):
     """A Tiled map. Layer data is CSV and gids are block id + 1.
 
     The level's own fields -- which tileset, which palette, the music id,
@@ -257,7 +228,7 @@ def write_tmx(path, tileset, count, across, down, layers, props=None):
     and all of it is editable in Tiled's own dialogs.
     """
     prop_xml = ""
-    for k, v in sorted((props or {}).items()):
+    for k, v in sorted(props.items()):
         prop_xml += (f'  <property name="{k}" type="int"'
                      f' value="{v}"/>\n')
 
@@ -273,6 +244,7 @@ def write_tmx(path, tileset, count, across, down, layers, props=None):
         w=layers[0][1], h=layers[0][2],
         ts=asset_names.TILESET_NAMES[tileset], count=count,
         across=across, iw=across * BLOCK_PX, ih=down * BLOCK_PX,
+        sheet=level_sheet_image(props["palette"], props["index"]),
         layers=body, props=prop_xml), newline="\n")
 
 
@@ -361,9 +333,10 @@ def write_map_patches(rom, outdir):
 
 
 def write_tile_anims(rom, outdir):
-    """assets/tiles/anim_<art>_<n>.png, one sheet a frame, and
-    assets/data/level_anims.json saying where and when each goes."""
-    tile_dir = outdir / "tiles"
+    """assets/data/level_anims.json: where and when each frame goes, how
+    many tiles it covers, and (build 217) the level's block sheet that shows
+    it, assets/art/levels/<level>/ (the frame's own tiles, a sheet of them,
+    until then)."""
     data_dir = outdir / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
     out = []
@@ -374,16 +347,11 @@ def write_tile_anims(rom, outdir):
         steps = (rom.read(rom.addr(a["order"]), a["steps"]) if "order" in a
                  else range(a["steps"]))
         sequence = [(s << TILE_ANIM_SHIFT) // frame_bytes for s in steps]
-        files = []
-        for f in range(count):
-            chunk = raw[f * frame_bytes:(f + 1) * frame_bytes]
-            tiles = [chunk[t * 32:(t + 1) * 32] for t in range(a["tiles"])]
-            name = f"anim_{asset_names.LEVEL_ANIM_NAMES[a['art']]}_{f}.png"
-            ps2png.write_tile_sheet(tile_dir / name, tiles,
-                                    ps2png.grey_ramp())
-            files.append({"file": name})
+        name = asset_names.LEVEL_ANIM_NAMES[a["art"]]
+        files = [{"file": f"{name}_{f}.png"} for f in range(count)]
         out.append({"level": a["level"], "source": a["art"],
-                    "tile": a["vram"] // 32, "period": TILE_ANIM_PERIOD,
+                    "tile": a["vram"] // 32, "tiles": a["tiles"],
+                    "period": TILE_ANIM_PERIOD,
                     "frames": files, "sequence": sequence})
     (data_dir / "level_anims.json").write_text(json.dumps(
         {"source": "loc_118F4", "anims": out}, indent=1), newline="\n")
@@ -415,32 +383,11 @@ def main():
     music_ids = music_names(rom)
 
     lvl_dir = args.outdir / "levels"
-    tile_dir = args.outdir / "tiles"
     lvl_dir.mkdir(parents=True, exist_ok=True)
-    tile_dir.mkdir(parents=True, exist_ok=True)
 
     labels = level_labels(rom)
     records = {lab: parse_level(rom, lab, music_ids) for lab in labels}
     used_tilesets = {records[lab]["tileset"] for lab in labels}
-
-    # The block sheet is rendered with a palette so it is legible in
-    # Tiled. Blocks are shared between levels with different palettes, so
-    # this picks the first level that uses the tileset; lines 0 and 1 are
-    # shared by every level anyway (PalettePtrs entry 2).
-    pal_entries = parse_table(rom, "PalettePtrs")
-
-    def palette_words(index):
-        out = []
-        for e in (pal_entries[2], pal_entries[index]):
-            blob = rom.blob(e["symbol"])
-            out += [int.from_bytes(blob[i:i + 2], "big")
-                    for i in range(0, min(len(blob), 64), 2)]
-        return out[:64]
-
-    first_palette = {}
-    for lab in labels:
-        first_palette.setdefault(records[lab]["tileset"],
-                                 records[lab]["palette"])
 
     levels, problems = [], []
 
@@ -449,8 +396,8 @@ def main():
     # loc_412F8, the 23-tile mist loc_9222 loads at VRAM $3020 (tiles
     # $181-$197; the VDP command $70200000) for tilesets 1, 3 and 6, in the
     # art format rather than Nemesis. Decoding it as Nemesis fails,
-    # correctly; (build 141b) it is written below, as level_mist.png. Only
-    # the slots levels ask for are extracted, and the rest are reported.
+    # correctly. Only the slots levels ask for are extracted, and the rest
+    # are reported.
     tilesets = {}
     for n, (art_sym, def_sym) in enumerate(tileset_pointers(rom)):
         if n not in used_tilesets:
@@ -461,41 +408,21 @@ def main():
         blocks, def_used = ps2art.decompress(stream(rom, def_sym))
         defs = b"".join(blocks)
         # (build 97b) Named by the levels on them (tools/asset_names.py);
-        # before, level_tiles<n>.png and blocks<n>.txt/.png.
+        # before, blocks<n>.txt.
         tsn = asset_names.TILESET_NAMES[n]
-        ps2png.write_tile_sheet(tile_dir / f"tileset_{tsn}.png", tiles,
-                                ps2png.grey_ramp())
         write_blocks_text(lvl_dir / f"blocks_{tsn}.txt", defs, n)
-        sheet = render_blocks(lvl_dir / f"blocks_{tsn}.png", defs, tiles,
-                              palette_words(first_palette[n]))
+        across = min(SHEET_BLOCKS, len(defs) // 32) or 1
+        down = (len(defs) // 32 + across - 1) // across
         tilesets[n] = {
             "art": art_sym, "art_tiles": len(tiles),
             "art_compressed": art_used,
             "defs": def_sym, "blocks": len(defs) // 32,
             "defs_compressed": def_used,
-            "sheet_across": sheet[0], "sheet_down": sheet[1],
+            "sheet_across": across, "sheet_down": down,
             "max_tile_used": max(
                 int.from_bytes(defs[i:i + 2], "big") & 0x7FF
                 for i in range(0, len(defs), 2)) if defs else 0,
         }
-
-    # (build 141b) loc_412F8, the mist the backdrop blocks of tilesets 1, 3
-    # and 6 use (tiles $181-$197); game.c's level_mist places it.
-    mist, _ = ps2art.decompress(stream(rom, "loc_412F8"))
-    ps2png.write_tile_sheet(tile_dir / "level_mist.png", mist,
-                            ps2png.grey_ramp())
-
-    # (build 203) loc_39E9C, Noah's star field: LoadLevelData's loc_923C
-    # (ps2.asm:13383) decompresses it to VRAM $1E20 (the VDP command
-    # $5E200000), tiles $F1-$F6, on every level from NoahGroundF on. They
-    # are the six tiles of blocks 69 and 70 of tileset 6, which Noah's
-    # plane B backdrop is drawn from alone, in line 3 -- entries 3, 8 and
-    # 10, the three the level's colour cycle twinkles. game.c's
-    # level_noah_stars places it; until build 203 the port did not, and
-    # drew that backdrop empty.
-    stars, _ = ps2art.decompress(stream(rom, "loc_39E9C"))
-    ps2png.write_tile_sheet(tile_dir / "level_noah_stars.png", stars,
-                            ps2png.grey_ramp())
 
     for index, label in enumerate(labels):
         lvl = records[label]
@@ -572,7 +499,6 @@ def main():
             "map": f"{stem}.tmx" if full else None,
             "backdrop": {e[0][-1]: f"{stem}_{e[0][-1]}.tmx" for e in apart},
             "blocks": f"blocks_{asset_names.TILESET_NAMES[lvl['tileset']]}.txt",
-            "tiles": f"tileset_{asset_names.TILESET_NAMES[lvl['tileset']]}.png",
         }
         (lvl_dir / f"{stem}.json").write_text(json.dumps(lvl, indent=2), newline="\n")
         lvl["collision_table"] = len(rom.blob(lvl["collision"]))

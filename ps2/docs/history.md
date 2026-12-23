@@ -18243,3 +18243,110 @@ the loose game's, and `--originals` wrote the tree's bytes. Not compiled:
 macOS; the window on Linux (one line of first_start_sdl3.c changed). The
 image has not been dropped or chosen by hand on this build. `make`, `make
 ps2_extract`.
+
+## Build 217: the round trip packs the art from the pictures, the tile sheets out (2026-12-23)
+
+Since build 214 the game draws nothing but pictures, but the tree still
+held the cartridge's art twice: as the pictures, and as 122 sheets of tiles
+in `assets/tiles/` and six pictures of level blocks. The game read none of
+them, and editing one changed nothing. They stayed for the round trip,
+which packed them back into the cartridge's bytes. The owner, asked what
+came next, chose this: the round trip packs the art from the pictures
+instead, and the sheets go.
+
+**Packing from the pictures.** tools/pack_art.py, new, is
+extract_pictures.py the other way round. The cartridge has 158 blocks of
+art, 18,286 tiles. For each picture it reads the file that says how the
+cartridge puts the same thing on the screen (block definitions, window and
+screen maps, sprite frames, the enemies' maps, the art lists), so every 8x8
+piece of it is a known tile. The picture then says what each of the tile's
+pixels can be, and every other picture of the same tile has to agree.
+docs/harness.md, "(build 217)", has the method.
+
+The answer is the cartridge's art, 158 blocks of 158, from 3,848 pictures.
+What the pictures cannot say, each listed in the script, anything else
+failing:
+
+- 23 blank tiles that no block or map names (16 of the Dezolis Skure
+  tileset's, 6 of the Motavian dungeons', one of the SEGA logo's);
+- 21 pixels of the slasher's art, always under its other pieces;
+- the 8 sea tiles of Motavia's tileset, which the sea's animation draws over
+  from the start. The cartridge holds them twice, and the animation's copy
+  is packed, so they are known to be the same.
+
+And 869 tiles of the portraits and the cut-scenes have pixels (17,009 in
+all) that could be either of two entries, both the same colour: those
+pictures have no entry map, only their colours. The cartridge's entry is
+always one of them. The old sheets said which.
+
+**The sheets out.** `assets/tiles/`, `assets/levels/blocks_*.png`,
+tools/extract_art.py, tools/extract_inline_art.py and their C twin
+src/extract/ex_art.c are gone; 19 extraction steps from 21, 8,127 files
+from 8,255. The files that named a sheet:
+
+- a level's Tiled map is laid out with its own level's block sheet
+  (`assets/art/levels/<thing>/<thing>_entries.png`), so Tiled shows each
+  level in its own colours, with the mist, the stars and the water, where
+  every level on a tileset had the first one's;
+- a window's map names the font's picture;
+- the screen maps and the portrait windows still name `../tiles/<block>.png`,
+  which is not there, as the pictures' own have since build 156: Tiled shows
+  those cells empty;
+- level_anims.json says how many tiles a frame is (`tiles`), which was read
+  off the sheet.
+
+A tree extracted before this build keeps its `assets/tiles/` until someone
+deletes it; nothing reads it. A mod of those sheets changes nothing, as
+since builds 201 to 214.
+
+**tools/disasm_art.py** gives every block by name now, the levels' and the
+level sprites' too, from the cartridge image; `--sheets DIR` writes the old
+sheets out for anyone who wants tiles to look at (all 122 the same pictures
+as the ones removed).
+
+**The art export** (`make art`) takes its tiles from there, and lays its
+levels out with the new block sheets. 44 of its pictures gain what the old
+block pictures lacked: the mist and Noah's stars in the backdrops, which
+were drawn empty, and the underwater passage's blocks of moving water. 47
+more differ only in a palette entry, the mist's colour, and index.json in
+naming the tiles' sources; the other 1,641 of its 1,733 files are the same
+to the byte.
+
+**The checks.** roundtrip.py's line `cartridge art` in place of `tile
+sheets`. mods_check's two cases of tile sheets that must not be read are
+one, `old_tile_sheets` (39 cases from 40). window_parts_check no longer
+compares its two sheets with tiles; pack_art does, with every other sheet.
+
+**Proof**: b217 against b216 (9 jobs, PROOF_COLOUR=1): 175 PASS, 828 route
+files byte for byte, all 308 colour hashes, the attract WAV and every other
+result the same but the two checks that changed (mods_check 39 of 39, and
+picture_pack_check, which runs it). The Dark Force trial gave no result in
+the proof's own run: another project's checks held every core, and one of
+its games did not answer for 60 s. Run again on the same program with the
+machine freer it took 9 s and gave b216's file to the byte; that file is in
+/tmp/proofs/b217. The proof took 983 s for the same reason (253 on 216).
+
+The art itself, from the cartridge image: pack_art.py SAME, 158 of 158.
+Before the sheets went, the same packing was held to them too, and
+`disasm_art.py --sheets` gave all 122 of them pixel for pixel. Twelve runs
+on copies of the files, one untouched and eleven with a fault planted: the
+untouched one passes, each fault fails. `make roundtrip` PASS (19 steps,
+8,127 files; cartridge art 158 of 158, flat pictures 29 of 29, JSON tables
+44 of 44; 8,255 files on 216), and its edits, 44 of 44 caught.
+extract_c_check PASS (19 steps, 8,127 files), japanese_c_check PASS (the
+stand-in), rom_left exit 0, gen_asset_names current.
+make_assets_c_check PASS (37 runs, the stand-in; digests 8,210 of 8,214).
+picture_pack_check: `--image` 8,128 files the same either way, `--routes`
+every route from the pack, 828 files the same.
+`make art` run on 216's files and on these (above).
+
+Linux: the server (GCC 13.3, `-Werror=implicit-function-declaration`):
+headless, route_probe, ps2_extract and patches_check, no warning. Not
+compiled: macOS; the window on Linux (nothing of it changed). Not looked at:
+the maps in Tiled itself; that each image a map names is there, and of the
+size it says, was checked by a script (272 images; the other 47 maps, the 23
+screens and the 24 portrait windows, name tiles the tree does not hold).
+
+Under src/ only the extractors change what they do; the game's change is a
+message (the ending's missing-asset line named a step that is gone) and
+comments. `make`, `make ps2_extract`.

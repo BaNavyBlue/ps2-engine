@@ -280,7 +280,7 @@ bool ending_load_assets(void)
     g_stars_picture = art_scene("ending_stars");
     ok = (g_stars_picture != NULL)                                       && ok;
     if (!ok) {
-        fprintf(stderr, "ending: an asset is missing (make extract-inline_art "
+        fprintf(stderr, "ending: an asset is missing (make extract-pictures "
                         "extract-nametables extract-tables extract-npcs)\n");
     }
     return ok;

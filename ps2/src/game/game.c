@@ -1019,7 +1019,7 @@ static void intro_music_latch(void *ctx, u8 id)
  * 101-104 of tilesets 1 and 3, 64-67 of tileset 6). Until build 141b the
  * port did neither and drew those blocks empty. (build 208) The tiles are
  * the sheets' (the mist is drawn in the sheets of the pairs of those
- * tilesets, level_mist.png's tiles at $181), so only the colour is set
+ * tilesets, its tiles at $181), so only the colour is set
  * here: the sheets were made in it, and a line not holding it would show
  * the line's colour there instead (video.c's sheet_pixel).
  *
@@ -1494,11 +1494,9 @@ static bool load_level(int index)
     }
     snprintf(g_level_stem, sizeof g_level_stem, "%s", stem);
 
-    /* The tileset's blocks and tiles, by the names the level's record
-     * gives them (build 97b: blocks_<tileset>.txt, tileset_<tileset>.png).
-     * (build 208) The blocks alone: the planes are drawn from the level's
-     * sheet, and the tileset's art (the record's "tiles", which the
-     * round trip packs into the cartridge) is not read. */
+    /* The tileset's blocks, by the name the level's record gives them
+     * (build 97b: blocks_<tileset>.txt). (build 208) Not its tiles: the
+     * planes are drawn from the level's sheet. */
     snprintf(path, sizeof path, "assets/levels/%s", blocks_file);
     if (!level_blocks_load(&g_blocks, path)) {
         return false;
@@ -4006,8 +4004,8 @@ static void tile_anims_load(void)
 
         /* (build 208) The frames are counted, not read: each is a sheet of
          * the level's thing (art.h's art_level_sheet), keyed by its
-         * number. Until 208 each frame's tiles were loaded here (its
-         * "file" in assets/tiles) and placed at `tile`. */
+         * number. Until 208 each frame's tiles were loaded here and
+         * placed at `tile`. */
         const JsonValue *frames = json_get(a, "frames");
         for (const JsonValue *f = (frames != NULL) ? frames->child : NULL;
              f != NULL; f = f->next) {

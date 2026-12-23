@@ -40,6 +40,8 @@ from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import adm  # noqa: E402
+import extract_pictures  # noqa: E402
+import ps2png  # noqa: E402
 from disasm_art import DisasmArt  # noqa: E402
 
 A = 'assets'
@@ -59,11 +61,10 @@ def rel(out, path):
 
 # ---------------------------------------------------------------- assets
 
-# (build 156) The art the pictures replaced has no sheet under
-# assets/tiles (asset_names.PICTURE_ART): its tiles come from the
-# cartridge (disasm_art.py). (build 185) Read from the image main() is
-# given (ROM), where it was the disassembly PS2_ASM and ART_DIR named;
-# opened the first time a sheet needs it.
+# (build 217) The tiles come from the cartridge image main() is given
+# (ROM), by disasm_art.py's names, opened the first time a sheet needs it:
+# the tree keeps no tile sheets (until then those the pictures had not
+# replaced were read from assets/tiles/).
 ROM = None
 _DISASM = []
 
@@ -76,25 +77,11 @@ def disasm():
 
 def sheet_source(name):
     """Where a sheet's tiles come from, for index.json."""
-    path = f'{A}/tiles/{name}.png'
-    return path if os.path.exists(path) else f'{name} (the cartridge image)'
+    return f'{name} (the cartridge image)'
 
 
 def load_tiles(name):
-    if not os.path.exists(f'{A}/tiles/{name}.png'):
-        return [bytes(t) for t in disasm().sheet(name)[0]]
-    im = Image.open(f'{A}/tiles/{name}.png')
-    w, h = im.size
-    px = im.tobytes()
-    tiles = []
-    for ty in range(h // 8):
-        for tx in range(w // 8):
-            t = bytearray(64)
-            for y in range(8):
-                row = (ty * 8 + y) * w + tx * 8
-                t[y * 8:y * 8 + 8] = px[row:row + 8]
-            tiles.append(bytes(t))
-    return tiles
+    return [bytes(t) for t in disasm().sheet(name)[0]]
 
 
 def pal_rows(name):
@@ -365,7 +352,7 @@ def field_sprites(out):
                 else None, lambda p: line)
             save_png(out, f'{out}/field_sprites/party/{c}_{name}/{FACING[f]}.png',
                      image_from(buf, w, h, s), 'field sprite',
-                     art=[f'{A}/tiles/CharWalkArt.png tiles {base:#x}+8'],
+                     art=[f"{sheet_source('CharWalkArt')} tiles {base:#x}+8"],
                      palette=[f'{A}/palettes/field_common.png line {line}'])
 
     # Everyone else: the object's tile word is its art's VRAM tile, which
@@ -497,6 +484,11 @@ def level_scene(L, ptrs):
     pal = ptrs.get(L['palette'])
     if pal is not None:
         s.palette(os.path.splitext(pal['file'])[0], 2)
+    # (build 217) The mist's colour, which the level's load sets (loc_9222):
+    # the level's block sheet has the mist in it, as the game draws it.
+    if L['tileset'] in extract_pictures.LEVEL_MIST_TILESETS:
+        s.pal[extract_pictures.LEVEL_MIST_ENTRY] = ps2png.cram_to_rgb(
+            extract_pictures.LEVEL_MIST_COLOUR)
     return s
 
 
@@ -548,7 +540,8 @@ def levels_out(out):
         for row in open(f'{A}/levels/{L["files"]["blocks"]}'):
             if not row.startswith('#'):
                 words += [int(x, 16) for x in row.split()]
-        frames = [load_tiles(os.path.splitext(f['file'])[0]) for f in a['frames']]
+        frames = [load_tiles('anim_' + os.path.splitext(f['file'])[0])
+                  for f in a['frames']]
         span = range(a['tile'], a['tile'] + len(frames[0]))
         for wd in words:
             if wd & 0x7FF in span:
@@ -665,7 +658,7 @@ def battle(out):
             if os.path.exists(src):
                 export_anim(out, src, f'{out}/monsters/{name}/{anim}', 'monster',
                             loop=True, enemy=e['name'], enemy_id=eid,
-                            art=f"{A}/tiles/{e['art_file']}.png",
+                            art=sheet_source(e['art_file']),
                             map=e['map'], script=label(table, e['anim']),
                             palette='PalettePtrs battle, the enemy\'s 15 '
                                     'colours on its group\'s line')

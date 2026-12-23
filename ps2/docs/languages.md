@@ -247,7 +247,8 @@ letters are the font's own tiles, which its erase takes. Where the
 retranslation's own engine keeps its glyphs' tiles was not looked at: here
 they go with the window they are in.) (build 214) The font's tiles are gone
 too: a line's paper is the font's sheet's part, and the faces are the only
-tile sheets the game still reads.
+tile sheets the game still reads, and since build 217 the only ones in the
+tree.
 
 **Elsewhere:** the attract crawl draws its own box (draw_message): each
 line put down the same way on the box's fill. The battle box above.

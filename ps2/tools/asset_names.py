@@ -92,9 +92,9 @@ PALETTE_NAMES = {
     0x4C: "level_dezolis_towns",       # Aukba, Zosa, Ryuon
 }
 
-# The level tilesets (levels.json "tilesets"), by index: their tiles
-# assets/tiles/tileset_<name>.png and blocks assets/levels/blocks_<name>.txt
-# (and .png, the 32x32 view the Tiled maps use). Named by the levels on them.
+# The level tilesets (levels.json "tilesets"), by index: their blocks
+# assets/levels/blocks_<name>.txt, their tiles `tileset_<name>` in
+# disasm_art.py. Named by the levels on them.
 TILESET_NAMES = {
     0: "motavia_outside",
     1: "dezolis_skure",                # SkureB2, SkureB1, DezolisSkure
@@ -105,7 +105,7 @@ TILESET_NAMES = {
 }
 
 # The level sprites' art (the art lists, level_sprites.json), by ROM label:
-# assets/tiles/sprite_<name>.png. Named by the object types whose tiles the
+# `sprite_<name>` in disasm_art.py. Named by the object types whose tiles the
 # art is placed at, in the levels that use each list.
 SPRITE_ART_NAMES = {
     "loc_5814A": "motavian_young_man",
@@ -135,13 +135,16 @@ SPRITE_ART_NAMES = {
 }
 
 # The level tile animations (level_anims.json), by ROM label:
-# assets/tiles/anim_<name>_<frame>.png. Named by their level.
+# `anim_<name>_<frame>` in disasm_art.py, and the frame's sheet of the
+# level's blocks, assets/art/levels/<name>/<name>_<frame>.png. Named by their
+# level.
 LEVEL_ANIM_NAMES = {
     "loc_760D8": "motavia_outside",
     "loc_762D8": "underwater_passage",
 }
 
-# art/*.bin file names that are abbreviations, and what the PNG is called.
+# art/*.bin file names that are abbreviations, and what the tree calls the
+# art.
 ART_RENAMES = {
     "cen_tow_out_port":           "central_tower_outside_portrait",
     "cen_tow_roof_port":          "roof_spaceship_portrait",
@@ -167,34 +170,6 @@ ART_NOT_ART = {
     "lutz_port_tile_ind", "tit_scr_background_tile_ind", "tit_scr_bg_tile_ind",
     "tyler_port_tile_ind", "tylr_spc_monitor_tile_ind",
 }
-
-# (build 156) The art the pictures (assets/art, builds 142-154) replaced:
-# sheets the game no longer reads at run time. extract_art.py and
-# extract_inline_art.py do not write them (and delete them where they
-# were); the extractors that need their tiles -- the pictures, the window
-# maps' and nametables' tilesets, the art dump -- read them from the
-# cartridge image (disasm_art.py; the disassembly until build 185). The art
-# still loaded under a picture, for a
-# sprite drawn from the same tiles, is not here: tyler_spaceship_art (the
-# monitor's explosion), EndingStarfieldUfoArt (the UFO),
-# battle_mombrain_art (her figure).
-PICTURE_ART = {
-    # The portraits' (146a) and the library graph's (146a).
-    "amy_portrait", "anna_portrait", "armor_seller_portrait",
-    "central_tower_outside_portrait", "clone_lab_grandma_portrait",
-    "data_memory_clerk_portrait", "dezolian_portrait", "doctor_portrait",
-    "governor_portrait", "graph_portrait", "hugh_portrait",
-    "item_keeper_portrait", "item_seller_portrait", "kain_portrait",
-    "librarian_portrait", "nei_portrait", "radar_portrait", "rolf_portrait",
-    "roof_spaceship_portrait", "rudo_portrait", "shir_portrait",
-    "teleport_clerk_portrait", "ustvestia_portrait", "weapon_seller_portrait",
-    # The cut-scene pictures' (147-154).
-    "LutzPortraitArt", "SpaceshipPlanetArt", "NeiDeathArt", "battle_floor_art",
-    "EndingPicturesArt", "SegaLogoArt", "DreamWakingArt", "DreamBattleArt",
-    "DreamHelpArt", "title_background_art", "title_figures_art",
-    "title_logo_art",
-}
-
 
 # (build 136) The colour ramps, assets/palettes/<name>.png (ps2png.write_ramp,
 # read by table_load_ramp): tables of CRAM words a routine copies into the

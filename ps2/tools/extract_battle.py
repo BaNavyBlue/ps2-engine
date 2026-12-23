@@ -357,9 +357,10 @@ def read_sprite_maps(rom, labels):
 
 
 def art_file_names(rom):
-    """Which PNG each Battle_*Art label decodes to: a binclude keeps its
+    """Each Battle_*Art label's name in disasm_art.py: a binclude keeps its
     file's stem, art written out in place is named from the label. Also
-    returns the set of labels that are inline, for extract_inline_art.py."""
+    returns the set of labels that are inline, listed in battle.json's
+    "inline_art" (read by no tool since build 217)."""
     out = {}
     inline = set()
     for label, at in rom.matching(r"^Battle_.*Art$"):

@@ -23,7 +23,7 @@ make_manifest.py's rule applied to assets/ itself.
 
 Level 2, packing back. While the extractors run, their writers are wrapped
 so each converted file is paired with the ROM bytes it was made from: the
-tile sheets and flat pictures (ps2png.write_tile_sheet, write_flat), the
+flat pictures (ps2png.write_flat), the
 palettes (write_palette), the block definitions and Tiled maps
 (extract_levels' write_blocks_text, write_tmx), (build 134) the window maps
 (extract_winart's write_winart_tmx), (build 135) the screen nametables
@@ -34,9 +34,13 @@ write_drum_set: drums.json and its WAVs packed back into the Z80 RAM image
 and drum table, as drums_load reads them) and (build 136e) the credits
 (extract_tables' write_credits: the text packed back into the credits
 writer's bytes, as credits_load reads it). Each checked-in file is then read the
-way the game reads it and packed back into the ROM's layout -- 4-bit tile
-pairs, CRAM words by the DAC ladder, big-endian nametable words, block ids,
-collision bits -- and compared with those bytes. The scripts' ROM side does
+way the game reads it and packed back into the ROM's layout -- CRAM words
+by the DAC ladder, big-endian nametable words, block ids,
+collision bits -- and compared with those bytes. (build 217) The cartridge's
+art, every block of tiles in it, is packed back from the pictures the game
+draws (assets/art/) by tools/pack_art.py, which says how, and what no
+picture can give; until then the tile sheets under assets/tiles/ were, which
+nothing had drawn from since build 214. The scripts' ROM side does
 not come from their extractor: the text is assembled here from ps2.asm by
 the character map in force at its line (the CHARSET directives), and the
 file's text is encoded the way script.c and window.c read it. A difference
@@ -103,7 +107,9 @@ TOOLS = Path(__file__).resolve().parent
 TREE = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
 
+import pack_art  # noqa: E402
 import ps2png  # noqa: E402
+from disasm_art import DisasmArt  # noqa: E402
 from ps2asm import Asm  # noqa: E402
 from make_manifest import read_by_game  # noqa: E402
 
@@ -172,10 +178,6 @@ def run_extractors(runs, scratch, rec):
     os.chdir(scratch)
     saved = {}
     try:
-        saved["tile"] = wrap(ps2png, "write_tile_sheet",
-                             lambda path, tiles, rgb, across=16, packed=True:
-                             rec.put(path, "tiles", ([bytes(t) for t in tiles],
-                                                     packed)))
         saved["flat"] = wrap(ps2png, "write_flat",
                              lambda path, w, h, indices, rgb:
                              rec.put(path, "flat", (w, h, bytes(indices))))
@@ -198,7 +200,7 @@ def run_extractors(runs, scratch, rec):
                      rec.put(path, "blocks", bytes(defs)))
                 wrap(mod, "write_tmx",
                      lambda path, tileset, count, across, down, layers,
-                     props=None:
+                     props:
                      rec.put(path, "tmx", [(l[0], l[1], l[2], bytes(l[3]))
                                            for l in layers]))
             if mod.__name__ == "extract_winart":
@@ -246,7 +248,6 @@ def run_extractors(runs, scratch, rec):
                     contextlib.redirect_stderr(log):
                 mod.main()
     finally:
-        ps2png.write_tile_sheet = saved.get("tile", ps2png.write_tile_sheet)
         ps2png.write_flat = saved.get("flat", ps2png.write_flat)
         ps2png.write_palette = saved.get("pal", ps2png.write_palette)
         ps2png.write_ramp = saved.get("ramp", ps2png.write_ramp)
@@ -313,26 +314,6 @@ def png_chunks(path):
             px[x] = (byte >> shift) & ((1 << depth) - 1)
         rows.append(bytes(px))
     return width, height, plte, b"".join(rows)
-
-
-def pack_tiles(path):
-    """A tile sheet as the tileset loader takes it: 8x8 tiles row-major
-    across the image, each to 32 bytes, the high nibble first."""
-    width, height, _, px = png_chunks(path)
-    if width % 8 or height % 8:
-        raise ValueError(f"{width}x{height} is not whole tiles")
-    if max(px, default=0) > 15:
-        raise ValueError(f"index {max(px)} above 15")
-    out = []
-    for ty in range(height // 8):
-        for tx in range(width // 8):
-            tile = bytearray()
-            for y in range(8):
-                row = px[(ty * 8 + y) * width + tx * 8:][:8]
-                for x in range(0, 8, 2):
-                    tile.append(row[x] << 4 | row[x + 1])
-            out.append(bytes(tile))
-    return out
 
 
 DAC_LADDER = ps2png.DAC_LEVELS
@@ -1025,22 +1006,7 @@ def level2(rec, assets, report):
             tally(kind, False)
             continue
         try:
-            if kind == "tiles":
-                tiles, packed = rom
-                if not packed:
-                    tiles = [bytes(t[i] << 4 | t[i + 1]
-                                   for i in range(0, 64, 2)) for t in tiles]
-                mine = pack_tiles(path)
-                head, pad = mine[:len(tiles)], mine[len(tiles):]
-                ok = head == tiles and all(t == bytes(32) for t in pad)
-                if not ok:
-                    bad = next((i for i in range(min(len(head), len(tiles)))
-                                if head[i] != tiles[i]), None)
-                    why = (f"tile {bad} of {len(tiles)}" if bad is not None
-                           else f"{len(mine)} tiles for the ROM's "
-                                f"{len(tiles)}, or padding not blank")
-                    report.fail(f"{rel}: {why}")
-            elif kind == "flat":
+            if kind == "flat":
                 w, h, indices = rom
                 width, height, _, px = png_chunks(path)
                 ok = (width, height) == (w, h) and px == indices
@@ -1165,7 +1131,25 @@ def level2(rec, assets, report):
     return counts
 
 
-KIND_NAMES = {"tiles": "tile sheets", "flat": "flat pictures",
+def check_art(rom, assets, report):
+    """(build 217) The cartridge's art, packed back from the pictures."""
+    art = DisasmArt(rom)
+    try:
+        result = pack_art.Result(pack_art.pack(assets, art), art)
+    except (OSError, ValueError, KeyError, IndexError) as exc:
+        report.fail(f"cartridge art: {type(exc).__name__}: {exc}")
+        return
+    for text in result.failures:
+        report.fail(f"cartridge art: {text}")
+    for text in result.notes:
+        report.note(f"cartridge art: {text}")
+    report.say(f"  {'cartridge art':<18} {result.same:4d} of "
+               f"{result.blocks:4d} the same ({result.tiles} tiles, "
+               f"{result.exact} known to the pixel, from {result.pictures} "
+               f"pictures)")
+
+
+KIND_NAMES = {"flat": "flat pictures",
               "palette": "palettes", "ramp": "colour ramps",
               "drums": "drum sets", "credits": "credits",
               "songs": "songs and effects", "tracker": "tracker songs",
@@ -1263,9 +1247,10 @@ def main():
     report.say("Level 2 -- each converted file read as the game reads it, "
                "packed back, and compared with the ROM's bytes:")
     counts = level2(rec, args.assets, report)
-    for kind in ("tiles", "flat", "palette", "ramp", "blocks", "tmx",
-                 "wintmx", "namtmx", "collision", "drums", "credits",
-                 "songs", "tracker"):
+    check_art(paths["ROM"], args.assets, report)
+    for kind in ("flat", "palette", "ramp", "blocks", "tmx", "wintmx",
+                 "namtmx", "collision", "drums", "credits", "songs",
+                 "tracker"):
         n, ok = counts.get(kind, (0, 0))
         report.say(f"  {KIND_NAMES[kind]:<18} {ok:4d} of {n:4d} the same")
     total, same = check_scripts(Path(paths["PS2_ASM"]), args.assets, report)

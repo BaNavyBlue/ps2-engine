@@ -75,8 +75,8 @@ parts the next task needs.
 | `tools/extract_palettes.py` | Pulls named palettes out of `ps2.asm` into JSON and palette PNGs (the PNG's PLTE is the palette) |
 | `tools/ps2png.py` | Writes the indexed PNGs every pixel asset is stored as |
 | `tools/ps2art.py` | Decoder for the `DecompressArt` compression format |
-| `tools/extract_art.py` | Batch-decompresses `art/*.bin` into indexed tile-sheet PNGs under `assets/tiles/`; (156) not the art the pictures replaced (`asset_names.PICTURE_ART`) |
-| `tools/disasm_art.py` | (build 156) Any tile sheet's tiles and grid, by name, straight from the cartridge image (build 185; the disassembly's `art/*.bin` or an inline block before): what the picture, window-map and nametable extractors and the art dump read; `python3 tools/disasm_art.py ROM` checks `assets/tiles` against it |
+| `tools/disasm_art.py` | (build 156) The cartridge's art by name, every block of tiles in it, straight from the image (build 185; the disassembly's files before): what the picture, window-map and nametable extractors, the art dump and `pack_art.py` read. (217) All 158 blocks, the levels' and the level sprites' too; `python3 tools/disasm_art.py ROM` lists them, `--sheets DIR` writes each as a tile sheet, the PNGs `assets/tiles/` held until then |
+| `tools/pack_art.py` | (build 217) The cartridge's art packed back from the pictures the game draws: every tile of its 158 blocks held to what each picture showing it says, with the maps that put it there; what no picture can give is listed in the script. In `make roundtrip`; `python3 tools/pack_art.py ROM` alone, about 7 s |
 | `tools/rom_map.json`, `tools/rommap.py` | (build 185) Where the disassembly's labels, files and constants are in the cartridge image, and the reader every extractor takes the image through (it checks the image's size and SHA-1) |
 | `tools/make_rom_map.sh`, `tools/make_rom_map.py` | (build 185) rom_map.json made again from the disassembly: assembled with AS for its listing, the output checked against the ROM byte for byte, the labels' addresses read off the listing |
 | `tools/make_assets.py` | (build 186) `make extract ROM=...` with no make, for the game's first start until build 193 and the reference its C twin is held to since (docs/first_start.md): the files given told apart by what they are (the US image, the Japanese one, the retranslation), every extractor the Makefile names run, the JAPANESE language made, checked against `tools/assets.sha256` where there is one; `[K/N]` lines for the window, exit 0-4 |
@@ -87,7 +87,6 @@ parts the next task needs.
 | `tools/gen_asset_names.py` | (build 187) `src/extract/asset_names.c` from `tools/asset_names.py`; `--check` says whether it is current |
 | `tools/extract_script.py` | Every block of window text (`GameScriptPtrs`, 26 blocks, 611 scripts) into `assets/script/` |
 | `tools/extract_winart.py` | Pulls the 84 `WinArt_*` tilemaps out of `ps2.asm` |
-| `tools/extract_inline_art.py` | Decompresses art stored as inline `dc.b` (FontsIconsArt, SegaLogoArt); (156) not the art the pictures replaced |
 | `tools/nemesis.py` | Decoder for the `NemDec` format the level tilesets use |
 | `tools/gen_script_ids.py` | (build 96a) `src/game/script_ids.h`: a `SCRIPT_*` name for every script id game.c, building.c, npc.c and (97b) menu.c use, from `assets/script/`; rerun after using a new one (`--apply` names menu.c's literals) |
 | `tools/gen_rom_ids.py` | (builds 96a-96b) `src/game/rom_ids.h`: `MUSIC_*`, `SFX_*`, `LEVEL_*`, `ITEM_*` from the constants file (run it with the constants file's path); `FLAG_*` from `flag_names.json` plus its own names for bytes the save knows only by a routine; the A-button `EVENT_*`, `EVENT_KIND_*`, `TEIM_DARUM_*`, the one-shot `SCENE_*`, `DEMO_INDEX_*` and (97a-97b) the level screen's eight `CAMERA_*` cases, each read in ps2.asm; (97b) `PALETTE_*` from `tools/asset_names.py` |
@@ -106,7 +105,7 @@ parts the next task needs.
 | `tools/extract_collision.py` | Per-block collision tables, as text, and the jet scooter's (`loc_29E16`) |
 | `tools/extract_interactions.py` | Doors, town entrances and edge exits, as JSON |
 | `tools/door_audit.py` | Diagnostic: every door record against the cells that can reach it; the ones nothing can |
-| `tools/roundtrip.py` | (build 130a) `make roundtrip`: every extractor run again into a scratch tree and compared with assets/, and each converted file (tile sheets, pictures, palettes, block definitions, Tiled maps, collision tables, scripts; (136e) the credits) read as the game reads it, packed back and compared with the ROM's bytes (docs/history.md, Build 130a); (131) the JSON tables too, by roundtrip_json.py; `make roundtrip-edits` proves an edit to each is caught; (156) the pictures re-extracted at level 1 too (until 156 it skipped their extractor); (139b) each song's `.trk` read as the game reads it and played, cell by cell through its loop, against the ROM's song |
+| `tools/roundtrip.py` | (build 130a) `make roundtrip`: every extractor run again into a scratch tree and compared with assets/, and each converted file (the cartridge's art, from the pictures, by pack_art.py since 217; flat pictures, palettes, block definitions, Tiled maps, collision tables, scripts; (136e) the credits) read as the game reads it, packed back and compared with the ROM's bytes (docs/history.md, Build 130a); (131) the JSON tables too, by roundtrip_json.py; `make roundtrip-edits` proves an edit to each is caught; (156) the pictures re-extracted at level 1 too (until 156 it skipped their extractor); (139b) each song's `.trk` read as the game reads it and played, cell by cell through its loop, against the ROM's song |
 | `tools/roundtrip_json.py` | (build 131) level 2 for the JSON tables: each file read as its C loader reads it and packed into the ROM table's layout (stores, steal lists, techniques, items, the characters' tables, agility, portraits, building music, portrait windows, doors, exits; (131a) the townspeople, their art lists and dialogue numbers, chests, the object types' inits and mappings; (131b) the level records, each `.tmx` read by level.c's own scanner, each pointer resolved to the ROM label holding what the level's file loads as; (131c) battle.json's fourteen tables, the animation scripts to their end codes, the level animations and map patches from their routines' operands, PalettePtrs, GameScriptPtrs); fields packed and not packed listed, harmless differences in its CHECKED table (docs/history.md, Build 131) |
 | `tools/asmdata.py` | (build 131) ps2.asm's data tables assembled with their symbols evaluated -- the constants, `id()` from the tables' layout, nametxt, charset -- pointers kept as the labels they name: the JSON round-trip's ROM side |
 | `tools/make_manifest.py` | The list of files the game preloads; (build 130) `assets/icon/`, which only the build reads, left out (and of `make dist`'s pack) |
@@ -128,7 +127,7 @@ parts the next task needs.
 | `tools/colour_check.py` | (build 140) Every route's frames drawn both ways: route_probe with `PS2_COLOUR_CHECK` composes every tick's frame and holds its colour plane to the palette path, writes each shot again from the colour plane, and the shots are read back with Pillow and compared (docs/harness.md); (142) each route's pixels drawn from pictures counted and named; (211) the windows' cells drawn from the font's and the credits letters' sheets held to their tiles, a stray failing the tick (214: from the sheets alone, their colours held to the live palette) |
 | `tools/sprite_things_check.py` | (build 200) Every sprite thing the game can show drawn from its frames under the colour check: routes it writes from the game's tables (a battle for each formation of a cover of the placed enemies, every weapon's and technique's way of drawing its effect, the doors and Hugh's walk no route shows) run in a scratch folder; with `--with` colour_check's output, the things every route drew counted too, and the ones the game never shows held to none (docs/harness.md); in proof.sh under `PROOF_COLOUR=1` |
 | `tools/level_sheets_check.py` | (build 207) Every block of every level sheet drawn from its sheet under the colour check: a route for each sheet's thing, on a level of it, whose level screen shows its blocks laid out as the sheet is (route_probe's `blocks`), each view held through the level's palette and tile animations, run in a scratch folder; every sheet must have every block on screen whole (route_probe's PS2_COLOUR_BLOCKS) (docs/harness.md); in proof.sh under `PROOF_COLOUR=1` |
-| `tools/window_parts_check.py` | (build 212) Every part of the windows' sheets (the font, the ending's credits letters) drawn from its sheet under the colour check, on every screen that shows windows, with the font's fill cleared and under the game over's erase, as cells and as sprites (route_probe's `parts`, PS2_COLOUR_PARTS), and both frames of the title's text; (213) every glyph of each language's face, held to its PNG and advances; (214) both sheets' files held to their tile sheets, pixel for pixel (docs/harness.md); in proof.sh under `PROOF_COLOUR=1` |
+| `tools/window_parts_check.py` | (build 212) Every part of the windows' sheets (the font, the ending's credits letters) drawn from its sheet under the colour check, on every screen that shows windows, with the font's fill cleared and under the game over's erase, as cells and as sprites (route_probe's `parts`, PS2_COLOUR_PARTS), and both frames of the title's text; (213) every glyph of each language's face, held to its PNG and advances (both sheets' files are held to the cartridge's tiles by pack_art.py since 217) (docs/harness.md); in proof.sh under `PROOF_COLOUR=1` |
 | `routes/*.route` | The routes `make routes` runs: new game to control, a Paseo shop, Darum, Shure F3's bodies, a fight, the jet scooter into a dam and off it, Nido's door and Teim, Blastoids copying themselves, Teim taken to Darum, the towns' control towers and Arima's blown doors, Ustvestia's songs and lesson, a Skure newspaper, the Recorder, the Maruera tree, the tower's cards, keyboard and Musik, the Hidapipe, an Archdragon's blow, Roron's cake and the jet scooter's maker, the battle lists' NEXT, Kueri's gum inventor, A at a Biosystems Lab capsule, the gum's way out of the Underwater Passage, Neifirst both ways with a shot a reload, the Recorder for the Key Tube, a dam's panel, the Army Eyes' capture and the Gaira prison through Tyler's spaceship to the Governor, the roof's YES and NO and the flight both ways, the Dezolis towns' people and Skure's musk cats with and without a cap, Motavia's map under the dams' patches, the rocky mountain on Uzo's island, the Earthmen's leader on Noah, the C menu shut through the Esper B1 hold and the Motavia views, the one-shot cases $D and past $10 at a load, a hand-edited save's Telepipe landing, the planet set by a level load, (131c) Dark Force's jaw and Gra's full strike, (203) Noah's star field |
 | `tools/fuzz_levels.py` | Grinding: the fuzz from every level under ASan, failures, sanitizer reports and stderr lines summarised; (build 114) `--jobs N` runs at once, the report the same |
 | `tools/play.py` | Playing it like a person, fast: a driver on `route_probe -i` -- sync on `state`, fight through, find the way on any level's own collision, gear up in every town, find a wanderer, choose the party (`choose_party`), ride the jet scooter (board, ride, get off, face something on the water) |
@@ -146,7 +145,7 @@ parts the next task needs.
 | `tools/lang_check.py` | (build 163) LANGUAGE through the headless game: chosen on the menu and written to settings.json, read back, a key no language has, a broken mod of a language's file set aside (docs/languages.md); `make headless` first |
 | `tools/script_ends.py --check` | (build 168f) every language's messages end where the US ones do, so none runs on into a message the game then shows again (docs/languages.md, "Where a message ends"); no build needed |
 | `tools/controls_check.py` | (build 160) The controls through the headless game (`PS2_RAW`'s raw presses, `PS2_PAD_STYLE`): a key and a gamepad input bound on the CONTROLS and BUTTONS pages reaching the game and the old ones not, settings.json's `"keys"` and `"pad"` written and read back, the BUTTONS page's labels by pad, a file from before 160 (`"controls": "wasd"`) read as the defaults with no message, names nothing has kept as defaults with one; a bind on frames worth no tick or two (`PS2_FRAME_HZ`); `make headless` first |
-| `tools/mods_check.py` | (build 157d) The headless game with one broken mod of each kind (a PNG, a tile sheet, a ramp, the dissolve order, a JSON file, a Tiled map, a nametable, a window map, two pictures, a script, the credits, a level map, a sprite's frame, a coloured thing's palette) in a scratch mods folder: each set aside and the game's own read, the WAV and last frame the same as with none; a mod the loaders take still read (docs/mods.md): a palette, Rolf's frames, the Tubes' door's frames, and (196) the Tubes' palette, the door then drawn from its tiles (199: from its frames through their entry maps); (201) the Tubes' door with no entry maps under that palette inverted, the door in its own colours; (211) in a battle, the windows' font refused, then painted and drawn; (214) the windows' old tile sheets broken and not read, the font painted under a language's text and in the Escape menu, the title's text painted; every run in one shared assets/; in proof.sh |
+| `tools/mods_check.py` | (build 157d) The headless game with one broken mod of each kind (a PNG, a tile sheet, a ramp, the dissolve order, a JSON file, a Tiled map, a nametable, a window map, two pictures, a script, the credits, a level map, a sprite's frame, a coloured thing's palette) in a scratch mods folder: each set aside and the game's own read, the WAV and last frame the same as with none; a mod the loaders take still read (docs/mods.md): a palette, Rolf's frames, the Tubes' door's frames, and (196) the Tubes' palette, the door then drawn from its tiles (199: from its frames through their entry maps); (201) the Tubes' door with no entry maps under that palette inverted, the door in its own colours; (211) in a battle, the windows' font refused, then painted and drawn; (214) the font painted under a language's text and in the Escape menu, the title's text painted; (217) an old mod's tile sheets not read; every run in one shared assets/; in proof.sh |
 | `tools/hd_dataset.py` | (build 158) The training set for the HD art's LoRA (docs/hd_art.md): the art dump's every image once, cropped, enlarged by a whole number, masked and captioned; an official-art folder beside it; OneTrainer's settings; (158a-158c) the whole series' folders, a game's in-game images capped an epoch, the party's and III's and IV's casts named from the paths |
 | `tools/hd_generate.py` | (build 158) An HD picture from a native one through a local ComfyUI, exactly a whole number of times its size (9x by default): the enlarged picture as start and tile-ControlNet guide, the native transparency, hd_check's measure (docs/hd_art.md) |
 | `tools/hd_check.py` | (build 158) How faithful an HD picture is to its native one: each block averaged against its pixel (Delta E), the transparency exact; refuses a size that is not a whole-number scale |
@@ -527,18 +526,19 @@ which is what `Tile` wants.
 | The songs and effects | (build 137) text, `music/sounds.txt`, `envelopes.txt`, `effects.txt`, `songs/<name>.txt`: notes by concert name, state as words, labels for jumps; the game builds the driver's image from them (137a). (139b) Each song also as a tracker, `songs/<song>.trk`, which the game reads in its stream text's place |
 | Block definitions | `blocks_<tileset>.txt`, one block per line, 16 hex entries |
 | Block maps | Tiled `.tmx`, CSV layers, gid = block id + 1 |
-| Window maps | (build 134) Tiled `.tmx` over the tile sheets themselves; a cell's byte is its tile in its tileset plus the tileset's `byte_base` |
-| Screen nametables | (build 135) Tiled `.tmx` over the art sheets themselves; a cell's word from its tileset's `vram_base`, `palette_line` and `priority` and Tiled's flip flags |
+| Window maps | (build 134) Tiled `.tmx` over the font's picture; a cell's byte is its tile in its tileset plus the tileset's `byte_base` |
+| Screen nametables | (build 135) Tiled `.tmx` over the cartridge's art; a cell's word from its tileset's `vram_base`, `palette_line` and `priority` and Tiled's flip flags |
 
 **Names (build 97b).** A file is named for what it is, never by a ROM
 label or a table index: the palettes by what loads them
 (`assets/palettes/level_motavia_towns.png`, `portrait_lutz.png`,
 `battle.png`, `ending_page_3.png`), the level tilesets by the levels on
-them (`tileset_towns.png`, `blocks_motavia_dungeons.txt`), the level
-sprites' art by the objects drawn from it (`sprite_motavian_old_man.png`,
-`sprite_dezolis_chest.png`), the tile animations by level, and the art
-files whose ROM names were abbreviations (`armor_seller_portrait.png`,
-`title_logo_art.png`). The names live in one table,
+them (`tileset_towns`, `blocks_motavia_dungeons.txt`), the level
+sprites' art by the objects drawn from it (`sprite_motavian_old_man`,
+`sprite_dezolis_chest`), the tile animations by level, and the art
+files whose ROM names were abbreviations (`armor_seller_portrait`,
+`title_logo_art`); (217) the blocks of art are no files now, and
+tools/disasm_art.py takes these names. The names live in one table,
 `tools/asset_names.py`, which every extractor that writes one of these
 reads; the JSON beside each keeps the ROM's label (`"source"`,
 `"symbol"`) for checking against ps2.asm. Code loads a palette by its
@@ -560,9 +560,11 @@ to the nearest one it can.
 
 Block definitions are deliberately **not** an image. A block is 4x4 VDP
 nametable entries, and priority, palette line and the two flips are not
-things a picture can carry. `blocks_<tileset>.png` is the same data rendered at
-32x32, which is what Tiled lays maps out with and what makes a level
-editable by dragging forests around; it is a view, not the source.
+things a picture can carry. Tiled lays a map out with the level's block sheet,
+`assets/art/levels/<thing>/<thing>_entries.png`, the same blocks drawn at
+32x32 in the level's own colours, which is what makes a level editable by
+dragging forests around. (Until build 217 a picture of its own,
+`blocks_<tileset>.png`, in the colours of the first level on the tileset.)
 
 No container is left: the window maps (build 134) and the screen
 nametables (build 135) are Tiled maps, and the `.bin` files that held the
@@ -726,21 +728,23 @@ packs them back.
 
 **Window maps (build 134).** `assets/winart/<name>.tmx`, one a window,
 menu or portrait (`.map` containers until then). Each tileset is one of the
-tile sheets under `assets/tiles/` itself -- 8x8 tiles in tile order, which is
-how Tiled lays a tileset out -- with a `byte_base` property: a cell's map byte
-is its tile's index in that sheet plus `byte_base`. Read through each
+cartridge's blocks of art, 8x8 tiles in tile order, which is
+how Tiled lays a tileset out, with a `byte_base` property: a cell's map byte
+is its tile's index in that block plus `byte_base`. Read through each
 tileset's own firstgid, so the map survives Tiled renumbering its tilesets
 when it saves. A window's tileset is `FontsIconsArt` (`loc_980A` draws a byte
 as tile `$500` + byte, where the sheet sits); a portrait's frame rows use it
 too and its picture the portrait's own art, from `$A0` for Rolf and the
 library's graph (their art sits at `$4A0`), from 0 for the rest. (build
-156) The portraits' sheets are not kept: Tiled shows a portrait window's
+217) The font's image is the picture the game draws it from,
+`assets/art/windows/font/font.png`, so Tiled shows a window's text in its
+colours. The portraits' tiles are not in the tree (since build 156): Tiled
+shows a portrait window's
 frame and leaves its picture empty (the portrait is
 `assets/art/portraits`). A cell must
 be set, unflipped and inside a tileset; `winmap_load` says which cell when
-one is not. The sheets carry a grey ramp, not a palette, so Tiled shows the
-windows and portraits in grey. `make extract-winart` writes them (after
-`art`, whose sheets they name); `make roundtrip` packs them back.
+one is not. `make extract-winart` writes them; `make roundtrip` packs them
+back.
 
 **Screen nametables (build 135).** `assets/nametables/<n>.tmx`, one a
 full-screen or framed picture: the Sega logo, the title's two planes, the
@@ -748,11 +752,14 @@ three dream pictures, Nei's two, Lutz, Tyler and his monitor (five 12-row
 frames stacked in one map), the flight's planet, the battle floor, Mother
 Brain's star field, and the ending's star field, six pages and last
 picture (`.nam` containers until then). One CSV layer, `nametable`; each
-tileset is an art sheet under `assets/tiles/`, the one the picture's tiles
-come from in video memory, with three integer properties. (build 156) The
-sheets of the art the pictures replaced are not kept: those tilesets name
-an image the tree does not hold, so Tiled shows their cells empty -- the
-picture under `assets/art/scenes` is the file to look at and edit. A cell's VDP word
+tileset is one of the cartridge's blocks of art, the one the picture's tiles
+come from in video memory, with three integer properties. (builds 156, 217)
+The tree keeps no tiles: a tileset names an image, `../tiles/<block>.png`,
+that is not there, so Tiled shows the cells empty -- the
+picture under `assets/art/scenes` is the file to look at and edit.
+(`python3 tools/disasm_art.py ROM --sheets assets/tiles` writes them there
+to look at the maps with; take the folder out again before `make manifest`,
+which would list it.) A cell's VDP word
 is `priority << 15 | palette_line << 13 | V << 12 | H << 11 | (vram_base +
 the tile's index in its sheet)`, H and V from Tiled's flip flags, so
 flipping a tile in Tiled flips it in the game. A tileset is one sheet in one
@@ -763,9 +770,8 @@ star field, whose gaps the ROM stores as tile 0 in line 3 (`$6000`); tile 0
 is blank, so both draw nothing. Firstgids are read, never assumed.
 `nametable_load` refuses, naming the cell, a diagonal flip (the VDP has
 none), a tile in no tileset or past `$7FF`, and a tileset without
-`vram_base` or with a line or priority out of range. Tiled shows them in
-grey, the sheets themselves. `make extract-nametables` writes them (after
-`art` and `inline_art`, whose sheets they name; it needs `ART_DIR`), and
+`vram_base` or with a line or priority out of range. `make
+extract-nametables` writes them, and
 deletes stale `.nam` files; `make roundtrip` packs them back.
 
 ## Art format
@@ -1143,7 +1149,8 @@ working list of what comes next is NOTES_next_context.md's latest "Next".
   to an atlas PNG plus a frames JSON is a real translation rather than a
   repackage, and it is where animation lives.
 - **Round-trip verification, the rest.** `make roundtrip` (build 130a)
-  packs the tile sheets, pictures, palettes, block definitions, Tiled maps,
+  packs the cartridge's art (from the pictures, build 217), the flat
+  pictures, palettes, block definitions, Tiled maps,
   collision tables and scripts back and compares them with the ROM's
   bytes; (build 131, 131a) the JSON tables of the stores, techniques,
   gamedata, buildings, interactions and npcs too; (131b) the level
@@ -1169,7 +1176,7 @@ Done since this list was written, and where:
   file"; docs/history.md, Build 216.
 
 - The extractors in C (builds 187-193): the framework, the two
-  decompressors, a 68000 decoder, the art sheets, all twenty-one steps
+  decompressors, a 68000 decoder, the art sheets, every step
   (the music's three in 190), the Japanese importer (191) and
   make_assets.py's own part (192: the image as players keep it, the files
   told apart, the preload list, the check against the proved files),

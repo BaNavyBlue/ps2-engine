@@ -269,7 +269,8 @@ shows a painted sheet in its entries' colours, not the paint; the colour
 check counts a painted pixel as one that differs (it is for the game's
 own files). Until 208 the tiles drew beneath the sheet and gave every
 pixel its entry. The tiles (`tiles/tileset_*.png`, `level_mist.png`,
-`level_noah_stars.png`, `anim_*.png`) are not read by the game any more:
+`level_noah_stars.png`, `anim_*.png`) are not read by the game any more,
+nor in the game's files since build 217:
 a mod of them changes nothing -- paint the sheet.
 
 The colours follow the sprites' rule (build 199, above): a pixel shows
@@ -287,10 +288,10 @@ refused, and the thing's folder set aside. tools/mods_check.py:
 `level_sheet_png_size` (Motavia's sheet the wrong size: the crawl as
 with no mods), `level_sheet_painted` (Motavia's two pictures inverted:
 the crawl drawn from them) and `palette_edited` (Motavia's palette
-inverted: the crawl the same as the palette's way draws it); (build 208)
-`level_tiles_painted` (Motavia's tileset and its sea's two frames with
-every index moved: not read, the crawl drawn the palette's way as with
-no mods).
+inverted: the crawl the same as the palette's way draws it); (build 217)
+`old_tile_sheets` (a mod's tile sheets from before, Motavia's, its sea's and
+the windows', none of them a PNG: not read, so nothing refused, and the
+crawl as with no mods).
 
 ## The windows' font as a picture (build 211)
 
@@ -354,8 +355,7 @@ tools/mods_check.py, in a battle with its party windows on screen:
 mods) and `font_painted` (the font inverted: the windows drawn from it,
 the sound the same); `battle_palette_edited` now draws the windows in the
 edited colours too, the same as the palette's way. (build 214)
-`window_tiles_broken` (the three tile sheets no PNGs: nothing refused, the
-battle as with no mods), `font_painted_in_his_language` and
+`font_painted_in_his_language` and
 `font_painted_in_the_menu` (the font inverted under RETRANSLATED's text
 and in the Escape menu: no pixel of the stock fill left),
 `credits_letters_png_size`, `title_text_png_size` and `title_text_painted`.

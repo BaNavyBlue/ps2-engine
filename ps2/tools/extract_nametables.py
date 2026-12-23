@@ -14,14 +14,14 @@ and DrawArtTiles reads straight through both.
 
 (build 135) Written as Tiled maps, assets/nametables/<name>.tmx (see
 write_nametable_tmx); before that, "PS2N" containers (.nam), which this
-deletes. A tileset is one of the art sheets under assets/tiles/ itself --
-the sheet the table's tiles come from, as video memory holds it when the
-table is shown (SHEETS) -- so this runs after `make extract-art` and
-`extract-inline_art`, which write them. (build 156) A tileset's size is
-the sheet's as the cartridge gives it (disasm_art.py), not read from its
-PNG: the sheets of the art the pictures replaced are not kept, and a
-tileset of one names an image the tree does not hold (Tiled shows those
-cells empty; the game reads only the counts and properties).
+deletes. A tileset is one of the cartridge's blocks of art -- the one the
+table's tiles come from, as video memory holds it when the table is shown
+(SHEETS). (build 156) Its size is the block's as the cartridge gives it
+(disasm_art.py), and its image, ../tiles/<block>.png, one the tree does not
+hold ((build 217) any of them, until then those the pictures had replaced):
+the screens are pictures, assets/art/scenes/, and the game reads only the
+counts and properties here. Tiled shows the cells empty, unless
+tools/disasm_art.py --sheets has written the sheets there.
 
 (build 185) The tables come out of the cartridge image (tools/rommap.py),
 not ps2.asm's dc lines and the art/*.bin its bincludes name: a label's
@@ -112,8 +112,8 @@ NAMETABLES = {
 }
 
 
-# (build 135) Where each table's tiles come from: the art sheets in video
-# memory when the game shows it, (sheet under assets/tiles/, first tile),
+# (build 135) Where each table's tiles come from: the art in video memory
+# when the game shows it, (block, by disasm_art.py's name, first tile),
 # in the order they are loaded -- where two overlap, the later is what
 # video memory holds. The places are the game's (game.c, ending.c) and the
 # art dump's (art_export.SCENES). The title's figures dissolve stops at 287

@@ -55,8 +55,10 @@ ObjID_ constant's value, an item the ItemID_ constant's name with that
 value, and a label the map's name for an address.
 
 Output: assets/data/level_sprites.json, npc_types.json, people_dialogue.json,
-chests.json, scene_objects.json and assets/tiles/sprite_<name>.png (names:
-tools/asset_names.py, build 97b; before, people_<label>.png).
+chests.json and scene_objects.json (the art's names: tools/asset_names.py,
+build 97b). (build 217) The art itself, a tile sheet each in assets/tiles/
+until then, is not written: the game draws these objects from their frames,
+assets/art/ (extract_pictures.py).
 """
 
 import argparse
@@ -66,8 +68,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import asset_names  # noqa: E402
-import ps2png  # noqa: E402
-from ps2art import decompress  # noqa: E402
 from rommap import RomMap  # noqa: E402
 
 FIRST_LEVEL_OBJECT = 0x14
@@ -495,7 +495,7 @@ def main():
     # ---- their art: a count less one, then the art's long pointer and
     # its VRAM address an entry (LoadLevelData's dbf loop)
     art_lists = []
-    wanted = set()
+    arts = set()
     for at in offset_table(rom, "loc_283EE"):
         entries = []
         for n in range(rom.u16(at) + 1):
@@ -506,15 +506,8 @@ def main():
             entries.append({"art": asset_names.SPRITE_ART_NAMES[label],
                             "source": label,
                             "tile": rom.u16(entry + 4) // 32})
-            wanted.add(label)
+            arts.add(label)
         art_lists.append(entries)
-
-    tiles_dir = args.out / "tiles"
-    for label in sorted(wanted):
-        tiles, _ = decompress(rom.rom, rom.addr(label))
-        name = asset_names.SPRITE_ART_NAMES[label]
-        ps2png.write_tile_sheet(tiles_dir / f"sprite_{name}.png", tiles,
-                                ps2png.grey_ramp())
 
     # ---- what each type is: the Mota objects whose second routine is
     # one of the two wanders
@@ -663,7 +656,7 @@ def main():
     (data / "chests.json").write_text(json.dumps(chests, indent=1), newline="\n")
     (data / "scene_objects.json").write_text(json.dumps(scene, indent=1), newline="\n")
     print(f"{sum(len(s['objects']) for s in sprites)} objects in "
-          f"{len(sprites)} levels, {len(types)} types, {len(wanted)} art "
+          f"{len(sprites)} levels, {len(types)} types, {len(arts)} art "
           f"blocks, {len(chests['contents'])} chests -> {args.out}")
 
 

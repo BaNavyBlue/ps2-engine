@@ -297,7 +297,8 @@ an edit to the battle palette still recolours them.
   animations, and those are the game's own sheets' (level_mist.png,
   level_noah_stars.png, anim_*.png), each pixel's colour its entry's,
   each in the low or the over picture by its cell's priority (docs/
-  history.md, Build 205). The game does not read them yet.
+  history.md, Build 205). The game does not read them yet. (Build 217:
+  tools/pack_art.py holds them to the cartridge's tiles, for good.)
 - *As built (build 206), the planes drawn from the sheets, the tiles
   still the reference.* core/level.c's level_draw_plane, where every
   level cell is made, gives each its block and its place in it (video.h's
@@ -351,16 +352,12 @@ an edit to the battle palette still recolours them.
   line 1 entry 7) is still set, the sheets made in it; the tile
   animation keeps its timing and names its frame's sheet. Every route
   file, every route's colour hash and every level_sheets_check and
-  sprite_things_check route's colour hash is build 207's. The tiles stay
-  in the tree for the tools: the extractors write them and the round
-  trip packs them back into the cartridge; the game reads them no more,
-  and a mod of them changes nothing (mods_check's
-  `level_tiles_painted`). `blocks_<tileset>.png`, the Tiled maps'
-  tileset image, is still the old block render, a tileset's (not a
-  pair's, and without the mist, the stars or the animations' frames);
-  pointing each map at its pair's entry map, which is the sheet in the
-  pair's colours, waits for the build that takes the tiles out of the
-  tree.
+  sprite_things_check route's colour hash is build 207's. The tiles
+  stayed in the tree for the round trip until build 217, which took them
+  out (below, "The tiles out of the tree") and pointed each Tiled map at
+  its pair's entry map, the sheet in the pair's colours, with the mist,
+  the stars and the animation's first frame in it; `blocks_<tileset>.png`,
+  the old block render, a tileset's, is gone.
 
 **Windows and the font**: a full-colour sheet of the window parts
 (corners, edges, fill, cursor, icons) and a font sheet with a JSON giving
@@ -507,7 +504,8 @@ drawing windows from the parts; text stays text.
   EndingCreditsLettersArt.png's; each title frame's entries are its
   pieces drawn from title_copyright_art.png at their places (330 and
   495 pixels). (Build 214: the two sheets are held to their tile sheets
-  in window_parts_check.py, for good.)
+  in window_parts_check.py; build 217: all three to the cartridge's tiles
+  by tools/pack_art.py, for good.)
 - *As built (build 211): drawn from them, the tiles still the reference*
   (as the level sheets were in builds 206-207). core/art.c's
   `art_window_sheet(thing)` reads a sheet's description and its two PNGs
@@ -586,8 +584,9 @@ drawing windows from the parts; text stays text.
   the font, the credits letters and the title's text gone from it nothing
   is left in the tile pool, so the pool itself is gone: `Video` has no
   tileset, a cell or a sprite that names no picture draws nothing, and the
-  game reads none of `assets/tiles/` (the extractors still write them, for
-  the round trip and the checks). A part's index is its sheet's entry,
+  game reads none of `assets/tiles/` (the extractors still wrote them, for
+  the round trip and the checks, until build 217). A part's index is its
+  sheet's entry,
   line * 16 + entry, as a level cell's since 208 (`pic` 0: the palette
   path draws the entry map through the live palette, and the colour check
   holds the sheet's colours to it); a part drawn while its sheet is not
@@ -748,7 +747,8 @@ From docs/palette_effects.md, kind by kind:
    `sprite_*`, the ships', the UFO's) are read by nothing in the game
    now -- the extractors take the art from the cartridge by the
    disassembly's names, as since build 185 -- and stay until a build
-   takes them out, as build 156 took the portraits'. The tile pool keeps
+   takes them out, as build 156 took the portraits' (build 217). The tile
+   pool keeps
    the map's art, the font, the copyright line, the mist, the tile
    animations and the credits' letters: steps 4 and 5.)
 4. World maps. (Build 203: the survey of what the sheets are drawn from
@@ -796,6 +796,18 @@ From docs/palette_effects.md, kind by kind:
    but as the windows' sheets' reference. Build 214: the loader out, and
    with it the tile pool: everything the game draws is a picture. "Each
    kind", Windows and the font, the loader out.)
+
+**The tiles out of the tree (build 217).** `assets/tiles/` (122 tile
+sheets) and the six `assets/levels/blocks_*.png` are gone, and so are the
+two extractors that made nothing else (`art`, `inline_art`): the pictures
+are the art's only record in the tree. What the sheets were still for was
+the round trip, which packed them back into the cartridge's art;
+tools/pack_art.py packs it from the pictures instead (docs/harness.md,
+"(build 217)", with what no picture can give). tools/disasm_art.py reads
+every block of the art from the cartridge image by its name, for the
+extractors and the checks, and writes the sheets out for anyone who wants
+to look at tiles (`--sheets`). A tree whose assets were extracted before
+217 keeps its `assets/tiles/` until it is deleted; nothing reads it.
 
 Each step a build of its own, with the proof above and the owner's look at
 stills (or a short video) of what changed. The native steps wait on no

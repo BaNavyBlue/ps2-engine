@@ -71,7 +71,9 @@ def main():
     # (build 97b) No PNGs: every palette the game loads is a PalettePtrs
     # entry, written by extract_paletteptrs.py under its own name, and the
     # Pal_* PNGs this wrote were byte-for-byte copies of those entries that
-    # nothing loaded. palettes.json is what extract_art.py colours with.
+    # nothing loaded. palettes.json is a listing, for reading by eye:
+    # nothing loads it (extract_art.py coloured its tile sheets with it
+    # until build 217, when they went).
 
     print(f"extracted {len(palettes)} palettes -> {args.outdir/'palettes.json'}")
     for name, why in skipped:

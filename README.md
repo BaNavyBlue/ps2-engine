@@ -94,7 +94,7 @@ describe the port itself.
   image and shows the steps (`ps2/src/platform/first_start_sdl3.c`;
   `ps2/docs/first_start.md`). It reads the image as players keep it (raw,
   `.smd`, with a copier's header, zipped), checks its size and SHA-1,
-  finds what it needs through the map, runs each of the 21 steps
+  finds what it needs through the map, runs each of the 19 steps
   `ps2/Makefile` names (`EXTRACTORS`), and writes `ps2/assets/` and its
   preload list. The 7,334 pictures go in one file, `ps2/assets/art.pack`
   (Windows takes seconds over that many small ones); `ps2 --originals`

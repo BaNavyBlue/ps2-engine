@@ -308,6 +308,47 @@ page; this file holds the decisions, what is proved and what is next.
   `./ps2_extract` waited as long there.
   Not run: the Japanese files and routes, dropping or choosing the image by
   hand, the Linux and macOS packages, GCC 16 on Linux.
+* (2026-12-23) Synced at the private tree's build 217, on the owner's word
+  ("then sync the engine"), on the Windows desktop. The cartridge's art is
+  no longer written out as sheets of tiles, which nothing had read since
+  build 214: `ps2/assets/tiles/` (122 PNGs) and six pictures of level blocks
+  are not made, so the game makes 8,162 files where it made 8,290, in 19
+  steps where it took 21. The Tiled maps name the level sheets and the font's
+  picture instead, so their files changed. `ps2/tools/pack_art.py`, new,
+  packs the cartridge's art back from the pictures (`ps2/docs/harness.md`,
+  "(build 217)"). A copy of the game whose files were made before keeps the
+  old sheets until they are deleted, and plays the same. The game itself
+  changes in one message and comments. README.md says 19 steps.
+  The list of proved files is new (`make_expected.py`): against the last,
+  128 gone (the sheets), none added, 376 changed (188 level maps and 102
+  level descriptions, 84 window maps, `level_anims.json`, the preload list).
+  Every file made here from the raw image is the private tree's (1,049 the
+  same bytes, 7,111 PNGs the same picture) but the engine's icon and the
+  preload list, which leaves out the 32 Japanese files.
+  After the sync: `make all headless route_probe patches_check ps2_extract`
+  with no warning, patches_check PASS; in a copy of the files to commit,
+  `./ps2_extract assets --pack` on the zipped image, 8,162 of 8,162 as
+  proved. `make routes` 166 of 175, the 9 Japanese routes failing (no
+  Japanese cartridge on this machine); the 166's 791 files byte for byte the
+  private tree's proof of build 217 but the two pictures of
+  `lang_switch_select`, as at 214. `pack_art.py` SAME (158 of 158 blocks);
+  `extract_c_check.py` PASS (19 steps, 8,127 files); `make_assets_c_check.py
+  IMAGE` PASS (21 runs, digests 8,177 of 8,181, the 4 left unread as they
+  should be); `picture_pack_check.py` PASS, and with `--image` PASS;
+  `mods_check.py` PASS (39 cases); `level_sheets_check.py` 24 routes,
+  0 differ, 27 of 27 sheets; `window_parts_check.py` 7 routes, 0 differ, 9
+  of 9 views. The leak check over the 46 files new or changed: the same
+  findings as their committed versions; the new file nothing.
+  The Windows package, built static as CI builds it (only Windows' own
+  DLLs, no warning, 7.3 MB) and unpacked fresh on the SSD, its game started
+  from another folder with the zipped image on its command line: 8,162 of
+  8,162 as proved, `assets/art.pack` and no `assets/art/`, no `.part` left,
+  then the game (8,156 files, Direct3D 12), closed with exit code 0; 6 s,
+  with other work holding the machine at 97%. Started again, 1.8 s, straight
+  to the game; nothing left in the folder it was started from.
+  The private tree's commit compiled on glibc with no warning. Not run: the
+  Japanese files and routes, dropping or choosing the image by hand, the
+  Linux and macOS packages, GCC 16 on Linux.
 
 ## How the tree is made
 
@@ -529,15 +570,24 @@ Windows's does).
    now"); the workflow stays on 24.04 until they pick.
 5. Later: other revisions of the cartridge (refused by their SHA-1;
    supporting one means a map of its own).
-6. (2026-12-22) Release v0.3.0 is out, on the sync at build 215 (454adde):
-   Windows and Linux. The CI runs of the syncs at builds 204, 207 and 214
-   (#11, #12, #13) passed every job, Windows, Linux and macOS; 215's (#14)
-   and the tag's (#15) passed all but macOS, whose job was cancelled after
-   15 minutes both times (no machine from GitHub), so they count as failed.
-   v0.3.0's first start takes 9 to 14 s on the Windows desktop (22 s once,
-   on a busy machine), not the "about a second" its README.txt and its
-   release notes say. The sync at build 216 brings that down; players get it with the next release, on the owner's
-   word, once its push's run has been read.
+6. (2026-12-22) Release v0.3.1 is out, on the sync at build 216 (4760193):
+   Windows and Linux, with the first start that makes the pictures as one
+   file. The tag's run (#17) passed Windows, Linux and the release job. The
+   released Windows zip, downloaded and its SHA-256 checked, started fresh
+   on this desktop with a zipped image: 8,290 of 8,290 files, no `.part`,
+   the game up; 21 and 24 s with the machine at 87 to 94% from other work,
+   2.7 s of it the program's own processor time, the pictures step 0.7 s.
+   Its second start took 3.6 s. A first start on an idle machine has not
+   been timed from the package. The Linux package was unpacked and its files
+   compared with the tag's, not run.
+   macOS: the runs of the syncs at builds 204, 207 and 214 (#11, #12, #13)
+   passed it; since then (#14, #15, #16) its job was cancelled each time
+   with no machine from GitHub, so those runs count as failed, and builds
+   215 to 217 have not been compiled there.
+   The sync at build 217 changes nothing a player sees; it needs no release
+   of its own.
+   v0.3.0's (build 215) README.txt and release notes say "about a second"
+   for a first start of 9 to 14 s; v0.3.1's say "a few seconds".
 
 ## Open
 

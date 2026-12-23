@@ -215,6 +215,9 @@ starts each, the machine busier in some than in others):
 | a start after it | 0.5 to 1.5 s | 0.2 to 0.4 s |
 | files made | 8,256 | 923 |
 
+(build 217) 795 files: the 128 tile sheets and block pictures that nothing
+read are not made any more, and the first start has 19 steps to its 21.
+
 ## Headless
 
 `ps2_headless` has no window: `platform_make_assets` prints how to make
@@ -334,6 +337,7 @@ POSIX's `mkdir` elsewhere, as home.c and gamedata.c do already).
 | 191 | zip files as Python's zipfile reads them (`exzip.c`); the Japanese importer, tools/import_japanese.py (`ex_japanese.c`, `ps2_extract japanese`) |
 | 192 | tools/make_assets.py itself (`exmake.c`, `ps2_extract assets`): the image as players keep it, the files told apart, every step, the preload list (make_manifest.py), the check against the proved files with its digest (`exdigest.c`: SHA-256, a PNG's picture as Pillow opens it; `ps2_extract digest`) |
 | 193 | the game runs it in its first-start window, on a thread of its own; every file by its UTF-8 name (`exfs.c`: wide calls on Windows), the command line's too (`ex_utf8_args`) |
+| 217 | inline_art and art gone, 19 steps left: no tile sheets are written |
 
 (build 190) The music step builds the song text it made back into the
 driver's image with the game's own song builder (src/audio/songtext.c,
@@ -383,8 +387,8 @@ what make_assets.py takes and does what it does, in one process:
   checkout, GitHub's zip, or that zip unpacked); every refusal in the
   Python's words, its header's title and version quoted as Python's
   repr() quotes them;
-- every step run where it lies: the US image read once, the 21 steps on
-  it in the Makefile's order (`ex_steps.c`), the JAPANESE language with
+- every step run where it lies: the US image read once, the steps (21; 19
+  since 217) on it in the Makefile's order (`ex_steps.c`), the JAPANESE language with
   the retranslation's two files read out of its zip where they lie
   (`ExJapanese`'s dialogue and script) rather than unpacked to a folder,
   then the preload list, make_manifest.py's walk of assets/ and its file

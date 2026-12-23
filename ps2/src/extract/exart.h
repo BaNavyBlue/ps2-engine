@@ -3,8 +3,8 @@
 
 /* (build 188) The cartridge's two compressions and the indexed PNGs the
  * art is kept as, for the C steps: tools/ps2art.py (DecompressArt's
- * format), tools/nemesis.py (NemDec's) and tools/ps2png.py's tile sheet,
- * flat image and grey ramp. */
+ * format), tools/nemesis.py (NemDec's) and tools/ps2png.py's tile sheet
+ * and flat image. */
 
 #include "extract.h"
 
@@ -37,7 +37,6 @@ typedef struct {
 
 void ex_rgb_add(ExRgb *p, u8 r, u8 g, u8 b);
 void ex_rgb_cram(ExRgb *p, u16 word);       /* through the DAC ladder */
-void ex_rgb_grey_ramp(ExRgb *p);            /* ps2png.grey_ramp(16) */
 
 /* ps2png.write_tile_sheet: tiles of 32 packed bytes (or, `packed` false,
  * 64 indices each) in a grid `across` wide (clamped to 1..count), the

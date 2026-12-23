@@ -84,15 +84,15 @@ ART_DIR   ?= $(PS2_DIR)/art
 PCM_ASM   ?= $(PS2_DIR)/sound/ps2.pcm_drums.asm
 ROM       ?=
 
-# (build 134, 135) In order: winart and nametables read the tile sheets art
-# and inline_art write, so they come after both (`make extract` runs the
-# list in this order when run without -j; tools/roundtrip.py reads it here).
-# (build 156) They, and pictures, read the art from the disassembly now
-# (tools/disasm_art.py); the order stands. (build 185) From the cartridge
-# image, as every extractor does.
+# In order: winart reads what buildings writes, flag_names what npcs does,
+# and pictures what most of them do (`make extract` runs the list in this
+# order when run without -j; tools/roundtrip.py reads it here). (build 217)
+# inline_art and art are gone, which wrote the cartridge's art as tile
+# sheets into assets/tiles/: nothing reads one, and whatever wants the art's
+# tiles has them from the cartridge image (tools/disasm_art.py).
 EXTRACTORS := palettes paletteptrs levels collision interactions script \
               buildings stores techs npcs gamedata battle \
-              inline_art tables music drums art nametables winart flag_names \
+              tables music drums nametables winart flag_names \
               pictures
 
 .PHONY: roundtrip roundtrip-edits dist patches_check computer_check audio_check audio_check_q crt_check crt_sim_check shaders shaders_dxc shaders-here manifest all headless psg_demo fm_demo smps_trace level_probe pause_probe menu_probe route_probe route_probe_asan routes extract assets extract-rom extract-asm extract-const $(addprefix extract-,$(EXTRACTORS)) clean distclean
@@ -767,8 +767,6 @@ extract-battle: extract-rom
 	python3 tools/extract_battle.py "$(ROM)" -o assets/data
 extract-flag_names: extract-npcs extract-rom
 	python3 tools/extract_flag_names.py "$(ROM)" -o assets/data
-extract-inline_art: extract-rom
-	python3 tools/extract_inline_art.py "$(ROM)" -o assets/tiles
 extract-nametables: extract-rom
 	python3 tools/extract_nametables.py "$(ROM)" -o assets/nametables
 extract-tables: extract-rom
@@ -781,8 +779,6 @@ extract-drums: extract-rom
 # the extractors above wrote: last.
 extract-pictures: extract-rom
 	python3 tools/extract_pictures.py "$(ROM)" --assets assets -o assets/art
-extract-art: extract-rom
-	python3 tools/extract_art.py "$(ROM)" -o assets
 
 # (build 130a) The asset round-trip (tools/roundtrip.py): the extractors run
 # again into a scratch tree and compared with assets/, and each converted file
@@ -819,5 +815,5 @@ clean:
 
 # Assets are tracked, so removing them is deliberate and separate.
 distclean: clean
-	rm -rf assets/tiles assets/palettes assets/levels assets/winart \
-	       assets/winart.json assets/art_manifest.json assets/music
+	rm -rf assets/palettes assets/levels assets/winart \
+	       assets/winart.json assets/music

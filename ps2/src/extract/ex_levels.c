@@ -2,9 +2,12 @@
  * LevelData record (20 bytes) names its two planes' block maps, its
  * collision table and its interaction list; its tileset picks a pair out
  * of loc_9342 -- the tiles (Nemesis) and the block definitions
- * (DecompressArt2's format). Out: the tilesets' sheets, the blocks as text
- * and drawn at 32x32, each level's Tiled map(s) and JSON, levels.json, the
- * two tile animations and the block-map patches LoadLevelData makes. */
+ * (DecompressArt2's format). Out: the blocks as text, each level's Tiled
+ * map(s) and JSON, levels.json, the two tile animations' times and places
+ * and the block-map patches LoadLevelData makes. (build 217) Not the
+ * tilesets' tiles, nor their blocks drawn: a level is drawn from the
+ * picture of its blocks, assets/art/levels/ (ex_pictures.c), and its Tiled
+ * maps show the same one. */
 
 #include "exart.h"
 #include "excommon.h"
@@ -131,63 +134,6 @@ static void write_blocks_text(Extract *x, const char *path, const u8 *defs,
     ex_write_text(x, path, s.buf);
 }
 
-static void render_blocks(Extract *x, const char *path, const u8 *defs,
-                          size_t len, const ExTiles *tiles,
-                          const u16 *palette, int npalette, int *across_out,
-                          int *down_out)
-{
-    int count  = (int)(len / 32);
-    int across = (count < SHEET_BLOCKS) ? count : SHEET_BLOCKS;
-    if (across == 0) {
-        across = 1;
-    }
-    int down    = (count + across - 1) / across;
-    int sheet_w = across * BLOCK_PX;
-    u8 *px = ex_alloc(x, (size_t)sheet_w * (size_t)(down * BLOCK_PX + 1));
-    static const u8 BLANK[EX_TILE_BYTES];
-    for (int b = 0; b < count; b++) {
-        int bx = (b % across) * BLOCK_PX;
-        int by = (b / across) * BLOCK_PX;
-        for (int r = 0; r < 4; r++) {
-            for (int c = 0; c < 4; c++) {
-                size_t o = (size_t)b * 32 + (size_t)(r * 4 + c) * 2;
-                u16 w = word_at(defs, len, o);
-                int t = w & 0x7FF;
-                const u8 *tile = (t < tiles->count)
-                               ? tiles->data + (size_t)t * EX_TILE_BYTES
-                               : BLANK;
-                int hf   = (w >> 11) & 1;
-                int vf   = (w >> 12) & 1;
-                int line = (w >> 13) & 3;
-                for (int y = 0; y < 8; y++) {
-                    int sy = vf ? 7 - y : y;
-                    for (int xx = 0; xx < 8; xx++) {
-                        int sx = hf ? 7 - xx : xx;
-                        int k  = sy * 8 + sx;
-                        u8 byte = tile[k / 2];
-                        u8 v = (k % 2 == 0) ? (u8)(byte >> 4)
-                                            : (u8)(byte & 0x0F);
-                        px[(size_t)(by + r * 8 + y) * (size_t)sheet_w
-                           + (size_t)(bx + c * 8 + xx)]
-                            = v ? (u8)(line * 16 + v) : 0;
-                    }
-                }
-            }
-        }
-    }
-    ExRgb rgb;
-    memset(&rgb, 0, sizeof rgb);
-    for (int i = 0; i < npalette; i++) {
-        ex_rgb_cram(&rgb, palette[i]);
-    }
-    while (rgb.count < 64) {
-        ex_rgb_add(&rgb, 0, 0, 0);
-    }
-    ex_png_flat(x, path, sheet_w, down * BLOCK_PX, px, &rgb);
-    *across_out = across;
-    *down_out   = down;
-}
-
 /* ---- Tiled maps ---- */
 
 typedef struct {
@@ -208,8 +154,9 @@ static int cmp_prop(const void *a, const void *b)
 }
 
 static void write_tmx(Extract *x, const char *path, int tileset, int count,
-                      int across, int down, const Layer *layers, int nlayers,
-                      Prop *props, int nprops)
+                      int across, int down, const char *image,
+                      const Layer *layers, int nlayers, Prop *props,
+                      int nprops)
 {
     qsort(props, (size_t)nprops, sizeof *props, cmp_prop);
     const char *ts = tileset_name(x, tileset);
@@ -229,8 +176,8 @@ static void write_tmx(Extract *x, const char *path, int tileset, int count,
     ex_str_addf(&s, " <tileset firstgid=\"1\" name=\"blocks_%s\" "
                     "tilewidth=\"32\" tileheight=\"32\" tilecount=\"%d\" "
                     "columns=\"%d\">\n", ts, count, across);
-    ex_str_addf(&s, "  <image source=\"blocks_%s.png\" width=\"%d\" "
-                    "height=\"%d\"/>\n", ts, across * BLOCK_PX,
+    ex_str_addf(&s, "  <image source=\"%s\" width=\"%d\" "
+                    "height=\"%d\"/>\n", image, across * BLOCK_PX,
                 down * BLOCK_PX);
     ex_str_add(&s, " </tileset>\n");
     for (int n = 0; n < nlayers; n++) {
@@ -273,19 +220,41 @@ static const TileAnim TILE_ANIMS[2] = {
 #define TILE_ANIM_PERIOD 0x20
 #define TILE_ANIM_SHIFT  8
 
+/* level_sheet_image: the picture a level's Tiled map draws its blocks with,
+ * from assets/levels/: the entry map of the level's block sheet, the whole
+ * sheet in the level's colours (its first frame's where the level has a
+ * tile animation). */
+static const char *level_sheet_image(Extract *x, long long palette,
+                                     long long level)
+{
+    const char *thing = (palette >= 0 && palette < EX_PALETTE_NAME_COUNT)
+                      ? EX_PALETTE_NAMES[palette] : NULL;
+    if (thing == NULL) {
+        ex_fail(x, "palette %lld has no name in tools/asset_names.py",
+                palette);
+    }
+    if (ex_starts(thing, "level_")) {
+        thing += strlen("level_");
+    }
+    const char *frame = "";
+    for (int k = 0; k < 2; k++) {
+        if (TILE_ANIMS[k].level == level) {
+            frame = "_0";
+        }
+    }
+    return ex_fmt(x, "../art/levels/%s/%s%s_entries.png", thing, thing,
+                  frame);
+}
+
 static void write_tile_anims(Extract *x, const char *outdir)
 {
-    char *tile_dir = ex_path(x, outdir, "tiles");
     char *data_dir = ex_path(x, outdir, "data");
     ex_mkdirs(x, data_dir);
     JOut *out = jo_arr(x);
-    ExRgb grey;
-    memset(&grey, 0, sizeof grey);
-    ex_rgb_grey_ramp(&grey);
     for (int k = 0; k < 2; k++) {
         const TileAnim *an = &TILE_ANIMS[k];
         size_t len = 0;
-        const u8 *raw = ex_blob(x, an->art, &len);
+        ex_blob(x, an->art, &len);
         size_t frame_bytes = (size_t)an->tiles * 32;
         size_t count = len / frame_bytes;
         JOut *sequence = jo_arr(x);
@@ -302,17 +271,15 @@ static void write_tile_anims(Extract *x, const char *outdir)
         }
         JOut *files = jo_arr(x);
         for (size_t f = 0; f < count; f++) {
-            char *name = ex_fmt(x, "anim_%s_%zu.png", anim_name, f);
-            ex_png_tiles(x, ex_path(x, tile_dir, name), raw + f * frame_bytes,
-                         an->tiles, &grey, 16, true, NULL, NULL);
             JOut *file = jo_obj(x);
-            jo_sets(x, file, "file", name);
+            jo_sets(x, file, "file", ex_fmt(x, "%s_%zu.png", anim_name, f));
             jo_add(files, file);
         }
         JOut *e = jo_obj(x);
         jo_seti(x, e, "level", an->level);
         jo_sets(x, e, "source", an->art);
         jo_seti(x, e, "tile", an->vram / 32);
+        jo_seti(x, e, "tiles", an->tiles);
         jo_seti(x, e, "period", TILE_ANIM_PERIOD);
         jo_set(x, e, "frames", files);
         jo_set(x, e, "sequence", sequence);
@@ -520,10 +487,8 @@ typedef struct {
 
 void ex_step_levels(Extract *x, const ExArgs *a)
 {
-    char *lvl_dir  = ex_path(x, a->out, "levels");
-    char *tile_dir = ex_path(x, a->out, "tiles");
+    char *lvl_dir = ex_path(x, a->out, "levels");
     ex_mkdirs(x, lvl_dir);
-    ex_mkdirs(x, tile_dir);
 
     /* the Level_* labels after LevelData */
     int nlabels = 0;
@@ -540,9 +505,6 @@ void ex_step_levels(Extract *x, const ExArgs *a)
         }
     }
 
-    int npal = 0;
-    ExPalEntry *pal = ex_palette_table(x, "PalettePtrs", &npal);
-
     ExStr problems;
     ex_str_init(x, &problems);
 
@@ -551,9 +513,6 @@ void ex_step_levels(Extract *x, const ExArgs *a)
     Tileset sets[MAX_TILESETS];
     memset(sets, 0, sizeof sets);
     JOut *tilesets = jo_obj(x);
-    ExRgb grey;
-    memset(&grey, 0, sizeof grey);
-    ex_rgb_grey_ramp(&grey);
     ExStr summary;
     ex_str_init(x, &summary);
     for (int n = 0; n < nsets; n++) {
@@ -570,39 +529,15 @@ void ex_step_levels(Extract *x, const ExArgs *a)
         const u8 *defs = blocks.data;
         size_t defs_len = (size_t)blocks.count * EX_TILE_BYTES;
         const char *tsn = tileset_name(x, n);
-        ex_png_tiles(x, ex_path(x, tile_dir, ex_fmt(x, "tileset_%s.png", tsn)),
-                     tiles.data, tiles.count, &grey, 16, true, NULL, NULL);
         write_blocks_text(x, ex_path(x, lvl_dir, ex_fmt(x, "blocks_%s.txt",
                                                         tsn)),
                           defs, defs_len, n);
 
-        /* the palette: the first level on the tileset's, lines 0-1 the
-         * shared entry 2's */
-        int first = -1;
-        for (int i = 0; i < nlabels && first < 0; i++) {
-            if (levels[i].tileset == n) {
-                first = levels[i].palette;
-            }
-        }
-        if (first < 0 || first >= npal || npal <= 2) {
-            ex_fail(x, "tileset %d: palette %d is no PalettePtrs entry", n,
-                    first);
-        }
-        u16 words[64];
-        int nwords = 0;
-        int which[2] = { 2, first };
-        for (int k = 0; k < 2; k++) {
-            size_t blen = 0;
-            const u8 *blob = ex_blob(x, pal[which[k]].symbol, &blen);
-            size_t lim = (blen < 64) ? blen : 64;
-            for (size_t i = 0; i < lim && nwords < 64; i += 2) {
-                words[nwords++] = word_at(blob, blen, i);
-            }
-        }
-        int across = 0;
-        int down = 0;
-        render_blocks(x, ex_path(x, lvl_dir, ex_fmt(x, "blocks_%s.png", tsn)),
-                      defs, defs_len, &tiles, words, nwords, &across, &down);
+        /* the grid of the level's block sheet (ex_pictures.c) */
+        int nblocks = (int)(defs_len / 32);
+        int across  = (nblocks < SHEET_BLOCKS) ? nblocks : SHEET_BLOCKS;
+        across = (across == 0) ? 1 : across;
+        int down = (nblocks + across - 1) / across;
         int max_tile = 0;
         for (size_t i = 0; i < defs_len; i += 2) {
             int t = word_at(defs, defs_len, i) & 0x7FF;
@@ -611,7 +546,7 @@ void ex_step_levels(Extract *x, const ExArgs *a)
             }
         }
         sets[n].used   = true;
-        sets[n].blocks = (int)(defs_len / 32);
+        sets[n].blocks = nblocks;
         sets[n].across = across;
         sets[n].down   = down;
         JOut *t = jo_obj(x);
@@ -629,21 +564,6 @@ void ex_step_levels(Extract *x, const ExArgs *a)
                               "referenced %d\n", n, tiles.count,
                     sets[n].blocks, max_tile);
     }
-
-    /* (build 141b) the mist tilesets 1, 3 and 6's backdrops use */
-    size_t mlen = 0;
-    const u8 *ms = stream(x, "loc_412F8", &mlen);
-    ExTiles mist = ex_art(x, ms, mlen);
-    ex_png_tiles(x, ex_path(x, tile_dir, "level_mist.png"), mist.data,
-                 mist.count, &grey, 16, true, NULL, NULL);
-
-    /* (build 203) Noah's star field, loc_923C's art at tiles $F1-$F6 from
-     * NoahGroundF on (extract_levels.py says more) */
-    size_t slen = 0;
-    const u8 *ss = stream(x, "loc_39E9C", &slen);
-    ExTiles stars = ex_art(x, ss, slen);
-    ex_png_tiles(x, ex_path(x, tile_dir, "level_noah_stars.png"), stars.data,
-                 stars.count, &grey, 16, true, NULL, NULL);
 
     JOut *out = jo_arr(x);
     for (int index = 0; index < nlabels; index++) {
@@ -728,17 +648,19 @@ void ex_step_levels(Extract *x, const ExArgs *a)
             { "enemy_group_late", lv->enemy_group_late },
             { "extra_art", lv->extra_art },
         };
+        const char *image = level_sheet_image(x, lv->palette, index);
         if (nfull > 0) {
             write_tmx(x, ex_path(x, lvl_dir, ex_fmt(x, "%s.tmx", stem)),
-                      lv->tileset, ts->blocks, ts->across, ts->down, full,
-                      nfull, props, 10);
+                      lv->tileset, ts->blocks, ts->across, ts->down, image,
+                      full, nfull, props, 10);
         }
         JOut *back = jo_obj(x);
         for (int k = 0; k < napart; k++) {
             char suffix = apart[k].name[strlen(apart[k].name) - 1];
             char *file = ex_fmt(x, "%s_%c.tmx", stem, suffix);
             write_tmx(x, ex_path(x, lvl_dir, file), lv->tileset, ts->blocks,
-                      ts->across, ts->down, &apart[k], 1, props, 10);
+                      ts->across, ts->down, image, &apart[k], 1, props,
+                      10);
             jo_sets(x, back, ex_fmt(x, "%c", suffix), file);
         }
 
@@ -753,7 +675,6 @@ void ex_step_levels(Extract *x, const ExArgs *a)
         jo_set(x, files, "backdrop", back);
         const char *tsn = tileset_name(x, lv->tileset);
         jo_sets(x, files, "blocks", ex_fmt(x, "blocks_%s.txt", tsn));
-        jo_sets(x, files, "tiles", ex_fmt(x, "tileset_%s.png", tsn));
         jo_set(x, j, "files", files);
         ex_write_text(x, ex_path(x, lvl_dir, ex_fmt(x, "%s.json", stem)),
                       jo_dump(x, j, 2, false));

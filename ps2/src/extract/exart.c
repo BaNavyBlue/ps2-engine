@@ -265,14 +265,6 @@ void ex_rgb_cram(ExRgb *p, u16 word)
     ex_rgb_add(p, c[0], c[1], c[2]);
 }
 
-void ex_rgb_grey_ramp(ExRgb *p)
-{
-    for (int i = 0; i < 16; i++) {
-        u8 v = (u8)(i * 255 / 15);
-        ex_rgb_add(p, v, v, v);
-    }
-}
-
 static void write_indexed(Extract *x, const char *path, int w, int h,
                           const u8 *px, const ExRgb *rgb)
 {

@@ -717,8 +717,8 @@ WIN_PORTRAIT_COUNT = 31     # window.h: portraits $00-$1E
 
 
 def art_labels(rom):
-    """Picture file stem (as extract_art.py names the PNG) -> the labels
-    whose binclude reads that art/ file."""
+    """Art name (asset_names.art_name) -> the labels whose binclude reads
+    that art/ file."""
     import asset_names
     out = {}
     for line in rom.lines:
@@ -735,31 +735,29 @@ def rom_portraits(rom):
 
 def pack_portraits(assets, rom, docs):
     """game.c load_building_tables: each entry with 0 < "index" < 32 sets
-    that portrait's file, assets/tiles/<"art">.png (in char[48]), and
+    that portrait's art, "art" (in char[48]), and
     palette ("palette", a PalettePtrs entry by palette.c's
     palette_load_entry); a later entry with the same index wins. The ROM
     long is (pal_id << 24) | the art's address: the palette packs as the
-    top byte, the file as the label whose binclude it was made from.
+    top byte, the art as the label whose binclude has its name.
     Portraits 1 up to the highest index given, each needing an entry."""
     d = docs.get(assets, "data/portraits.json")
-    files, pals = {}, {}
+    arts, pals = {}, {}
     for e in (d.root if isinstance(d.root, JArr) else []):
         i = jint(e, "index", -1)
         if 0 < i < PORTRAITS_MAX:
-            files[i] = cstr(f"assets/tiles/{jstr(e, 'art', '')}.png", 48)
+            arts[i] = cstr(jstr(e, "art", ""), 48)
             pals[i] = jint(e, "palette", 0)
     labels = art_labels(rom)
     out = Packed()
-    for i in range(1, max(files, default=0) + 1):
-        if i not in files:
+    for i in range(1, max(arts, default=0) + 1):
+        if i not in arts:
             out.errors.append(f"portrait {i} has no entry")
             out.cells += [0] * 4
             continue
-        stem = files[i][len("assets/tiles/"):-len(".png")] \
-            if files[i].endswith(".png") else None
-        found = labels.get(stem, [])
+        found = labels.get(arts[i], [])
         if len(found) != 1:
-            out.errors.append(f"portrait {i}: {files[i]} is "
+            out.errors.append(f"portrait {i}: {arts[i]} is "
                               f"{'no ROM art' if not found else 'several'}")
             out.cells += [0] * 4
             continue
@@ -991,7 +989,7 @@ def edit_exits(assets):
 # ----------------------------------------------------------------------
 
 NPC_MAX, NPC_LEVELS_MAX = 32, 128           # npc.h
-NPC_LISTS_MAX, NPC_LIST_ART, NPC_ART_MAX = 16, 8, 32
+NPC_LISTS_MAX, NPC_LIST_ART = 16, 8
 NPC_CHESTS_MAX = 128
 FIRST_LEVEL_OBJECT = 0x14
 
@@ -1134,28 +1132,23 @@ def rom_art_lists(rom):
 
 
 def pack_art_lists(assets, rom, docs):
-    """npc.c npc_load_tables: "art_lists" in order, at most 16; each
-    entry's "art" loads assets/tiles/sprite_<art>.png (art_index: an
-    entry whose file will not load, or past 32 pictures, is left out),
-    "tile" its place; at most 8 an entry. Packed as the count less one,
-    then the art's ROM label (asset_names.SPRITE_ART_NAMES, the name the
-    PNG was written under) and the VRAM address, tile * 32."""
+    """"art_lists" in order, at most 16; each entry's "art" is a level
+    sprite's art and "tile" its place; at most 8 an entry. Packed as the
+    count less one, then the art's ROM label (asset_names.SPRITE_ART_NAMES)
+    and the VRAM address, tile * 32. (build 201) The game does not read
+    them -- the sprites are drawn from their frames -- but the pictures are
+    made by them (extract_pictures.py) and packed back by them
+    (pack_art.py)."""
     d = docs.get(assets, "data/level_sprites.json")
     names = sprite_art_labels()
-    loaded = []
     out = Packed()
     for n, lst in enumerate((jget(d.root, "art_lists") or [])[:NPC_LISTS_MAX]):
         entries = []
         for e in (lst if isinstance(lst, JArr) else []):
             if len(entries) >= NPC_LIST_ART:
                 break
-            art = cstr(jstr(e, "art", ""), 24)
-            path = Path(assets) / f"tiles/sprite_{art}.png"
-            if art not in loaded:
-                if len(loaded) >= NPC_ART_MAX or not path.exists():
-                    continue
-                loaded.append(art)
-            entries.append((art, jint(e, "tile", 0)))
+            entries.append((cstr(jstr(e, "art", ""), 24),
+                            jint(e, "tile", 0)))
         out.word(len(entries) - 1)
         for art, tile in entries:
             labels = names.get(art, [])
@@ -1659,8 +1652,8 @@ def game_collision(path):
 def game_level_entries(assets, docs):
     """load_level's walk of levels.json: for each "levels" entry whose
     "index" is the level's, the planet (u16), the stem "%02x_<name>" and
-    the two files, "blocks" and "tiles" (char[64] each); a later entry for
-    a level overwrites an earlier one."""
+    the tileset's blocks, "files"."blocks" (char[64]); a later entry for a
+    level overwrites an earlier one."""
     d = docs.get(assets, "levels/levels.json")
     out = {}
     for lv in (jget(d.root, "levels") or []):
@@ -1670,8 +1663,7 @@ def game_level_entries(assets, docs):
         files = jget(lv, "files")
         out[n] = {"planet": u16(jint(lv, "planet", 0)),
                   "stem": cstr(f"{n:02x}_{jstr(lv, 'name', '')}", 64),
-                  "blocks": cstr(jstr(files, "blocks", ""), 64),
-                  "tiles": cstr(jstr(files, "tiles", ""), 64)}
+                  "blocks": cstr(jstr(files, "blocks", ""), 64)}
     return out
 
 
@@ -1716,14 +1708,11 @@ def resolve(own, candidates, same):
 
 
 def tileset_slots():
-    """The tileset a level's two files were written from (extract_levels,
+    """The tileset a level's blocks were written from (extract_levels,
     asset_names.TILESET_NAMES): file name -> slot of loc_9342."""
     import asset_names
-    out = {}
-    for n, name in asset_names.TILESET_NAMES.items():
-        out[("tiles", f"tileset_{name}.png")] = n
-        out[("blocks", f"blocks_{name}.txt")] = n
-    return out
+    return {f"blocks_{name}.txt": n
+            for n, name in asset_names.TILESET_NAMES.items()}
 
 
 def pack_one_level(assets, docs, n, rec, entry, art_list, rom_data, errors):
@@ -1769,12 +1758,10 @@ def pack_one_level(assets, docs, n, rec, entry, art_list, rom_data, errors):
                           "(8 to 120 blocks, by 8)")
     if entry["planet"] > 1:
         errors.append(f"{stem}: planet {entry['planet']} (one bit)")
-    slots = tileset_slots()
-    for kind in ("tiles", "blocks"):
-        if slots.get((kind, entry[kind])) != tileset:
-            errors.append(f"{stem}: tileset {tileset}, but its {kind} file "
-                          f"is {entry[kind] or 'none'} -- the record's one "
-                          "nibble picks the level type and the art")
+    if tileset_slots().get(entry["blocks"]) != tileset:
+        errors.append(f"{stem}: tileset {tileset}, but its blocks file is "
+                      f"{entry['blocks'] or 'none'} -- the record's one "
+                      "nibble picks the level type and the art")
 
     cells = [(entry["planet"] & 1) << 7 | tileset,
              ((rows // 8) & 0xF) << 4 | ((cols // 8) & 0xF)]
@@ -2622,8 +2609,11 @@ def rom_effect_art(rom):
 
 def pack_effect_art(assets, rom, docs):
     """g_effect_art[i] for i < 32: "parts", two at most, each "file"
-    (char[32], loaded as assets/tiles/<file>.png) and "vram" (default
-    $8000) as a tile, vram / $20. Packed as loc_608A reads a list: the
+    (char[32], a block of art by name) and "vram" (default
+    $8000) as a tile, vram / $20 -- (build 201) not read by the game, which
+    draws the effects from their frames, but the pictures are made by it
+    (extract_pictures.py) and packed back by it (pack_art.py). Packed as
+    loc_608A reads a list: the
     count less one, then the art's label and tile * $20 each. The pointer
     table's order is the index; the pointers themselves are layout."""
     ea = jget(battle_root(assets, docs), "effect_art")
@@ -2993,9 +2983,9 @@ def edit_instruments(assets):
 # ROM side is those operands read fresh from the routine's lines, laid out
 # as a table of their own beside what the file packs to; the run lists
 # are ROM tables and pack as themselves. The animation frames' pixels are
-# level 2's tile sheets already (anim_*.png).
+# in level 2's cartridge art (pack_art.py, from the level's sheets).
 
-TILE_ANIMS_MAX, TILE_ANIM_FRAMES, TILE_ANIM_SEQ = 4, 4, 8     # game.c
+TILE_ANIMS_MAX, TILE_ANIM_SEQ = 4, 8            # game.c
 
 
 def routine_lines(rom, start, end):
@@ -3073,34 +3063,22 @@ def rom_tile_anims(rom):
 
 
 def anim_frame_file(name):
-    """anim_<name>_<f>.png -> (the art's label, f), by
+    """<name>_<f>.png -> (the art's label, f), by
     asset_names.LEVEL_ANIM_NAMES, or None."""
     import asset_names
     for label, n in asset_names.LEVEL_ANIM_NAMES.items():
-        m = re.fullmatch(re.escape(f"anim_{n}_") + r"(\d+)\.png", name)
+        m = re.fullmatch(re.escape(f"{n}_") + r"(\d+)\.png", name)
         if m:
             return label, int(m.group(1))
     return None
 
 
-def png_tile_count(path):
-    """tileset_load's count: (width / 8) * (height / 8), or None."""
-    try:
-        head = Path(path).read_bytes()[:24]
-    except OSError:
-        return None
-    w, h = int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24],
-                                                             "big")
-    return (w // 8) * (h // 8) if w % 8 == 0 and h % 8 == 0 else None
-
-
 def pack_tile_anims(assets, rom, docs):
     """game.c tile_anims_load: "anims" in order, at most 4; each "level"
-    (-1), "tile", "period" ($20), the "frames" (4 at most, each "file"
-    under assets/tiles/, an entry with one that will not load is dropped)
-    and "sequence" (8 at most); an entry with no frame or no step is
-    dropped. Per entry: level, period, tile, the frame's bytes (its PNG's
-    tiles by 32), the art (the label its frame files were named from,
+    (-1), "tile", "period" ($20), the "frames" (counted: frame k is the
+    level's sheet k) and "sequence" (8 at most); an entry with no frame or
+    no step is dropped. Per entry: level, period, tile, the frame's bytes
+    ("tiles" by 32), the art (the label its frames' sheets were named from,
     frame k the art's k-th frame), then each step's offset, the frame
     number by the frame's bytes -- as loc_118F4 shifts its step."""
     d = docs.get(assets, "data/level_anims.json")
@@ -3111,11 +3089,10 @@ def pack_tile_anims(assets, rom, docs):
             break
         a = jat(jget(d.root, "anims"), i)
         frames, seq = jget(a, "frames"), jget(a, "sequence")
-        files = [cstr(jstr(jat(frames, k), "file", ""), 147)
-                 for k in range(min(jlen(frames), TILE_ANIM_FRAMES))]
+        files = [jstr(jat(frames, k), "file", "")
+                 for k in range(jlen(frames))]
         steps = [jat(seq, k) for k in range(min(jlen(seq), TILE_ANIM_SEQ))]
-        counts = [png_tile_count(Path(assets) / "tiles" / f) for f in files]
-        if not files or not steps or None in counts:
+        if not files or not steps:
             continue            # the loader drops it
         kept += 1
         where = f"anims[{i}]"
@@ -3125,10 +3102,7 @@ def pack_tile_anims(assets, rom, docs):
             if art is None or art != (label, k):
                 out.errors.append(f"{where}: frame {k} ({files[k]}) is not "
                                   "frame k of one ROM art")
-        if len(set(counts)) != 1:
-            out.errors.append(f"{where}: frames of {counts} tiles (the "
-                              "routine copies one size)")
-        size = counts[0] * 32
+        size = jint(a, "tiles", 0) * 32
         out.byte(jint(a, "level", -1))
         out.word(u16(jint(a, "period", 0x20)))
         out.word(u16(jint(a, "tile", 0)))
@@ -3622,11 +3596,11 @@ PARTLY_PACKED = {}
 # would not say.
 FIELD_NOTES = {
     "levels/levels.json":
-        "the index, name, planet and the tileset's two files are what "
+        "the index, name, planet and the tileset's blocks file are what "
         "load_level reads; each level's other fields are copies of what the "
         "game reads from its .tmx, and its map files the game names from "
         "the stem itself; the tilesets block describes the tileset "
-        "pointers (loc_9342), which the game takes by the files' names -- "
+        "pointers (loc_9342), which the game takes by the file's name -- "
         "the port's own names, each checked to be the level type's tileset",
     TMX_BACKDROP_GROUP:
         "level_load reads only a backdrop's layer; its properties are "
@@ -3925,7 +3899,7 @@ def prove_edits(assets, rom, image):
             what = t.edit(scratch)
             fresh = Path(tmp) / "fresh"
             # extract_interactions reads the level list it writes beside
-            for sub in ("levels", "tiles", "data"):
+            for sub in ("levels", "data"):
                 (fresh / sub).mkdir(parents=True)
             shutil.copy(assets / "levels/levels.json", fresh / "levels")
             subprocess.run(extractor_cmd(t.extractor, image, fresh),

@@ -1,7 +1,6 @@
-/* (build 189) tools/disasm_art.py's DisasmArt in C, with the parts of
- * extract_art.py and extract_inline_art.py it reads (exsheets.h). The
- * label list and names are extract_inline_art.py's, written in from it
- * by a script when this was made. */
+/* (build 189) tools/disasm_art.py's DisasmArt in C (exsheets.h). The label
+ * list and names are its INLINE_LABELS and OUTPUT_NAMES, written in from
+ * them by a script when this was made. */
 
 #include "exsheets.h"
 #include "exart.h"
@@ -10,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-const char *const EX_INLINE_LABELS[] = {
+static const char *const INLINE_LABELS[] = {
     "FontsIconsArt", "SegaLogoArt", "loc_6D7BA", "loc_6F040", "loc_6FF22",
     "loc_71362", "loc_71702", "loc_2B1F0", "loc_7567A", "loc_AED00",
     "Battle_ArchDrgnArt", "Battle_ArmyEyeArt", "Battle_CatmanArt",
@@ -49,7 +48,8 @@ static const ExNamePair OUTPUT_NAMES[] = {
     { NULL, NULL },
 };
 
-const char *ex_inline_name(Extract *x, const char *label)
+/* output_name: a label's sheet name. */
+static const char *output_name(Extract *x, const char *label)
 {
     const char *named = ex_pair(OUTPUT_NAMES, label);
     if (named != NULL) {
@@ -63,18 +63,24 @@ const char *ex_inline_name(Extract *x, const char *label)
     return label;
 }
 
+typedef struct {
+    const char *stem;
+    const char *file;
+} ArtBin;
+
 static int cmp_bin(const void *a, const void *b)
 {
-    const ExArtBin *p = a;
-    const ExArtBin *q = b;
+    const ArtBin *p = a;
+    const ArtBin *q = b;
     int c = strcmp(p->stem, q->stem);
     return (c != 0) ? c : strcmp(p->file, q->file);
 }
 
-ExArtBin *ex_art_bins(Extract *x, int *count)
+/* art_files: the binclude'd art/<stem>.bin files, in (stem, file) order. */
+static ArtBin *art_files(Extract *x, int *count)
 {
     const ExMap *m = &x->map;
-    ExArtBin *out = ex_alloc(x, sizeof *out * (size_t)(m->nfiles + 1));
+    ArtBin *out = ex_alloc(x, sizeof *out * (size_t)(m->nfiles + 1));
     int n = 0;
     for (int i = 0; i < m->nfiles; i++) {
         const char *key = m->files[i].name;
@@ -94,7 +100,8 @@ ExArtBin *ex_art_bins(Extract *x, int *count)
     return out;
 }
 
-int ex_guess_width(const char *stem, int tiles)
+/* guess_width: a sheet's columns. */
+static int guess_width(const char *stem, int tiles)
 {
     if ((ex_ends(stem, "_portrait") || ex_ends(stem, "_port"))
         && tiles % 8 == 0) {
@@ -122,9 +129,9 @@ struct ExSheets {
 ExSheets *ex_sheets(Extract *x)
 {
     int nbins = 0;
-    ExArtBin *bins = ex_art_bins(x, &nbins);
+    ArtBin *bins = art_files(x, &nbins);
     int ninline = 0;
-    while (EX_INLINE_LABELS[ninline] != NULL) {
+    while (INLINE_LABELS[ninline] != NULL) {
         ninline++;
     }
     ExSheets *s = ex_alloc(x, sizeof *s);
@@ -141,8 +148,8 @@ ExSheets *ex_sheets(Extract *x)
             src.bin  = true;
             src.key  = bins[i].stem;
         } else {
-            const char *label = EX_INLINE_LABELS[i - nbins];
-            src.name = ex_inline_name(x, label);
+            const char *label = INLINE_LABELS[i - nbins];
+            src.name = output_name(x, label);
             src.bin  = false;
             src.key  = label;
         }
@@ -178,7 +185,7 @@ const ExSheet *ex_sheet(ExSheets *s, const char *name)
         size_t size = 0;
         const u8 *raw = ex_file(x, ex_fmt(x, "art/%s.bin", src->key), &size);
         tiles  = ex_art(x, raw, size);
-        across = ex_guess_width(src->key, tiles.count);
+        across = guess_width(src->key, tiles.count);
     } else {
         size_t size = 0;
         const u8 *raw = ex_blob(x, src->key, &size);

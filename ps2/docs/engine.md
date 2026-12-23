@@ -50,7 +50,7 @@ $7020) for tilesets 1, 3 and 6, in the art format rather than Nemesis.
 Decoding it as Nemesis fails, correctly. (build 141b) Those tilesets'
 backdrop blocks are drawn with it -- every tileset 1, 3 and 6 level's plane
 A backdrop but Noah's and the underwater passage's is mist -- and game.c's
-`level_mist` places it, extracted as `assets/tiles/level_mist.png`.
+`level_mist` places it.
 
 (build 203) LoadLevelData's next step, `loc_923C` (ps2.asm:13383), does
 the same for Noah: on every level from NoahGroundF on, whatever the
@@ -60,8 +60,8 @@ and 70, which Noah's plane B backdrop is drawn from alone: a star field
 in line 3, whose entries 3, 8 and 10 are the three the level's colour
 cycle twinkles (`loc_64E8`), drifting up a line a frame. Until build 203
 the port never placed them and drew that backdrop empty, the space round
-the station black. game.c's `level_noah_stars` places them, extracted as
-`assets/tiles/level_noah_stars.png`; the route `noah_stars` holds two of
+the station black. game.c's `level_noah_stars` places them; the route
+`noah_stars` holds two of
 the stars' pixels. Found by step 4's survey of the tiles the blocks draw
 (docs/asset_format.md, "World maps"): with them, every tile a block of a
 level's map draws is one the game places -- the tileset's own, the mist,
@@ -74,9 +74,10 @@ blocks were drawn from that pool -- the mist in the sheets of tilesets
 1, 3 and 6, the stars in `noah`'s, each animation frame a sheet of its
 own -- so `level_mist` sets only the mist's colour (line 1 entry 7,
 $ECA, which the sheets were made in), `level_noah_stars` is gone, and
-the tile animation names its frame's sheet. The extracted tiles
-(`assets/tiles/tileset_*.png`, `level_mist.png`, `level_noah_stars.png`,
-`anim_*.png`) are read by the round trip's packer, not by the game.
+the tile animation names its frame's sheet. (build 217) The tiles
+themselves are not in the tree any more: tools/disasm_art.py gives them from
+the cartridge image (`tileset_<name>`, `level_mist`, `level_noah_stars`,
+`anim_<level>_<n>`), and the round trip packs them back from the sheets.
 
 **A plane can be a backdrop rather than a map.** `btst #6, ($FFFFF712).w`
 is a byte operation on the high byte, so it tests bit 14, not bit 6; read

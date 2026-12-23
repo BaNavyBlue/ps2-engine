@@ -79,8 +79,6 @@ def text():
     out.append("")
     out += strings("EX_ART_NOT_ART", sorted(asset_names.ART_NOT_ART))
     out.append("")
-    out += strings("EX_PICTURE_ART", sorted(asset_names.PICTURE_ART))
-    out.append("")
     out.append("const ExRamp EX_RAMPS[] = {")
     for label, (name, across) in asset_names.RAMP_NAMES.items():
         out.append("    { %s, %s, %d }," % (c_str(label), c_str(name), across))

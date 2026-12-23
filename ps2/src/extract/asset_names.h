@@ -30,7 +30,6 @@ extern const ExNamePair  EX_SPRITE_ART_NAMES[];
 extern const ExNamePair  EX_LEVEL_ANIM_NAMES[];
 extern const ExNamePair  EX_ART_RENAMES[];
 extern const char *const EX_ART_NOT_ART[];
-extern const char *const EX_PICTURE_ART[];
 extern const ExRamp      EX_RAMPS[];
 extern const ExNamePair  EX_DRUM_SAMPLE_FILES[];
 extern const ExNamePair  EX_MUSIC_FILES[];

@@ -14,12 +14,12 @@ sheet pixel the screen showed to the tile under it. The committed routes
 show only the parts their windows use. This check draws every part, on
 every screen that shows windows, so that each was held to its tile before
 the tiles went. (build 214) The loader out: they are gone, the sheet alone
-draws, and each part is held two ways -- its colours to its entry map
-through the palette, by the colour check, on every screen; and the sheet's
-own two files to the ROM's tile sheet (assets/tiles/, which the extractors
-still write), here, every pixel of every part: the entry map the tiles'
-indices, the picture their colours, drawn where they draw. Routes written
-from the
+draws, and each part's colours are held to its entry map through the
+palette, by the colour check, on every screen. The sheets' own files, their
+entry maps and their pictures, are held to the cartridge's tiles by
+tools/pack_art.py, every pixel of every part, with the rest of the art
+(build 217; until then here, by the tile sheets the tree still kept).
+Routes written from the
 sheets' descriptions into DIR/routes/ and run through route_probe under
 PS2_COLOUR_CHECK and PS2_COLOUR_PARTS, their files in DIR, the tree
 untouched --
@@ -55,7 +55,7 @@ draw nothing. Each is held T ticks (16 by default), and in each a pixel of
 the entries that differ by screen (1, 6 and the fill's) is held to its
 colour word.
 
-It passes when both sheets are their tiles, every route passes, no frame
+It passes when every route passes, no frame
 differs (a sheet pixel whose colour is not its entry's in the palette
 fails the tick), no part was on screen with no sheet named, every screen's
 view had every part on screen whole, as a cell and as a sprite
@@ -127,38 +127,6 @@ def sheet(thing):
     entries = Image.open(WINDOWS / thing / desc["frames"]["1"]["entries"])
     entries.load()
     return desc, entries
-
-
-# (build 214) The tile sheet each windows' sheet was made from.
-TILE_SHEETS = {"font": "FontsIconsArt",
-               "credits_letters": "EndingCreditsLettersArt"}
-
-
-def sheet_differs(thing):
-    """The pixels of `thing`'s parts that are not its tiles' (assets/tiles):
-    an entry not the index, a drawn pixel where the index is 0 or none
-    where it is not, a colour not the entry's in the description's
-    palette."""
-    desc, entries = sheet(thing)
-    tiles = Image.open(TREE / "assets" / "tiles" / f"{TILE_SHEETS[thing]}.png")
-    tiles.load()
-    drawn = Image.open(WINDOWS / thing / desc["frames"]["1"]["file"]).convert(
-        "RGBA")
-    made = [tuple(int(c.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
-            for c in desc["palette"]]
-    across = tiles.width // 8
-    bad = 0
-    for part in range(desc["cells"]):
-        for i in range(64):
-            at = (part % desc["across"] * 8 + i % 8,
-                  part // desc["across"] * 8 + i // 8)
-            index = tiles.getpixel((part % across * 8 + i % 8,
-                                    part // across * 8 + i // 8))
-            *rgb, alpha = drawn.getpixel(at)
-            want = (made[index], 255) if index != 0 else (None, 0)
-            bad += (entries.getpixel(at) != index or alpha != want[1]
-                    or (index != 0 and tuple(rgb) != want[0]))
-    return bad
 
 
 def pixel_of(entries, entry, desc, first):
@@ -414,12 +382,6 @@ def main():
     frames = differ = failed = pixels = no_sheet = views = done = 0
     drawn = right = 0
     short = []
-    for thing in TILE_SHEETS:                               # (build 214)
-        n = sheet_differs(thing)
-        print(f"{'ok  ' if n == 0 else 'FAIL'} {thing}: {n} pixels not its "
-              f"tiles' ({TILE_SHEETS[thing]})")
-        if n != 0:
-            short.append(f"{thing}: {n} pixels not its tiles'")
     for key in faces()[1]:
         print(f"({key}: its files are not made, its face left out)")
     for name, first, report, face in jobs.ordered(
