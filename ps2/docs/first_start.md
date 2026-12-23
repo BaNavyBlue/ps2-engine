@@ -27,7 +27,9 @@ The window then shows each step as the game makes it (a bar and "step 9
 of 22: techs"), and the game's window opens the moment the files are made
 -- (build 193) under a second from the game's start here, the window's
 opening included, made in C in the game's own process (below); until
-192 the window ran `tools/make_assets.py`, about six seconds. When the
+192 the window ran `tools/make_assets.py`, about six seconds. ((build
+216) By 214 the pictures' files had made it 9 to 14 s; in one file they
+are 3 to 6: "The pictures in one file", below.) When the
 files given are refused (a file that is not the cartridge, an earlier
 revision) or a step fails, the words are shown whole under "That did not
 work:" and the window asks again. When the
@@ -127,7 +129,7 @@ no Python, no Pillow and no other program to make them:
   callback: a `[K/N] STEP` line is the bar and the step's name, any other
   the last twelve lines kept, under a mutex; each frame copies them and
   draws from the copy. So the window is drawn and its events read while a
-  step runs (the longest, the levels', takes about a tenth of a second
+  step runs (the longest, the pictures', takes about two thirds of a second
   here), and the steps never wait for a frame.
 - **Closed mid-run**, the run stops before its next step (the one running
   ends first) and the game exits. The preload list is the last step, so a
@@ -158,6 +160,60 @@ the game, and the process the window ran and read. `ps2` links
 src/extract/ (the Makefile's EXTRACT); this tree's `make dist` has
 carried no Python since build 179, and its game, with its files packed
 in, never asks.
+
+## The pictures in one file (build 216)
+
+Builds 195 to 214 made everything the game draws a picture, a file each: a
+monster's every frame, a thing's every pose, each with its entry map. The
+pictures step came to write 7,334 of the 8,255 files there are, and the
+first start went from under a second to between 9 and 14. Hardly any of
+that was the making: the step is 0.7 s of work, and the rest was Windows
+creating small files one at a time -- its virus scanner looking at each,
+most likely; it was not tried with the scanner off. Several threads writing
+them did not help enough (four to eight saved less than half, sixteen
+nothing), so the answer is fewer files.
+
+The window now makes that step's files as one, `assets/art.pack`, in the
+format `make dist` links into its game (src/core/packfile.h): each file at
+its own path, its bytes what the file's would be. There is no `assets/art/`
+beside it.
+
+- **Made** (src/extract/): `ExMakeArgs.pack`. While the pictures step runs,
+  what it writes below `assets/art` goes in memory (`ExPack`; ex_write,
+  ex_write_png), and the pack is written when the step has ended. A step
+  that fails leaves none. The preload list names each picture at its own
+  path, and the check against `tools/assets.sha256` reads each out of the
+  pack: the lines said, the log, `manifest.txt` and the proved list are the
+  same either way.
+- **Read** (src/core/assetfs.c): the pack is found by its name, read once,
+  and asked after the mods folder and before the disk. Everything that
+  reads a file goes that way, so nothing in the game knows which it is. A
+  pack cut short, or a file that is none, is said on the console, and the
+  game ends as it does for any picture missing.
+- **One or the other.** The pictures made as files (`./ps2_extract assets`
+  without `--pack`, tools/make_assets.py, `make extract`) take the pack
+  away, since the game would read it in their place. This tree's own
+  pictures are files, checked in, and stay so. A game made before 216
+  has its files and goes on reading them.
+- **For editing:** `ps2 --originals` writes every picture to
+  `mods/originals/art/` and ends (docs/mods.md). `make_manifest.py`,
+  `make_pack.py` and `make_assets.py` read the pack too (tools/packfile.py).
+
+`python3 tools/picture_pack_check.py` holds the two together
+(docs/harness.md, "(build 216)"); with `--image IMAGE`, `ps2_extract assets
+--pack` against the same without.
+
+Here (Defender on; a scratch game as a player unpacks it, the image on the
+command line; from the start to the game's files in memory; five first
+starts each, the machine busier in some than in others):
+
+| | 215 | 216 |
+|---|---|---|
+| the pictures step | 3.1 to 9.3 s | 0.6 to 1.2 s |
+| the preload list and the check | 1.6 to 2.9 s | 0.9 to 2.0 s |
+| the first start | 9 to 14 s | 3 to 6 s |
+| a start after it | 0.5 to 1.5 s | 0.2 to 0.4 s |
+| files made | 8,256 | 923 |
 
 ## Headless
 

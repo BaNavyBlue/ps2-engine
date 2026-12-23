@@ -42,6 +42,17 @@ missing): its own files are `assets/` beside it, so a mod is a file copied
 from `assets/music/songs/phantasy.txt` to `mods/music/songs/phantasy.txt`.
 `mods/` is in .gitignore and left out of `make dist`'s source.zip.
 
+(build 216) A game that made its files from the player's cartridge
+(docs/first_start.md) is the same, but its pictures, `assets/art/`, are one
+file, `assets/art.pack`. To have them as files to copy, run the game once
+from a terminal as
+
+    ps2 --originals
+
+It writes the 7,334 of them to `mods/originals/art/`, says so and ends; the
+game never reads them there. A mod is then what it always was: the copy at
+the same place under `mods/`, read in place of the pack's.
+
 The packaged game run from the tree's top (`dist/ps2-linux/ps2` from
 `ps2/`) finds the tree's `assets/` there and stays, so its mods folder is
 the tree's `mods/`, as its saves are the tree's `saves/` (home.c,

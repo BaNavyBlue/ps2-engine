@@ -358,8 +358,6 @@ void ex_png_palette(Extract *x, const char *path, const u16 *words, int n)
     for (int i = 0; i < n; i++) {
         px[i] = (u8)i;
     }
-    if (!png_write(path, per_line, rows, 8, 3, px, (size_t)per_line, plte,
-                   256, NULL)) {
-        ex_fail(x, "%s: cannot write it", path);
-    }
+    ex_write_png(x, path, per_line, rows, 8, 3, px, (size_t)per_line, plte,
+                 256);
 }

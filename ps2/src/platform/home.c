@@ -267,8 +267,16 @@ static const char MODS_README[] =
     "The game reads a file here in place of its own. Its own files are in\n"
     "originals/ beside this file (the game as one program: it writes them\n"
     "there on its first start, and again when the game itself changes) or,\n"
-    "for a game built from its source tree, in assets/ beside the game. The\n"
-    "game never reads them from originals/.\n"
+    "for a game built from its source tree or made from your cartridge, in\n"
+    "assets/ beside the game. The game never reads them from originals/.\n"
+    "\n"
+    "A game made from your cartridge keeps its pictures (assets/art/) in one\n"
+    "file, assets/art.pack. To have them here as files, start the game once\n"
+    "from a terminal as\n"
+    "\n"
+    "    ps2 --originals\n"
+    "\n"
+    "which writes them to originals/art/ and ends.\n"
     "\n"
     "To change something, copy its file to the same place here and edit the\n"
     "copy. To change the title's song:\n"
@@ -284,6 +292,55 @@ static const char MODS_README[] =
     "out of range, a label missing), it says which file and line on its\n"
     "console and plays its own music instead. Pictures (PNG), maps (Tiled\n"
     ".tmx) and data (JSON) are read the same way.\n";
+
+/* An entry of a pack (assetfs.h's assetfs_pack_entry and its like). */
+typedef bool (*EntryFn)(int i, const char **path, const u8 **data,
+                        size_t *size);
+
+/* The pack's files under assets/ into `mods`/originals/: how many, or -1
+ * when one cannot be written (said). */
+static int write_out(const char *mods, int count, EntryFn entry)
+{
+    int written = 0;
+    for (int i = 0; i < count; i++) {
+        const char *path;
+        const u8   *data;
+        size_t      size;
+        if (!entry(i, &path, &data, &size)) {
+            break;
+        }
+        if (strncmp(path, "assets/", 7) != 0) {
+            continue;
+        }
+        char dest[1600];
+        snprintf(dest, sizeof dest, "%s/originals/%s", mods, path + 7);
+        if (!write_whole(dest, data, size)) {
+            fprintf(stderr, "mods: cannot write %s; the originals are not "
+                            "all there\n", dest);
+            return -1;
+        }
+        written++;
+    }
+    return written;
+}
+
+bool home_write_pictures(const char *mods)
+{
+    int count = assetfs_pictures_count();
+    if (count == 0) {
+        fprintf(stderr, "originals: this game's pictures are files already, "
+                        "%s\n", (assetfs_pack_count() > 0)
+                                ? "in its mods folder's originals/art"
+                                : "in assets/art");
+        return true;
+    }
+    int written = write_out(mods, count, assetfs_pictures_entry);
+    if (written >= 0) {
+        fprintf(stderr, "originals: %d of the game's pictures written out to "
+                        "%s/originals/art\n", written, mods);
+    }
+    return written >= 0;
+}
 
 void home_write_originals(const char *mods)
 {
@@ -318,25 +375,9 @@ void home_write_originals(const char *mods)
     if (strcmp(have, want) == 0) {
         return;
     }
-    int written = 0;
-    for (int i = 0; i < count; i++) {
-        const char *path;
-        const u8   *data;
-        size_t      size;
-        if (!assetfs_pack_entry(i, &path, &data, &size)) {
-            break;
-        }
-        if (strncmp(path, "assets/", 7) != 0) {
-            continue;
-        }
-        char dest[1600];
-        snprintf(dest, sizeof dest, "%s/originals/%s", mods, path + 7);
-        if (!write_whole(dest, data, size)) {
-            fprintf(stderr, "mods: cannot write %s; the originals are not "
-                            "all there\n", dest);
-            return;
-        }
-        written++;
+    int written = write_out(mods, count, assetfs_pack_entry);
+    if (written < 0) {
+        return;
     }
     write_whole(readme, MODS_README, sizeof MODS_README - 1);
     write_whole(stamp, want, strlen(want));

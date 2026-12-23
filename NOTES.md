@@ -270,6 +270,44 @@ page; this file holds the decisions, what is proved and what is next.
   level sheet, window part, mod and extraction checks (nothing they read
   changed; they passed at 214), the Japanese files and routes, the
   first-start window, the packages, macOS, GCC 16.
+* (2026-12-22, night) Synced at the private tree's build 216, on the owner's
+  word ("sync and push the engine"), on the Windows desktop. The first start
+  makes the pictures as one file, `ps2/assets/art.pack` (11.3 MB), where
+  7,334 small ones had brought it to 9 to 14 s; 3 to 6 s in the private
+  tree's timing. The game reads the pack or the files, whichever is there;
+  `./ps2_extract assets` makes files unless given `--pack`; `ps2
+  --originals` writes the pictures out for editing (`ps2/docs/first_start.md`,
+  "The pictures in one file"). New: `ps2/src/core/packfile.[ch]`,
+  `ps2/tools/packfile.py`, `ps2/tools/picture_pack_check.py`. README.md, the
+  package's README.txt and the release notes say "a few seconds" now. The
+  files made are the same, so the list of proved files is too. After the
+  sync: `make all headless route_probe patches_check ps2_extract` with no
+  warning, patches_check PASS; `./ps2_extract assets` on the raw image,
+  8,290 of 8,290 as proved, and with `--pack` on the zipped image in a copy
+  of the files to commit, the same, with no `assets/art/`. `make routes` 166
+  of 175, the 9 Japanese routes failing (no Japanese cartridge on this
+  machine); the 166's 791 files byte for byte those of the private tree's
+  build 216, built and run here from a clone, but the two pictures of
+  `lang_switch_select`, as at 214. `picture_pack_check.py` PASS, and with
+  `--image` PASS (8,256 files the same bytes either way); `mods_check.py`
+  PASS; `extract_c_check.py` PASS (21 steps); `make_assets_c_check.py IMAGE`
+  PASS (21 runs, digests 8,305 of 8,309, the 4 left unread as they should
+  be); `level_sheets_check.py` 24 routes, 0 differ, 27 of 27 sheets;
+  `window_parts_check.py` 7 routes, 0 differ, 9 of 9 views. The leak check
+  over the 39 files new or changed: the same findings as their committed
+  versions (docs/harness.md, docs/history.md); the four new files nothing.
+  The Windows package, built static as CI builds it (only Windows' own
+  DLLs, no warning, 7.3 MB) and unpacked fresh on the SSD, its game started
+  with the zipped image on its command line: the window, 8,290 of 8,290 as
+  proved, `assets/art.pack` and no `assets/art/`, no `.part` left, then the
+  game (8,284 files, Direct3D 12), closed with exit code 0; started again
+  from another folder, straight to the game, nothing left in that folder.
+  Its first start took 18 s with other work holding the machine at about
+  90% (4 s of it the program's own, the pictures step 0.8 s), so that is no
+  measure of 216; earlier tries at 90 to 100% had not ended in 80 s, and
+  `./ps2_extract` waited as long there.
+  Not run: the Japanese files and routes, dropping or choosing the image by
+  hand, the Linux and macOS packages, GCC 16 on Linux.
 
 ## How the tree is made
 
@@ -491,10 +529,15 @@ Windows's does).
    now"); the workflow stays on 24.04 until they pick.
 5. Later: other revisions of the cartridge (refused by their SHA-1;
    supporting one means a map of its own).
-6. A release with builds 194-215 when the owner says: v0.2.0 is build
-   193's. (2026-12-22) The CI runs of the syncs at builds 204, 207 and 214
-   (#11, #12, #13) passed every job, Windows, Linux and macOS. The build
-   215 sync's, once pushed, is still to be read.
+6. (2026-12-22) Release v0.3.0 is out, on the sync at build 215 (454adde):
+   Windows and Linux. The CI runs of the syncs at builds 204, 207 and 214
+   (#11, #12, #13) passed every job, Windows, Linux and macOS; 215's (#14)
+   and the tag's (#15) passed all but macOS, whose job was cancelled after
+   15 minutes both times (no machine from GitHub), so they count as failed.
+   v0.3.0's first start takes 9 to 14 s on the Windows desktop (22 s once,
+   on a busy machine), not the "about a second" its README.txt and its
+   release notes say. The sync at build 216 brings that down; players get it with the next release, on the owner's
+   word, once its push's run has been read.
 
 ## Open
 

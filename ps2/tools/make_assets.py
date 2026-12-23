@@ -59,6 +59,9 @@ import zipfile
 import zlib
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import packfile  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 GAME = HERE.parent
 ROM_MAP = HERE / "rom_map.json"
@@ -243,16 +246,18 @@ def run_tool(script, argv, log):
     return proc
 
 
-def file_digest(path):
-    """A file's SHA-256; a PNG's of its picture -- mode, size, palette,
+def file_digest(path, data=None):
+    """A file's SHA-256 ((build 216) of DATA, its bytes, when they are
+    given); a PNG's of its picture -- mode, size, palette,
     transparency and pixels -- since its bytes depend on the zlib that
     Pillow was built with (the game decodes them, so only the picture
     matters)."""
     path = Path(path)
     if path.suffix.lower() != ".png":
-        return hashlib.sha256(path.read_bytes()).hexdigest()
+        return hashlib.sha256(path.read_bytes() if data is None
+                              else data).hexdigest()
     from PIL import Image
-    with Image.open(path) as im:
+    with Image.open(path if data is None else io.BytesIO(data)) as im:
         h = hashlib.sha256()
         h.update(("%s %dx%d;" % (im.mode, im.width, im.height)).encode())
         pal = im.getpalette()
@@ -283,10 +288,16 @@ def verify(sections):
     want = {}
     for s in sections:
         want.update(expected_hashes(s))
+    # (build 216) A game whose first start made its pictures one file: the
+    # JAPANESE language added to it.
+    packed = packfile.pictures(GAME / "assets")
     bad, missing = [], []
     for rel, digest in sorted(want.items()):
         p = GAME / rel
-        if not p.is_file():
+        if rel in packed:
+            if file_digest(p, packed[rel]) != digest:
+                bad.append(rel)
+        elif not p.is_file():
             missing.append(rel)
         elif file_digest(p) != digest:
             bad.append(rel)

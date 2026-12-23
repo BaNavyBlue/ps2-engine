@@ -126,6 +126,11 @@ if [ "${PROOF_COLOUR:-0}" = 1 ]; then
     rm -rf "/tmp/proofs/$NAME.parts"
     stamp window_parts
 fi
+# (build 216) The game with its pictures in one file, as its first start
+# makes them: tools/picture_pack_check.py, mods_check's cases among it.
+python3 tools/picture_pack_check.py --jobs "$JOBS" \
+    > "$P/picture_pack.txt" 2>&1
+stamp picture_pack
 make crt_check 2>&1 | tail -1 > "$P/crt_check.txt"
 make crt_sim_check 2>&1 | tail -1 > "$P/crt_sim_check.txt"
 ./patches_check$X > "$P/patches_check_full.txt" 2>/dev/null
@@ -192,6 +197,7 @@ echo "$NAME: $(grep -c '^PASS' routes_pass.txt) PASS of $(wc -l < routes_pass.tx
 echo "audio: $(cat audio_check.txt)"
 echo "probe_check: $(grep -c '^ok' probe_check.txt) ok, $(tail -1 probe_check.txt)"
 echo "mods_check: $(grep -c '^ok' mods_check.txt) ok, $(tail -1 mods_check.txt)"
+echo "picture_pack: $(tail -1 picture_pack.txt)"
 if [ -f colour_check.txt ]; then
     echo "colour: $(cat colour_check.txt)"
 fi

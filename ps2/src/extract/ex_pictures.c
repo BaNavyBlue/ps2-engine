@@ -450,9 +450,7 @@ static Line palette(Extract *x, const char *assets, const JsonValue *ptrs,
 static void write_rgba(Extract *x, const char *path, int w, int h,
                        const u8 *rgba)
 {
-    if (!png_write(path, w, h, 8, 6, rgba, (size_t)w * 4, NULL, 0, NULL)) {
-        ex_fail(x, "%s: cannot write it", path);
-    }
+    ex_write_png(x, path, w, h, 8, 6, rgba, (size_t)w * 4, NULL, 0);
 }
 
 /* A slot map: indices, a grey ramp of 16 for a palette (Pillow keeps the
@@ -464,9 +462,7 @@ static void write_slots(Extract *x, const char *path, int w, int h,
     for (int i = 0; i < 16; i++) {
         grey[3 * i] = grey[3 * i + 1] = grey[3 * i + 2] = (u8)(i * 17);
     }
-    if (!png_write(path, w, h, 8, 3, idx, (size_t)w, grey, 16, NULL)) {
-        ex_fail(x, "%s: cannot write it", path);
-    }
+    ex_write_png(x, path, w, h, 8, 3, idx, (size_t)w, grey, 16);
 }
 
 static void write_json(Extract *x, const char *path, const JOut *v)
@@ -3164,6 +3160,11 @@ void ex_step_pictures(Extract *x, const ExArgs *a)
     c.out    = a->out;
     c.art    = ex_sheets(x);
     ex_str_init(x, &c.problems);
+    /* (build 216) The same files made as one before (assets/art.pack),
+     * which the game would read in place of these. */
+    if (x->pack == NULL) {
+        ex_remove(x, ex_fmt(x, "%s.pack", c.out));
+    }
     const JsonValue *windows = ex_read_json(x, ex_path(x, c.assets,
                                                        "data/portrait_windows.json"));
     const JsonValue *portraits = ex_read_json(x, ex_path(x, c.assets,

@@ -25,4 +25,10 @@ bool png_write(const char *path, int w, int h, int bit_depth,
                int colour_type, const u8 *pixels, size_t row_bytes,
                const u8 *plte, int plte_count, const PngCicp *cicp);
 
+/* (build 216) The same file in memory: malloc'd, *size bytes of it, the
+ * caller's to free; NULL when there is no memory. png_write writes this. */
+u8 *png_encode(size_t *size, int w, int h, int bit_depth, int colour_type,
+               const u8 *pixels, size_t row_bytes, const u8 *plte,
+               int plte_count, const PngCicp *cicp);
+
 #endif /* PS2_PNGWRITE_H */

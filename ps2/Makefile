@@ -23,6 +23,9 @@ PLAYER := $(wildcard src/player/*.c)
 # runs.
 HARNESS := $(wildcard src/harness/*.c) $(PLAYER)
 MAIN := src/main.c src/platform/home.c
+# (build 216) The files the game reads, and the packs they can be in: every
+# program below that reads one takes both.
+ASSETFS := src/core/assetfs.c src/core/packfile.c
 # (build 187) The extractors in C (below, ps2_extract); (build 193) the
 # game's first-start window runs them (src/platform/first_start_sdl3.c),
 # so ps2 and make dist's link them. ps2_headless does not.
@@ -229,14 +232,14 @@ dist: $(DIST_EXE)
 # (build 136d) The bank from music/fm_instruments.json: instruments.c.
 fm_demo: tools/fm_demo.c src/audio/fm.c src/audio/ym3438.c \
          src/audio/drums.c src/audio/instruments.c src/core/json.c \
-         src/core/assetfs.c
+         $(ASSETFS)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
 # Diagnostic for the level renderer: one frame at an arbitrary camera
 # position, as both a PPM and a raw index plane for diffing. (build 208)
 # From the level's sheet (art.c), as the game draws it.
 level_probe: tools/level_probe.c src/core/level.c src/core/video.c \
-             src/core/assetfs.c src/core/json.c src/core/art.c \
+             $(ASSETFS) src/core/json.c src/core/art.c \
              src/core/palette.c src/core/png.c
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
@@ -245,7 +248,7 @@ level_probe: tools/level_probe.c src/core/level.c src/core/video.c \
 intro_probe: tools/intro_probe.c src/game/window.c src/game/intro_select.c \
              src/game/gamedata.c src/game/lang.c src/core/json.c \
              src/core/tileset.c src/core/art.c \
-             src/core/assetfs.c \
+             $(ASSETFS) \
              src/core/video.c src/core/palette.c src/core/png.c \
              src/core/script.c src/core/winmap.c src/core/tmx.c
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
@@ -253,7 +256,7 @@ intro_probe: tools/intro_probe.c src/game/window.c src/game/intro_select.c \
 # (build 138e) The port's own load and save of a slot file, and its new
 # game: what tools/to_srm.py's selftest checks its reading against.
 save_resave: tools/save_resave.c src/game/gamedata.c src/game/lang.c \
-             src/core/json.c src/core/assetfs.c src/core/tileset.c \
+             src/core/json.c $(ASSETFS) src/core/tileset.c \
              src/core/png.c src/core/video.c src/core/palette.c
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
@@ -261,7 +264,7 @@ save_resave: tools/save_resave.c src/game/gamedata.c src/game/lang.c \
 building_probe: tools/building_probe.c src/game/window.c src/game/building.c \
             src/game/gamedata.c src/game/lang.c src/core/json.c \
             src/core/tileset.c src/core/art.c \
-            src/core/assetfs.c src/core/rng.c \
+            $(ASSETFS) src/core/rng.c \
             src/core/video.c src/core/palette.c src/core/png.c \
             src/core/script.c src/core/winmap.c src/core/tmx.c
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
@@ -274,7 +277,7 @@ psg_demo: tools/psg_demo.c src/core/psg.c
 # streams, or every chip write. Needs no synthesiser, which is the
 # point -- parsing and timing can be checked before anything sounds.
 smps_trace: tools/smps_trace.c src/audio/smps.c src/audio/songtext.c \
-            src/audio/instruments.c src/core/json.c src/core/assetfs.c
+            src/audio/instruments.c src/core/json.c $(ASSETFS)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
 # (build 109a) The mix's level through the game's own mixer: the headless
@@ -288,7 +291,7 @@ audio_check: headless
 # (tools/patches_test.json), and the game's own file listed. C only.
 PATCHES_CHECK_SRC := tools/patches_check.c src/audio/patches.c \
                      src/audio/smps.c src/audio/songtext.c \
-                     src/audio/instruments.c src/core/json.c src/core/assetfs.c
+                     src/audio/instruments.c src/core/json.c $(ASSETFS)
 
 patches_check: $(PATCHES_CHECK_SRC)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
@@ -313,7 +316,7 @@ controls_check: tools/controls_check.c src/core/keys.c
 # them too (EXTRACT, above): its first-start window makes the files.
 # (build 190) The music step builds its song text back with the game's own
 # song builder: songtext.c and the instrument bank it reads.
-EXTRACT_CORE := src/core/json.c src/core/assetfs.c src/core/pngwrite.c \
+EXTRACT_CORE := src/core/json.c $(ASSETFS) src/core/pngwrite.c \
                 src/core/png.c src/audio/songtext.c src/audio/instruments.c
 
 ps2_extract: tools/ps2_extract.c $(EXTRACT) $(EXTRACT_CORE) \
@@ -394,7 +397,7 @@ drum_hits: tools/drum_hits.cpp build/q_demo/fm.o build/q_demo/ym3438.o \
 # (build 112) and the patch file's reader, for --patches.
 # (build 129b) and synth.c: the chip is the game's own chip backend.
 FM_PROBE_C   := src/audio/patches.c src/audio/synth.c src/core/json.c \
-                src/core/assetfs.c
+                $(ASSETFS)
 FM_PROBE_OBJ := $(patsubst src/%.c,build/q_demo/%.o,$(FM_PROBE_C))
 
 build/q_demo/core/%.o: src/core/%.c
@@ -509,7 +512,7 @@ $(ROUTE_RUNS): route-%: route_probe
 # checks.txt; `./crt_ref crop ...` writes crops at display resolution.
 CRT_REF_SRC := tools/crt_ref.c src/core/crt.c src/core/palette.c \
                src/core/png.c src/core/pngwrite.c src/core/json.c \
-               src/core/assetfs.c
+               $(ASSETFS)
 
 crt_ref: $(CRT_REF_SRC)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
@@ -528,7 +531,7 @@ crt_sim_check: crt_ref
 # check"). SDL3; run from here after `make shaders`: ./crt_gpu_check
 CRT_GPU_CHECK_SRC := tools/crt_gpu_check.c src/platform/crt_gpu.c \
                      src/core/crt.c src/core/palette.c src/core/png.c \
-                     src/core/pngwrite.c src/core/json.c src/core/assetfs.c
+                     src/core/pngwrite.c src/core/json.c $(ASSETFS)
 
 crt_gpu_check: $(CRT_GPU_CHECK_SRC)
 	@test -n "$(SDL_LIBS)" || { echo "SDL3 not found by pkg-config."; exit 1; }

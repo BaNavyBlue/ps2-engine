@@ -1779,6 +1779,10 @@ def main():
                  json.loads((a / "data/portraits.json").read_text())}
     ptrs = json.loads((a / "palettes/paletteptrs.json").read_text())
 
+    # (build 216) The same files made as one before (assets/art.pack, the
+    # game's first start), which the game would read in place of these.
+    Path(f"{args.out}.pack").unlink(missing_ok=True)
+
     index = {}
     made = {}
     problems = []

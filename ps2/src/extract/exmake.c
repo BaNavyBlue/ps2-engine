@@ -27,6 +27,13 @@
  * output and a traceback. tools/make_assets_c_check.py holds the two
  * together.
  *
+ * (build 216) With ExMakeArgs' `pack`, as the game's window asks, the
+ * pictures step's files are one, GAME/assets/art.pack (ExPack), and are
+ * listed and checked out of it, each at its own path: the preload list, the
+ * proved list and every line said are the same either way. A game that has
+ * the pack already -- the JAPANESE language added to it -- is read the same.
+ * tools/picture_pack_check.py holds the two forms together.
+ *
  * Standard C; a folder's names and what a path is come from exfs.c,
  * which opens Windows' files by their wide names (build 193: the game's
  * window hands this the UTF-8 paths SDL gives). */
@@ -50,6 +57,11 @@ static const char *const RETRANSLATION_FILES[2] = {
 };
 
 static const char *const IMAGE_SUFFIXES[4] = { ".bin", ".md", ".gen", ".smd" };
+
+/* (build 216) The step whose files the pack holds, and where they are; the
+ * pack is the folder's name and ".pack" (assetfs.h's ASSETFS_PICTURES). */
+#define PICTURES_STEP   "pictures"
+#define PICTURES_FOLDER "assets/art"
 
 /* The Python's tail of a failed step's output, in characters. */
 #define TAIL_CHARS 2000
@@ -91,6 +103,10 @@ struct ExMake {
     const char *assets;          /* GAME/assets */
     const char *map;             /* GAME/tools/rom_map.json */
     const char *log_path;        /* GAME/make_assets.log */
+    const char *pack_path;       /* GAME/assets/art.pack */
+    bool        pack;            /* the pictures made as one file */
+    ExPack      pictures;        /* being made, or read from pack_path */
+    PackFile    packed;          /* its files, once made or read */
     bool        keep_going;
     void      (*say)(void *user, const char *line);
     void       *user;
@@ -620,6 +636,7 @@ static void plan(Extract *x, void *arg)
     m->assets = game_path(m, "assets");
     m->map = game_path(m, "tools/rom_map.json");
     m->log_path = game_path(m, "make_assets.log");
+    m->pack_path = game_path(m, PICTURES_FOLDER ".pack");
 
     const char *text = (const char *)ex_read_file(x, m->map, NULL);
     if (text == NULL) {
@@ -736,6 +753,7 @@ ExMake *ex_make_begin(const ExMakeArgs *a, int *status)
         return NULL;
     }
     m->keep_going = a->keep_going;
+    m->pack = a->pack;
     m->say = a->say;
     m->user = a->user;
     Plan p = { m, a, EX_MAKE_DONE };
@@ -767,6 +785,67 @@ bool ex_make_keep_going(const ExMake *m)
     return m->keep_going;
 }
 
+/* ---- (build 216) the pictures in one file ---- */
+
+static void write_pack(Extract *x, const void *arg)
+{
+    const ExMake *m = arg;
+    ex_write(x, m->pack_path, m->pictures.out.buf, m->pictures.out.len);
+}
+
+/* The pictures step run into the pack, and the pack written; none of it
+ * kept when either fails. */
+static bool packed_step(ExMake *m, const Step *s, const ExArgs *args)
+{
+    packfile_close(&m->packed);
+    packout_free(&m->pictures.out);
+    m->pictures.under = s->out;
+    m->pictures.as    = PICTURES_FOLDER;
+    m->run.pack = &m->pictures;
+    bool ok = ex_run(&m->run, s->step, args);
+    m->run.pack = NULL;
+    ok = ok && ex_call(&m->run, write_pack, m);
+    if (!ok) {
+        packout_free(&m->pictures.out);
+    }
+    return ok;
+}
+
+/* The pack's files where the game has one: the ones just made, else
+ * GAME/assets/art.pack's, read once. NULL when its pictures are files. */
+static const PackFile *pictures(Extract *x, ExMake *m)
+{
+    if (m->packed.count > 0) {
+        return &m->packed;
+    }
+    PackOut *o = &m->pictures.out;
+    if (o->len == 0) {
+        if (ex_path_kind(m->pack_path, NULL) != EX_PATH_FILE) {
+            return NULL;
+        }
+        size_t size = 0;
+        const u8 *bytes = ex_read_file(x, m->pack_path, &size);
+        o->buf = (bytes != NULL && size > 0) ? malloc(size) : NULL;
+        if (o->buf == NULL) {
+            ex_fail(x, "%s: it cannot be read", m->pack_path);
+        }
+        memcpy(o->buf, bytes, size);
+        o->len = size;
+        o->cap = size;
+    }
+    if (!packfile_open(&m->packed, o->buf, o->len)
+        || (u32)m->packed.count != m->packed.said) {
+        ex_fail(x, "%s: not a whole pack of pictures", m->pack_path);
+    }
+    for (int i = 0; i < m->packed.count; i++) {
+        if (!ex_starts(m->packed.at[i].path, PICTURES_FOLDER "/")) {
+            ex_fail(x, "%s: a file in it is not a picture's (%.80s)",
+                    m->pack_path, m->packed.at[i].path);
+        }
+    }
+    return &m->packed;
+}
+
 /* ---- the preload list: tools/make_manifest.py ---- */
 
 typedef struct {
@@ -785,7 +864,8 @@ static const char *const NOT_READ_FILES[] = {
 static void listed(Extract *x, Listing *l, const char *rel, const char *name,
                    long long size)
 {
-    if (strcmp(rel, "manifest.txt") == 0 || name[0] == '.'
+    if (strcmp(rel, "manifest.txt") == 0 || strcmp(rel, "art.pack") == 0
+        || name[0] == '.'
         || ex_starts(rel, "icon/")) {
         return;
     }
@@ -813,8 +893,10 @@ static void listed(Extract *x, Listing *l, const char *rel, const char *name,
     l->total += size;
 }
 
-/* Path.rglob("*")'s files under dir (rel its place under assets/). */
-static void walk(Extract *x, Listing *l, const char *dir, const char *rel)
+/* Path.rglob("*")'s files under dir (rel its place under assets/), but
+ * the folder `skip` (NULL: none). */
+static void walk(Extract *x, Listing *l, const char *dir, const char *rel,
+                 const char *skip)
 {
     ExDir *d = ex_dir_open(dir);
     if (d == NULL) {
@@ -829,7 +911,9 @@ static void walk(Extract *x, Listing *l, const char *dir, const char *rel)
         long long size = 0;
         ExPathKind what = ex_path_kind(full, &size);
         if (what == EX_PATH_DIR) {
-            walk(x, l, full, r);
+            if (skip == NULL || strcmp(r, skip) != 0) {
+                walk(x, l, full, r, skip);
+            }
         } else if (what == EX_PATH_FILE) {
             listed(x, l, r, name, size);
         }
@@ -844,10 +928,15 @@ static int by_name(const void *a, const void *b)
 
 static void manifest(Extract *x, const void *arg)
 {
-    const ExMake *m = arg;
+    ExMake *m = (ExMake *)arg;
     Listing l;
     memset(&l, 0, sizeof l);
-    walk(x, &l, m->assets, "");
+    const PackFile *p = pictures(x, m);
+    walk(x, &l, m->assets, "", (p != NULL) ? "art" : NULL);
+    for (int i = 0; p != NULL && i < p->count; i++) {
+        const char *rel = p->at[i].path + strlen("assets/");
+        listed(x, &l, rel, strrchr(rel, '/') + 1, (long long)p->at[i].size);
+    }
     if (l.count > 1) {
         qsort(l.paths, (size_t)l.count, sizeof *l.paths, by_name);
     }
@@ -917,7 +1006,11 @@ bool ex_make_step(ExMake *m, int k)
         }
         if (ok) {
             ExArgs args = { s->out, m->assets };
-            ok = ex_run(&m->run, s->step, &args);
+            if (m->pack && strcmp(s->name, PICTURES_STEP) == 0) {
+                ok = packed_step(m, s, &args);
+            } else {
+                ok = ex_run(&m->run, s->step, &args);
+            }
         }
         break;
     case STEP_JAPANESE: {
@@ -1077,13 +1170,18 @@ static void verify(Extract *x, const void *arg)
     const char **bad = ex_alloc(x, sizeof *bad * (size_t)(nwant + 1));
     int nmissing = 0;
     int nbad = 0;
+    const PackFile *pics = pictures(x, m);
     for (int i = 0; i < nwant; i++) {
         const char *path = ex_path(x, m->game, want[i].rel);
-        if (!is_file(x, path)) {
+        const PackEntry *pe = (pics != NULL)
+                            ? packfile_find(pics, want[i].rel) : NULL;
+        if (pe == NULL && !is_file(x, path)) {
             missing[nmissing++] = want[i].rel;
             continue;
         }
-        const char *digest = ex_file_digest(x, path);
+        const char *digest = (pe != NULL)
+                           ? ex_data_digest(x, path, pe->data, pe->size)
+                           : ex_file_digest(x, path);
         if (digest == NULL || strcmp(digest, want[i].digest) != 0) {
             bad[nbad++] = want[i].rel;
         }
@@ -1157,6 +1255,8 @@ void ex_make_end(ExMake *m)
     if (m->log != NULL) {
         fclose(m->log);
     }
+    packfile_close(&m->packed);
+    packout_free(&m->pictures.out);
     ex_close(&m->run);
     ex_close(&m->plan);
     free(m->out);

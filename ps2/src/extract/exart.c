@@ -279,9 +279,7 @@ static void write_indexed(Extract *x, const char *path, int w, int h,
     u8 plte[256 * 3];
     memset(plte, 0, sizeof plte);
     memcpy(plte, rgb->rgb, (size_t)rgb->count * 3);
-    if (!png_write(path, w, h, 8, 3, px, (size_t)w, plte, 256, NULL)) {
-        ex_fail(x, "%s: cannot write it", path);
-    }
+    ex_write_png(x, path, w, h, 8, 3, px, (size_t)w, plte, 256);
 }
 
 void ex_png_tiles(Extract *x, const char *path, const u8 *tiles, int count,

@@ -193,7 +193,7 @@ jobs:
           1. Download the package for your system (Windows or Linux) and unpack it.
           2. Start the game: `ps2\ps2.exe` on Windows, `./ps2/ps2` on Linux. The first time, it asks for
              your own *Phantasy Star II* image (USA/Europe, revision 02): drop the file onto its window,
-             or press Enter and choose it. It makes the game's files from it, in about a second, checks
+             or press Enter and choose it. It makes the game's files from it, in a few seconds, checks
              them, and starts. Nothing else needs installing: no Python.
           3. Or give the image on the command line: `ps2\ps2.exe path\to\image.bin`,
              `./ps2/ps2 /path/to/image.bin`.

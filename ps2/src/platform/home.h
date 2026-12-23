@@ -1,6 +1,7 @@
 #ifndef PS2_HOME_H
 #define PS2_HOME_H
 
+#include <stdbool.h>
 #include <stddef.h>
 
 /* (build 123) Where the game's own files are, and where its saves go, for
@@ -44,5 +45,12 @@ void home_mods(char *out, size_t n);
  * assets/: README.txt alone, when it is missing. Nothing else under `mods`
  * is touched. */
 void home_write_originals(const char *mods);
+
+/* (build 216) `ps2 --originals`: the pictures of a game whose first start
+ * made them one file (assets/art.pack), written out to `mods`/originals/art/
+ * for copying from, each as a file; the rest of its files are under assets/
+ * already. Where the pictures are files too it says where, and writes
+ * nothing. False when one cannot be written. */
+bool home_write_pictures(const char *mods);
 
 #endif /* PS2_HOME_H */

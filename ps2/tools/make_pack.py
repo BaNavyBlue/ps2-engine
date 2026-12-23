@@ -19,28 +19,30 @@ In it, from the tree's top:
     routes/new_game.route, which the game wrote out the first time it
     played.
 
-The format: "PS2P", the file count, then each file -- its path's length
-with a NUL (two bytes), the path and its NUL, its size (four), its bytes and
-a NUL -- little-endian, the files in path order. --scrub puts the
+The format is tools/packfile.py's, the files in path order ((build 216)
+then the files of assets/art.pack, where the game's pictures are in one:
+docs/first_start.md). --scrub puts the
 maintainer's name as make_dist.py does in every text file (the package's
 own rule). The file is written only when its bytes change, so the program
 is relinked only then.
 """
 import argparse
-import struct
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import packfile  # noqa: E402
 from make_manifest import read_by_game  # noqa: E402
 
 SKIP_SUFFIX = {".tsx", ".bak"}
 
 
-def files():
+def files(packed):
     out = []
     for p in sorted(Path("assets").rglob("*")):
         if p.is_file() and p.suffix not in SKIP_SUFFIX \
+                and p != Path("assets") / packfile.PICTURES \
+                and not (packed and Path("assets/art") in p.parents) \
                 and read_by_game(p, Path("assets")) \
                 and not p.name.startswith("."):
             out.append(p)
@@ -71,9 +73,9 @@ def main():
     scrub = None
     if args.scrub:
         from make_dist import scrub
-    blob = bytearray(b"PS2P")
-    paths = files()
-    blob += struct.pack("<I", len(paths))
+    packed = packfile.pictures("assets")
+    paths = files(packed)
+    named = []
     put = 0
     for p in paths:
         data = p.read_bytes()
@@ -88,14 +90,14 @@ def main():
         # Forward slashes whatever the Python: MSYS2's gave shaders/'s
         # entries as_posix() left with backslashes, which the game's
         # lookups (shaders/<stem>.dxil) never matched.
-        name = p.as_posix().replace("\\", "/").encode("utf-8") + b"\0"
-        blob += struct.pack("<H", len(name)) + name
-        blob += struct.pack("<I", len(data)) + data + b"\0"
+        named.append((p.as_posix().replace("\\", "/"), data))
+    named += packed.items()
+    blob = packfile.pack_bytes(named)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    if not out.exists() or out.read_bytes() != bytes(blob):
-        out.write_bytes(bytes(blob))
-        print(f"make_pack: {out}, {len(paths)} files, "
+    if not out.exists() or out.read_bytes() != blob:
+        out.write_bytes(blob)
+        print(f"make_pack: {out}, {len(named)} files, "
               f"{len(blob) / 1e6:.1f} MB" + (f", the name put {put} times"
                                               if scrub else ""))
     return 0

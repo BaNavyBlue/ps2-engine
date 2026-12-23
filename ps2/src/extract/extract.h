@@ -18,6 +18,7 @@
 
 #include "../core/ps2_types.h"
 #include "../core/json.h"
+#include "../core/packfile.h"
 
 #include <setjmp.h>
 #include <stdarg.h>
@@ -91,6 +92,16 @@ typedef struct {
 
 /* ---- a run ---- */
 
+/* (build 216) A folder's files made as one (packfile.h): while a run has
+ * one (Extract's `pack`), what a step writes below `under` goes in it, at
+ * the same place below `as`, and no folder is made there. A step does not
+ * read back what it wrote so. */
+typedef struct {
+    const char *under;       /* "GAME/assets/art" */
+    const char *as;          /* "assets/art" */
+    PackOut     out;
+} ExPack;
+
 typedef struct Extract {
     ExMap      map;
     jmp_buf   *jump;         /* where ex_fail goes, while a step runs */
@@ -103,6 +114,7 @@ typedef struct Extract {
      * time without its newline; NULL prints them to stdout. */
     void     (*say)(void *user, const char *line);
     void      *user;
+    ExPack    *pack;         /* (build 216) NULL: every file on disk */
 } Extract;
 
 typedef struct {
@@ -166,6 +178,10 @@ char *ex_path(Extract *x, const char *dir, const char *name);
 void  ex_mkdirs(Extract *x, const char *dir);      /* parents, may exist */
 void  ex_write(Extract *x, const char *path, const void *data, size_t n);
 void  ex_write_text(Extract *x, const char *path, const char *text);
+/* (build 216) A PNG (png_write's arguments), written as ex_write does. */
+void  ex_write_png(Extract *x, const char *path, int w, int h, int bit_depth,
+                   int colour_type, const u8 *pixels, size_t row_bytes,
+                   const u8 *plte, int plte_count);
 /* (build 189) Path.unlink(missing_ok=True): the file gone, if it was
  * there. */
 void  ex_remove(Extract *x, const char *path);
@@ -182,7 +198,8 @@ u8   *ex_read_file(Extract *x, const char *path, size_t *size);
  * Windows' narrow calls do not take (they read the ANSI code page): there
  * each is opened by its wide name. A path that is not UTF-8 is taken as
  * it is. Elsewhere the bytes are the name. Everything under src/extract/
- * reaches the disk through these and ex_read_file/ex_write. */
+ * reaches the disk through these and ex_read_file/ex_write ((build 216) the
+ * PNGs too, which png_write opened by the narrow name until then). */
 typedef enum {
     EX_PATH_NONE,               /* nothing there (or it cannot be seen) */
     EX_PATH_FILE,
@@ -315,6 +332,9 @@ void ex_sha1(const u8 *data, size_t n, u8 out[20]);
  * open as Pillow would gives a digest no list holds (EX_DIGEST_UNREAD). */
 void  ex_sha256(const u8 *data, size_t n, u8 out[32]);
 char *ex_file_digest(Extract *x, const char *path);
+/* (build 216) The same of a file's bytes in memory, `path` its name. */
+char *ex_data_digest(Extract *x, const char *path, const u8 *data,
+                     size_t size);
 #define EX_DIGEST_UNREAD "png:unreadable"
 
 /* ---- (build 192) tools/make_assets.py in C (exmake.c) ---- */
@@ -345,6 +365,11 @@ typedef struct {
                                     (then its --ja and --retranslation) */
     int         nfiles;
     bool        keep_going;
+    /* (build 216) The pictures step's files, assets/art/, in one:
+     * assets/art.pack (docs/first_start.md, "The pictures in one file"), as
+     * the game's window makes them. False: each a file, as
+     * make_assets.py. */
+    bool        pack;
     /* Each line said; NULL prints them to stdout. */
     void      (*say)(void *user, const char *line);
     void       *user;

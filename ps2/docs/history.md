@@ -18165,3 +18165,81 @@ In the window here, from a scratch copy, over remote desktop (Direct3D 12,
 a 32 Hz display, no sound): it draws, prints no `frames in flight` line with
 `PS2_FRAMES_IN_FLIGHT=3` set, and closes with exit code 0. Not seen: a 60 Hz
 display; the laptop. Not compiled: macOS; SDL3 linked on Linux. `make`.
+
+## Build 216: the pictures made as one file at the first start (2026-12-22)
+
+A game that makes its files from the player's cartridge took 9 to 14 s over
+it here, where build 193's took under one. The pictures were why: since 195
+every frame is a file, and the pictures step writes 7,334 of the 8,255.
+The step's own work is 0.7 s; the rest was Windows creating small files,
+its virus scanner most likely looking at each (not tried without it). In a
+scratch test of the writing alone, four to eight threads saved less than
+half and sixteen nothing. The owner, asked: "yes, go ahead with build
+216" -- one file for the pictures.
+
+**The pack.** `assets/art.pack`, in build 125's format (what `make dist`
+links into its game), with each file at its own path. src/core/packfile.[ch]
+is new: the reading that was assetfs.c's, with an index by path (it went
+through every file for each one asked for), and the writing.
+docs/first_start.md, "The pictures in one file", has the whole of it.
+
+**Making it.** `ExMakeArgs.pack`, which the window sets and `./ps2_extract
+assets` takes as `--pack`. While the pictures step runs, ex_write and the
+new ex_write_png put what goes below `assets/art` in memory. The preload
+list and the check against the proved list read the pack, so `manifest.txt`,
+the lines and the log are the same as with files. The extractors' PNGs are
+written through ex_write now, so by their wide names on Windows as every
+other file is (png_write opened them by the narrow name); png_encode is
+png_write's file in memory, and png_write writes that.
+
+**Reading it.** assetfs.c asks a mod first, then the pack linked in, then
+`assets/art.pack`, then the disk. The preload looks for the pack again when
+it had none, for the files just made. assetfs_pack_count and its two
+neighbours still mean the linked pack alone: COMPUTER PLAYS and the
+originals go by them.
+
+**One or the other.** The pictures step writing files removes the pack, in
+C and in Python, since the game would read the pack in their place. This
+tree keeps its pictures as files. make_manifest.py, make_pack.py and
+make_assets.py read a pack through tools/packfile.py, so the JAPANESE
+language added to such a game lists and checks its pictures too.
+
+**`ps2 --originals`** writes the pictures out to `mods/originals/art/` and
+ends (home_write_pictures), for a player who wants to edit one; the mods
+folder's README.txt says so.
+
+**Timing** (the window game from a scratch folder, the image on its command
+line, until its files are in memory; five starts each, the machine busier in
+some than in others): 9 to 14 s on 215, 3 to 6 s on 216; the start after
+that, 0.5 to 1.5 s and 0.2 to 0.4 s. All 8,290 files of a proved list as
+proved, the pictures out of the pack.
+
+**Proof**: b216 against b215 (9 jobs, PROOF_COLOUR=1): 175 PASS, 828 route
+files byte for byte, all 308 colour hashes, the attract WAV, the Dark Force
+trial and every other result the same, no build warning; the one DIFF the
+new check's file. 253 s. tools/picture_pack_check.py (new, in proof.sh):
+PASS -- mods_check's 40 cases from the pack, 7,334 originals the tree's
+bytes, four broken packs said; its first run in proof.sh failed on
+`--originals` with no files made, the check's own fault (the game went to
+the program's folder, the tree, as home_enter does), and it passed once the
+check gave the program a folder of its own. `--routes`: every route from the
+pack, 828 files the same. `--image`: the files and the pack the same, 8,256.
+extract_c_check PASS (21 steps, 8,255 files), japanese_c_check PASS (the
+stand-in), lang_check and controls_check PASS, rom_left exit 0.
+make_assets_c_check PASS, 37 runs, two of them new: the pictures made as
+files over the pack, and the language added to a game with one; digests
+8,338 of 8,342. One edit came after it: a pack with a file in it that is not
+a picture's is refused (exmake.c). That, and the language added, were run by
+hand on the last code, and `--image` again.
+
+ps2_extract and ps2_headless built with ASan and UBSan (CLANG64's clang):
+the pack made and checked, played, written out, six cut or false packs, the
+files made again over it; nothing reported.
+
+Linux: the server (GCC 13.3, `-Werror=implicit-function-declaration`):
+headless, route_probe, ps2_extract, patches_check and the probes, no
+warning; the packed game played 1,500 frames there, its WAV and last frame
+the loose game's, and `--originals` wrote the tree's bytes. Not compiled:
+macOS; the window on Linux (one line of first_start_sdl3.c changed). The
+image has not been dropped or chosen by hand on this build. `make`, `make
+ps2_extract`.

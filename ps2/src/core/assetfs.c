@@ -1,4 +1,5 @@
 #include "assetfs.h"
+#include "packfile.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,23 +19,21 @@ typedef struct {
     size_t size;
 } Entry;
 
-/* (build 125) The pack (assetfs.h), linked in by `make dist`: "PS2P", a
- * count, then each file -- its path's length with the NUL, the path and
- * its NUL, its size, its bytes and a NUL -- sizes little-endian. */
+/* (build 125) The pack (assetfs.h), linked in by `make dist`; its format
+ * is packfile.h's (build 216). */
 #ifdef PS2_PACKED
 extern const u8 ps2_pack[];
 extern const u8 ps2_pack_end[];
 #endif
 
-typedef struct {
-    const char *path;
-    const u8   *data;
-    size_t      size;
-} PackEntry;
+static PackFile g_pack;                 /* the one linked in */
+static bool     g_pack_read;
+static u32      g_pack_id;
 
-static PackEntry *g_pack;               /* (build 197) grown as read */
-static int        g_pack_count = -1;    /* -1: not read yet */
-static u32        g_pack_id;
+/* (build 216) The picture pack, a file beside the others (assetfs.h):
+ * looked for once, its bytes kept. */
+static PackFile g_pictures;
+static bool     g_pictures_read;
 
 /* (build 138b) The mods folder (assetfs_set_mods). (build 138c) Every
  * build's, not only a packed one's: each asset path asked for is looked
@@ -119,68 +118,25 @@ static bool slots_room(void)
     return true;
 }
 
-#ifdef PS2_PACKED
-static u32 pack_u32(const u8 *p)
-{
-    return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16)
-         | ((u32)p[3] << 24);
-}
-#endif
-
-/* The pack's index, read once. */
+/* The linked pack's index, read once. */
 static void pack_open(void)
 {
-    if (g_pack_count >= 0) {
+    if (g_pack_read) {
         return;
     }
-    g_pack_count = 0;
+    g_pack_read = true;
 #ifdef PS2_PACKED
-    const u8 *p   = ps2_pack;
-    const u8 *end = ps2_pack_end;
-    if (end - p < 8 || memcmp(p, "PS2P", 4) != 0) {
-        fprintf(stderr, "assetfs: the pack linked in is not one\n");
+    size_t size = (size_t)(ps2_pack_end - ps2_pack);
+    if (!packfile_open(&g_pack, ps2_pack, size)) {
+        fprintf(stderr, "assetfs: the pack linked in is not one, or there "
+                        "is no memory for its index\n");
         return;
     }
     u32 h = 2166136261u;
-    for (const u8 *q = p; q < end; q++) {
+    for (const u8 *q = ps2_pack; q < ps2_pack_end; q++) {
         h = (h ^ *q) * 16777619u;
     }
     g_pack_id = h;
-    u32 count = pack_u32(p + 4);
-    p += 8;
-    /* (build 197) As many entries as the pack says it has, each checked
-     * against the pack's end below (a count past its files reads no
-     * further than the last whole one). */
-    if (count > (u32)(end - p) / 8) {
-        count = (u32)(end - p) / 8;     /* a file takes 8 bytes at least */
-    }
-    g_pack = calloc((count > 0) ? count : 1, sizeof *g_pack);
-    if (g_pack == NULL) {
-        fprintf(stderr, "assetfs: no memory for the pack's index\n");
-        return;
-    }
-    for (u32 i = 0; i < count; i++) {
-        if (end - p < 2) {
-            break;
-        }
-        size_t plen = (size_t)p[0] | ((size_t)p[1] << 8);
-        p += 2;
-        if ((size_t)(end - p) < plen + 4) {
-            break;
-        }
-        const char *path = (const char *)p;
-        p += plen;
-        size_t size = pack_u32(p);
-        p += 4;
-        if ((size_t)(end - p) < size + 1) {
-            break;
-        }
-        g_pack[g_pack_count].path = path;
-        g_pack[g_pack_count].data = p;
-        g_pack[g_pack_count].size = size;
-        g_pack_count++;
-        p += size + 1;
-    }
 #endif
 }
 
@@ -300,19 +256,42 @@ const char *assetfs_mods_path(int i)
     return NULL;
 }
 
-/* The pack's own bytes for `path`; NULL when there is no pack or the file
- * is not in it. */
-static const PackEntry *pack_entry_for(const char *path)
+/* (build 216) The picture pack's index, read once -- with none linked in,
+ * whose files are whole. One that cannot be read is said and left: its
+ * files are then looked for on disk, and named as they are missed. */
+static void pictures_open(void)
 {
     pack_open();
-    for (int i = 0; i < g_pack_count; i++) {
-        /* (build 138b) Never NULL in a pack; said for a tree build's
-         * compiler, which sees an empty table. */
-        if (g_pack[i].path != NULL && strcmp(g_pack[i].path, path) == 0) {
-            return &g_pack[i];
-        }
+    if (g_pictures_read || g_pack.count > 0) {
+        return;
     }
-    return NULL;
+    g_pictures_read = true;
+    u8    *bytes = NULL;
+    size_t size  = 0;
+    if (!read_file(ASSETFS_PICTURES, &bytes, &size)) {
+        return;
+    }
+    if (!packfile_open(&g_pictures, bytes, size)) {
+        fprintf(stderr, "assetfs: " ASSETFS_PICTURES " is not a pack of "
+                        "pictures, or there is no memory for its index\n");
+        free(bytes);
+        return;
+    }
+    if ((u32)g_pictures.count != g_pictures.said) {
+        fprintf(stderr, "assetfs: " ASSETFS_PICTURES " is cut short: %d of "
+                        "its %u files are there (delete assets/manifest.txt "
+                        "and start the game to make them again)\n",
+                g_pictures.count, (unsigned)g_pictures.said);
+    }
+}
+
+/* The game's own bytes for `path` in the linked pack or the picture pack;
+ * NULL when it is in neither. */
+static const PackEntry *pack_entry_for(const char *path)
+{
+    pictures_open();
+    const PackEntry *pe = packfile_find(&g_pack, path);
+    return (pe != NULL) ? pe : packfile_find(&g_pictures, path);
 }
 
 const u8 *assetfs_pack_find(const char *path, size_t *size)
@@ -337,29 +316,48 @@ const u8 *assetfs_pack_find(const char *path, size_t *size)
     return pe->data;
 }
 
+static bool entry_of(const PackFile *p, int i, const char **path,
+                     const u8 **data, size_t *size)
+{
+    if (i < 0 || i >= p->count) {
+        return false;
+    }
+    *path = p->at[i].path;
+    *data = p->at[i].data;
+    *size = p->at[i].size;
+    return true;
+}
+
 int assetfs_pack_count(void)
 {
     pack_open();
-    return g_pack_count;
+    return g_pack.count;
 }
 
 bool assetfs_pack_entry(int i, const char **path, const u8 **data,
                         size_t *size)
 {
     pack_open();
-    if (i < 0 || i >= g_pack_count) {
-        return false;
-    }
-    *path = g_pack[i].path;
-    *data = g_pack[i].data;
-    *size = g_pack[i].size;
-    return true;
+    return entry_of(&g_pack, i, path, data, size);
 }
 
 u32 assetfs_pack_id(void)
 {
     pack_open();
     return g_pack_id;
+}
+
+int assetfs_pictures_count(void)
+{
+    pictures_open();
+    return g_pictures.count;
+}
+
+bool assetfs_pictures_entry(int i, const char **path, const u8 **data,
+                            size_t *size)
+{
+    pictures_open();
+    return entry_of(&g_pictures, i, path, data, size);
 }
 
 static bool read_file(const char *path, u8 **data, size_t *size)
@@ -401,18 +399,27 @@ static Entry *store(const char *path)
 
     u8    *data = NULL;
     size_t size = 0;
+    bool   read = false;                    /* read here: ours to free */
     const Mod *m = mod_find(path);          /* (build 138c) a mod first */
+    const PackEntry *pe = (m == NULL) ? pack_entry_for(path) : NULL;
     if (m != NULL) {
         data = m->data;
         size = m->size;
-    } else if (!read_file(path, &data, &size)) {
+    } else if (pe != NULL) {                /* (build 216) a picture */
+        data = (u8 *)pe->data;
+        size = pe->size;
+    } else if (read_file(path, &data, &size)) {
+        read = true;
+    } else {
         return NULL;
     }
 
     size_t len = strlen(path) + 1;
     e->path = malloc(len);
     if (e->path == NULL) {
-        free(data);
+        if (read) {
+            free(data);
+        }
         return NULL;
     }
     memcpy(e->path, path, len);
@@ -429,7 +436,7 @@ static Entry *store(const char *path)
  * cache. */
 static void store_packed(int i)
 {
-    const PackEntry *pe = &g_pack[i];
+    const PackEntry *pe = &g_pack.at[i];
     Entry *e = slots_room() ? find_slot(pe->path) : NULL;
     if (e == NULL || e->path != NULL) {
         return;
@@ -570,12 +577,18 @@ bool assetfs_preload(const char *manifest_path)
     /* (build 125) The pack's files, the manifest's place: nothing read --
      * (build 138b) but the mods folder's, in place of theirs. */
     pack_open();
-    if (g_pack_count > 0) {
-        for (int i = 0; i < g_pack_count; i++) {
+    if (g_pack.count > 0) {
+        for (int i = 0; i < g_pack.count; i++) {
             store_packed(i);
         }
         g_preloaded = true;
         return true;
+    }
+
+    /* (build 216) The first start has made the picture pack since it was
+     * looked for. */
+    if (g_pictures.count == 0) {
+        g_pictures_read = false;
     }
 
     if (!read_file(manifest_path, &text, &size)) {

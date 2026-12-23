@@ -513,9 +513,26 @@ index, a picture pixel where the index is not 0 and none where it is, its
 colour the entry's in the description's palette (`ok   font: 0 pixels not
 its tiles'`).
 
+(build 216) `tools/picture_pack_check.py [--jobs N] [--routes SUMS]` plays
+a game whose pictures are one file, `assets/art.pack`, as its first start
+makes them (docs/first_start.md, "The pictures in one file"). It writes the
+pack itself from this tree's `assets/art/` (tools/packfile.py, not the
+game's code) into a scratch game with no `assets/art/`, so a loader that
+went to the disk would find nothing. There: the preload list is the tree's;
+all of mods_check's cases pass (`mods_check.py --packed`), a mod taken or
+refused over the pack as over the files; `ps2_headless --originals` writes
+the 7,334 pictures out, the tree's bytes, and none where they are files
+already; a pack cut short, cut in its header, empty or no pack at all is
+said and the game ends with exit 1. `--routes SUMS`, a proof's
+`routes_files.sha`, plays every route there and holds every file to it
+(175 routes, 828 files, about a minute at 10 jobs); proof.sh leaves that
+out, as the routes prove nothing more about the pack once they have run so.
+`--image IMAGE` holds `ps2_extract assets --pack` to the same without it
+(`make ps2_extract` first; about 20 s).
+
 (build 212) proof.sh runs its stages as three chains -- the routes,
-colour_check and sprite_things_check; the sheets' two checks and the
-CRT's and patches'; the runs in the scratch copy (audio, the attract WAV,
+colour_check and sprite_things_check; the sheets' two checks, (216)
+picture_pack_check and the CRT's and patches'; the runs in the scratch copy (audio, the attract WAV,
 the Dark Force trial, probe_check, mods_check) -- side by side where the
 machine has threads for all three (3 x JOBS), one after another where it
 has not or under `PROOF_SERIAL=1`. They share no file, and the results

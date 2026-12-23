@@ -55,8 +55,9 @@ void assetfs_stats(int *files, size_t *bytes, int *late);
  * reads a file itself (the tables, nametables, window maps, the sound
  * data, the shaders) asks assetfs_pack_find first. */
 
-/* The file's bytes in the pack, with a NUL after the last, and its size;
- * NULL when there is no pack or the file is not in it. */
+/* The file's bytes in the pack -- (build 216) or the picture pack, below --
+ * with a NUL after the last, and its size; NULL when there is no pack or
+ * the file is not in it. */
 const u8 *assetfs_pack_find(const char *path, size_t *size);
 
 /* (build 138b) The mods folder (docs/mods.md): a file under assets/ is read
@@ -100,6 +101,21 @@ int assetfs_mods_refused_under(const char *folder);
 int  assetfs_pack_count(void);
 bool assetfs_pack_entry(int i, const char **path, const u8 **data,
                         size_t *size);
+
+/* (build 216) The picture pack: assets/art/'s files in one,
+ * assets/art.pack, as the game's first start makes them (7,334 small files
+ * took most of that start's time; docs/first_start.md, "The pictures in one
+ * file"). A game folder has the pack or the files; with both, the pack's
+ * are read. Its files are each at its own path to every call here -- the
+ * preload, assetfs_get, assetfs_pack_find, assetfs_exists -- and a mod
+ * stands in for one as for any other. The two below give its files one by
+ * one, for `ps2 --originals` (home.h) to write out. The linked pack's
+ * calls above do not count them. */
+#define ASSETFS_PICTURES "assets/art.pack"
+
+int  assetfs_pictures_count(void);
+bool assetfs_pictures_entry(int i, const char **path, const u8 **data,
+                            size_t *size);
 
 /* A hash of the whole pack, 0 with none: whether files written out from
  * it are this program's. */

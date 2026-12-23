@@ -7,7 +7,7 @@
  *                   [--assets DIR]
  *
  *     ./ps2_extract assets FILE... [--ja JP_IMAGE] [--retranslation R]
- *                   [--keep-going] [--game DIR]
+ *                   [--keep-going] [--game DIR] [--pack]
  *     ./ps2_extract digest FILE...
  *
  * (build 192) `assets` is tools/make_assets.py's twin (src/extract/
@@ -18,7 +18,10 @@
  * status the Python's. DIR is the game's folder (the current one by
  * default), where assets/, tools/ and the log are. `digest` prints each
  * file's digest as that list holds it (make_assets.py's file_digest).
- * tools/make_assets_c_check.py holds both to the Python.
+ * tools/make_assets_c_check.py holds both to the Python. (build 216)
+ * --pack makes the pictures one file, assets/art.pack, as the game's
+ * window does at its first start; without it each is a file, for editing
+ * and for the tools (tools/picture_pack_check.py holds the two together).
  *
  * (build 191) `japanese` is tools/import_japanese.py's twin
  * (src/extract/ex_japanese.c): JP_IMAGE the Japanese cartridge or a zip
@@ -80,7 +83,8 @@ static int usage(void)
                     "       ps2_extract japanese JP_IMAGE RETRANSLATION "
                     "[-o OUT] [--assets DIR]\n"
                     "       ps2_extract assets FILE... [--ja JP_IMAGE] "
-                    "[--retranslation R] [--keep-going] [--game DIR]\n"
+                    "[--retranslation R] [--keep-going] [--game DIR] "
+                    "[--pack]\n"
                     "       ps2_extract digest FILE...\n");
     return 2;
 }
@@ -106,6 +110,8 @@ static int assets(int argc, char **argv)
             rt = argv[++i];
         } else if (strcmp(argv[i], "--keep-going") == 0) {
             a.keep_going = true;
+        } else if (strcmp(argv[i], "--pack") == 0) {
+            a.pack = true;
         } else if (strcmp(argv[i], "--game") == 0 && more) {
             a.game = argv[++i];
         } else if (argv[i][0] == '-' && argv[i][1] == '-') {

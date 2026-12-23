@@ -5,6 +5,8 @@
 
 #include "extract.h"
 
+#include "../core/pngwrite.h"
+
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -272,8 +274,23 @@ char *ex_path(Extract *x, const char *dir, const char *name)
     return ex_fmt(x, "%s%s%s", dir, slash ? "" : "/", name);
 }
 
+/* (build 216) Where `path` is in the run's pack: the rest of it past
+ * `under` ("" for the folder itself, else from the '/'); NULL when it is
+ * not below it, or there is no pack. */
+static const char *in_pack(const Extract *x, const char *path)
+{
+    if (x->pack == NULL || !ex_starts(path, x->pack->under)) {
+        return NULL;
+    }
+    const char *rest = path + strlen(x->pack->under);
+    return (*rest == '\0' || *rest == '/') ? rest : NULL;
+}
+
 void ex_mkdirs(Extract *x, const char *dir)
 {
+    if (in_pack(x, dir) != NULL) {
+        return;
+    }
     char *p = ex_strdup(x, dir);
     size_t n = strlen(p);
     for (size_t i = 1; i <= n; i++) {
@@ -293,6 +310,15 @@ void ex_mkdirs(Extract *x, const char *dir)
 
 void ex_write(Extract *x, const char *path, const void *data, size_t n)
 {
+    const char *rest = in_pack(x, path);
+    if (rest != NULL) {
+        packout_add(&x->pack->out, ex_fmt(x, "%s%s", x->pack->as, rest),
+                    data, n);
+        if (x->pack->out.failed) {
+            ex_fail(x, "%s: no memory for it", path);
+        }
+        return;
+    }
     FILE *fh = ex_fopen(path, "wb");
     if (fh == NULL) {
         ex_fail(x, "%s: cannot write it (%s)", path, strerror(errno));
@@ -306,6 +332,22 @@ void ex_write(Extract *x, const char *path, const void *data, size_t n)
 void ex_write_text(Extract *x, const char *path, const char *text)
 {
     ex_write(x, path, text, strlen(text));
+}
+
+void ex_write_png(Extract *x, const char *path, int w, int h, int bit_depth,
+                  int colour_type, const u8 *pixels, size_t row_bytes,
+                  const u8 *plte, int plte_count)
+{
+    size_t size = 0;
+    u8    *png  = png_encode(&size, w, h, bit_depth, colour_type, pixels,
+                             row_bytes, plte, plte_count, NULL);
+    if (png == NULL) {
+        ex_fail(x, "%s: no memory for it", path);
+    }
+    u8 *kept = ex_alloc(x, size);       /* ex_write may not come back */
+    memcpy(kept, png, size);
+    free(png);
+    ex_write(x, path, kept, size);
 }
 
 void ex_remove(Extract *x, const char *path)

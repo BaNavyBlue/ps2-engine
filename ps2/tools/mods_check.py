@@ -3,7 +3,7 @@
 place (docs/mods.md, "When a mod is refused").
 
   python3 tools/mods_check.py [--game ./ps2_headless] [--frames 3600]
-                              [--jobs N] [--keep DIR]
+                              [--jobs N] [--keep DIR] [--packed]
 
 The headless game (main.c, the only one that reads a mods folder) from
 power-on through the SEGA screen and the title into the attract crawl on
@@ -21,6 +21,10 @@ where the file system has them), which none of them writes, each with a
 mods and a saves folder of its own (PS2_MODS, PS2_SAVES); (until build 214
 each made its own assets/). Until 157d only the music was guarded: most of
 these cases stopped the game at its start ("game_init" fails; exit 1).
+
+(build 216) With --packed the game's pictures are one file, assets/art.pack,
+as its first start makes them, with no assets/art/ at all: every case the
+same (tools/picture_pack_check.py runs it so).
 """
 import argparse
 import hashlib
@@ -36,6 +40,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import packfile  # noqa: E402
 
 TREE = Path(__file__).resolve().parent.parent
 
@@ -371,14 +378,24 @@ def sprite_inverted(rel):
     return png_bytes(Image.merge("RGBA", (*inverted, a)))
 
 
-def link_tree(dst):
-    """assets/ into dst: hard links, or copies where links fail."""
+def link_tree(dst, packed=False):
+    """assets/ into dst: hard links, or copies where links fail. (build 216)
+    `packed`: assets/art/'s files in assets/art.pack instead."""
+    if packed:
+        art = TREE / "assets/art"
+        (dst / "assets").mkdir()
+        (dst / "assets" / packfile.PICTURES).write_bytes(packfile.pack_bytes(
+            (p.relative_to(TREE).as_posix(), p.read_bytes())
+            for p in sorted(art.rglob("*")) if p.is_file()))
     def link(src, to):
         try:
             os.link(src, to)
         except OSError:
             shutil.copy2(src, to)
-    shutil.copytree(TREE / "assets", dst / "assets", copy_function=link)
+    shutil.copytree(TREE / "assets", dst / "assets", copy_function=link,
+                    dirs_exist_ok=packed,
+                    ignore=lambda d, names: ["art"] if packed
+                    and Path(d) == TREE / "assets" else [])
 
 
 def run(game, base, frames, name, mods, keep, level=None, draw=None,
@@ -435,6 +452,8 @@ def main():
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--keep", default=None,
                     help="keep each run's scratch folder under DIR")
+    ap.add_argument("--packed", action="store_true",
+                    help="the game's pictures in one file")
     a = ap.parse_args()
     game = str(Path(a.game).resolve())
     if a.keep:
@@ -530,7 +549,7 @@ def main():
             None)]
     with tempfile.TemporaryDirectory(prefix="mods_game_") as base, \
             ThreadPoolExecutor(a.jobs) as ex:
-        link_tree(Path(base))
+        link_tree(Path(base), a.packed)
         results = dict(zip([j[0] for j in jobs],
                            ex.map(lambda j: run(game, base, j[2], j[0], j[1],
                                                 a.keep, *j[3:]), jobs)))

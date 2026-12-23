@@ -49,9 +49,9 @@ it starts, from your own cartridge image. Nothing is downloaded or sent.
 
 2. Start the game: {play_step}
    The first time, it asks for the image: drop the file onto its window,
-   or press Enter and choose it. It checks the image, makes about a
-   thousand files under ps2/assets/ from it and checks every one -- about
-   a second -- and the game starts. Nothing else needs installing.
+   or press Enter and choose it. It checks the image, makes the game's
+   files under ps2/assets/ from it and checks every one -- a few seconds --
+   and the game starts. Nothing else needs installing.
 
    From a terminal, give the image on the command line: {cli_step}
 

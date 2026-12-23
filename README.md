@@ -23,7 +23,7 @@ downloaded or sent anywhere.
    works, and so does a `.zip` holding one.
 3. Run `ps2\ps2.exe` (Windows) or `./ps2/ps2`. The first time, it asks
    for the image: drop the file onto its window, or press Enter and choose
-   it. It makes the game's files (about a second), checks each one, and the
+   it. It makes the game's files (a few seconds), checks each one, and the
    game starts. Nothing else needs installing: the game makes them itself,
    in C.
 
@@ -96,9 +96,12 @@ describe the port itself.
   `.smd`, with a copier's header, zipped), checks its size and SHA-1,
   finds what it needs through the map, runs each of the 21 steps
   `ps2/Makefile` names (`EXTRACTORS`), and writes `ps2/assets/` and its
-  preload list. `./ps2_extract assets IMAGE` (`make ps2_extract`) does the
-  same from a terminal, and `./ps2_extract NAME IMAGE -o OUT` runs one
-  step.
+  preload list. The 7,334 pictures go in one file, `ps2/assets/art.pack`
+  (Windows takes seconds over that many small ones); `ps2 --originals`
+  writes them out for editing (`ps2/docs/mods.md`). `./ps2_extract assets
+  IMAGE` (`make ps2_extract`) does the same from a terminal, with the
+  pictures as files unless given `--pack`, and `./ps2_extract NAME IMAGE
+  -o OUT` runs one step.
 * The port's Python extractors stay as the reference the C is held to:
   `ps2/tools/make_assets.py` runs them as `make extract ROM=image.bin`
   does, through `ps2/tools/rommap.py` and the map, and

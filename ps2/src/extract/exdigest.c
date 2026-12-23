@@ -454,9 +454,12 @@ char *ex_file_digest(Extract *x, const char *path)
 {
     size_t size = 0;
     const u8 *data = ex_read_file(x, path, &size);
-    if (data == NULL) {
-        return NULL;
-    }
+    return (data != NULL) ? ex_data_digest(x, path, data, size) : NULL;
+}
+
+char *ex_data_digest(Extract *x, const char *path, const u8 *data,
+                     size_t size)
+{
     if (!png_name(path)) {
         return hex_of(x, data, size);
     }

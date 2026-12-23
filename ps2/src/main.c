@@ -549,6 +549,18 @@ int main(int argc, char **argv)
     home_mods(mods, sizeof mods);
     assetfs_set_mods(mods);
 
+    /* (build 216) `ps2 --originals`: the pictures out of assets/art.pack
+     * into the mods folder's originals/, as files to edit copies of, and
+     * no game (docs/mods.md). */
+    if (argc > 1 && strcmp(argv[1], "--originals") == 0) {
+        if (!readable("assets/manifest.txt") && assetfs_pack_count() <= 0) {
+            fprintf(stderr, "originals: the game's files are not made yet; "
+                            "start the game with your cartridge first\n");
+            return 1;
+        }
+        return home_write_pictures(mods) ? 0 : 1;
+    }
+
     /* (build 186) The first start (docs/first_start.md): no game files
      * here and none packed in, so they are made now, from the player's own
      * cartridge -- an image named on the command line (dropped onto the

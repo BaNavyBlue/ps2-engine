@@ -14,13 +14,20 @@ typedef struct {
     size_t len, cap;
     u32    bits;
     int    nbits;
+    bool   failed;              /* (build 216) no memory for more */
 } ByteOut;
 
 static void out_byte(ByteOut *o, u8 b)
 {
     if (o->len == o->cap) {
-        o->cap = (o->cap == 0) ? 65536 : o->cap * 2;
-        o->buf = realloc(o->buf, o->cap);
+        size_t cap   = (o->cap == 0) ? 65536 : o->cap * 2;
+        u8    *grown = o->failed ? NULL : realloc(o->buf, cap);
+        if (grown == NULL) {
+            o->failed = true;
+            return;
+        }
+        o->buf = grown;
+        o->cap = cap;
     }
     o->buf[o->len++] = b;
 }
@@ -197,33 +204,36 @@ static void put_be32(u8 *p, u32 v)
     p[3] = (u8)v;
 }
 
-static void write_chunk(FILE *fh, const char *type, const u8 *data, size_t n)
+static void out_all(ByteOut *o, const u8 *data, size_t n)
+{
+    for (size_t i = 0; i < n; i++) {
+        out_byte(o, data[i]);
+    }
+}
+
+static void out_chunk(ByteOut *o, const char *type, const u8 *data, size_t n)
 {
     u8 head[8];
     put_be32(head, (u32)n);
     memcpy(head + 4, type, 4);
-    fwrite(head, 1, 8, fh);
-    if (n > 0) {
-        fwrite(data, 1, n, fh);
-    }
+    out_all(o, head, 8);
+    out_all(o, data, n);
     u32 crc = crc32_of((const u8 *)type, 4, 0);
     crc = crc32_of(data, n, crc);
     u8 tail[4];
     put_be32(tail, crc);
-    fwrite(tail, 1, 4, fh);
+    out_all(o, tail, 4);
 }
 
-bool png_write(const char *path, int w, int h, int bit_depth,
-               int colour_type, const u8 *pixels, size_t row_bytes,
-               const u8 *plte, int plte_count, const PngCicp *cicp)
+u8 *png_encode(size_t *size, int w, int h, int bit_depth, int colour_type,
+               const u8 *pixels, size_t row_bytes, const u8 *plte,
+               int plte_count, const PngCicp *cicp)
 {
-    FILE *fh = fopen(path, "wb");
-    if (fh == NULL) {
-        return false;
-    }
+    ByteOut png;
+    memset(&png, 0, sizeof png);
 
     static const u8 SIG[8] = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n' };
-    fwrite(SIG, 1, 8, fh);
+    out_all(&png, SIG, 8);
 
     u8 ihdr[13];
     put_be32(ihdr, (u32)w);
@@ -233,22 +243,22 @@ bool png_write(const char *path, int w, int h, int bit_depth,
     ihdr[10] = 0;
     ihdr[11] = 0;
     ihdr[12] = 0;
-    write_chunk(fh, "IHDR", ihdr, sizeof ihdr);
+    out_chunk(&png, "IHDR", ihdr, sizeof ihdr);
 
     if (cicp != NULL) {
         u8 c[4] = { cicp->primaries, cicp->transfer, cicp->matrix,
                     cicp->full_range };
-        write_chunk(fh, "cICP", c, sizeof c);
+        out_chunk(&png, "cICP", c, sizeof c);
     }
     if (plte != NULL && plte_count > 0) {
-        write_chunk(fh, "PLTE", plte, (size_t)plte_count * 3);
+        out_chunk(&png, "PLTE", plte, (size_t)plte_count * 3);
     }
 
     size_t stride = row_bytes + 1;
     u8    *raw    = malloc(stride * (size_t)h);
     if (raw == NULL) {
-        fclose(fh);
-        return false;
+        free(png.buf);
+        return NULL;
     }
     for (int y = 0; y < h; y++) {
         raw[(size_t)y * stride] = 0;        /* filter: none */
@@ -259,9 +269,34 @@ bool png_write(const char *path, int w, int h, int bit_depth,
     memset(&z, 0, sizeof z);
     zlib_compress(&z, raw, stride * (size_t)h);
     free(raw);
-    write_chunk(fh, "IDAT", z.buf, z.len);
+    out_chunk(&png, "IDAT", z.buf, z.len);
     free(z.buf);
 
-    write_chunk(fh, "IEND", NULL, 0);
-    return fclose(fh) == 0;
+    out_chunk(&png, "IEND", NULL, 0);
+    if (png.failed || z.failed) {
+        free(png.buf);
+        return NULL;
+    }
+    *size = png.len;
+    return png.buf;
+}
+
+bool png_write(const char *path, int w, int h, int bit_depth,
+               int colour_type, const u8 *pixels, size_t row_bytes,
+               const u8 *plte, int plte_count, const PngCicp *cicp)
+{
+    size_t size = 0;
+    u8    *png  = png_encode(&size, w, h, bit_depth, colour_type, pixels,
+                             row_bytes, plte, plte_count, cicp);
+    if (png == NULL) {
+        return false;
+    }
+    FILE *fh = fopen(path, "wb");
+    if (fh == NULL) {
+        free(png);
+        return false;
+    }
+    bool ok = fwrite(png, 1, size, fh) == size;
+    free(png);
+    return (fclose(fh) == 0) && ok;
 }

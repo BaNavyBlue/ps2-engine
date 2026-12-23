@@ -163,6 +163,8 @@ parts the next task needs.
 | `tools/measure/` | (build 128) The whole-game and endgame measurements of builds 115-119: `scratch_tree.sh`, `whole_games.sh` and `summarize_games.py`, `endgame_setup.sh`, `endgame_run.sh` and `summarize_endgames.py`, `computer_plays_speed.sh` |
 | `tools/setup_msys2.sh` | (build 128) A Windows machine's MSYS2 packages, and Q at the commit last proved (docs/windows_build.md) |
 | `tools/make_dist.py` | (build 121) `make dist`: the game to hand on, dist/ps2-windows/ and its zip (the Build section) |
+| `tools/packfile.py` | (build 216) A pack read and written, for the tools that list, check or link a game's files (the format is src/core/packfile.h's) |
+| `tools/picture_pack_check.py` | (build 216) A game whose pictures are one file (`assets/art.pack`) held to one whose pictures are files: the preload list, every mods_check case, `--originals`, broken packs, `--routes` every route's files; `--image IMAGE` the two ways `ps2_extract assets` makes them (docs/first_start.md, "The pictures in one file") |
 | `tools/make_pack.py` | (build 125) The pack `make dist` links into the game: assets/, shaders/, what COMPUTER PLAYS reads ((179) routes/saves/ and script_ids.h; the Python driver until 178) |
 | `tools/make_icon.py` | (build 123) The game's icon, Rolf's portrait: assets/icon/rolf_portrait.png from the new_game route's shot, then ps2.ico |
 | `tools/art_dump.c` | (build 127) The art dump's recorder: every battle animation played by the port's own battle objects (one translation unit with game.c); `make art_dump` |
@@ -200,6 +202,7 @@ parts the next task needs.
 | `src/core/script.[ch]` | A block of window text as extract_script.py writes it, by script id |
 | `src/core/credits.[ch]` | (build 136e) `credits_load`: the ending's credits, `assets/script/ending_credits.txt`, back into the credits writer's bytes |
 | `src/core/assetfs.[ch]` | Every asset file, preloaded into RAM |
+| `src/core/packfile.[ch]` | (build 216) Many files in one: the pack `make dist` links in, and `assets/art.pack`, the pictures as the first start makes them (docs/first_start.md) |
 | `src/core/json.[ch]` | Small JSON reader for saves and data tables |
 | `src/core/keys.[ch]` | (build 160) The controls: two keys and two gamepad inputs for each of the pad's eight inputs, their names (settings.json's) and labels (as each pad prints them), the defaults, binding, and the keys and gamepad inputs held made the pad's buttons -- Herzog Zwei's port's, with this game's actions and defaults |
 | `src/core/psg.[ch]` | SN76489: 3 tone channels + noise, 4-bit attenuation |
@@ -393,8 +396,9 @@ itself: a window asks for the image -- dropped on it, chosen, or named on
 the command line -- and shows the steps (docs/first_start.md). The
 JAPANESE language is added the same way, from the Japanese cartridge and
 Excalibur_Z's retranslation, when LANGUAGE is closed on it. (build 193)
-The game makes them in C, in its own process, in under a second: no
-Python needed.
+The game makes them in C, in its own process: no Python needed. (build
+216) The pictures are made as one file, `assets/art.pack`: 3 to 6 seconds
+here in all, where their 7,334 files had come to take 9 to 14.
 
 (build 187) The extractors are being ported to C (`src/extract/`, C11 and
 the tree's own code, so that making the files needs no Python on any
@@ -1158,6 +1162,11 @@ working list of what comes next is NOTES_next_context.md's latest "Next".
   179) COMPUTER PLAYS needs no Python anywhere); a Flatpak when wanted.
 
 Done since this list was written, and where:
+
+- The first start's pictures in one file (build 216), `assets/art.pack`:
+  3 to 6 seconds where it had come to take 9 to 14. `ps2 --originals`
+  writes them out for editing. docs/first_start.md, "The pictures in one
+  file"; docs/history.md, Build 216.
 
 - The extractors in C (builds 187-193): the framework, the two
   decompressors, a 68000 decoder, the art sheets, all twenty-one steps

@@ -30,6 +30,8 @@ and leave the same files (each the same bytes, a PNG the same picture):
     digest changed, a file that is not there and a file listed twice;
   * a step that fails (assets/data a file, not a folder), with and
     without --keep-going: the same steps tried, the same failed;
+  * (build 216) the image in a game whose first start made its pictures
+    one file (assets/art.pack): the pictures files again, the pack gone;
   * with RETRANSLATION and the Japanese cartridge (--ja) or a stand-in
     made from IMAGE (--stand-in, tools/japanese_c_check.py's, which needs
     the JAPANESE language made in this tree): the
@@ -59,6 +61,7 @@ HERE = Path(__file__).resolve().parent
 GAME = HERE.parent
 sys.path.insert(0, str(HERE))
 import make_assets  # noqa: E402
+import packfile  # noqa: E402
 
 UNREAD = "png:unreadable"       # extract.h's EX_DIGEST_UNREAD
 
@@ -495,6 +498,24 @@ def main():
         for tree in first:
             (tree / "tools" / "assets.sha256").unlink()
 
+        # (build 216) a game with the picture pack, its files made again
+        pack = packfile.pack_bytes(
+            ("assets/" + rel, p.read_bytes())
+            for rel, p in sorted(files_under(first[1] / "assets").items())
+            if rel.startswith("art/"))
+        packed = games.new("packed")
+        for tree in packed:
+            shutil.rmtree(tree / "assets")
+            shutil.copytree(first[1] / "assets", tree / "assets",
+                            ignore=lambda d, names: ["art"]
+                            if Path(d) == first[1] / "assets" else [])
+            (tree / "assets" / packfile.PICTURES).write_bytes(pack)
+        if a.retranslation is None:
+            check.both("the image, over the pictures in one file", packed,
+                       [arg("us.bin")], status=0)
+            check.same_trees("the pictures files again", first[1],
+                             packed[1])
+
         # a step that fails
         for keep in ([], ["--keep-going"]):
             trees = games.new("fails")
@@ -556,8 +577,24 @@ def main():
                        [arg("jp.bin"), arg("us.zip"), arg("rt.zip")],
                        status=0)
             shutil.rmtree(trees[0].parent)
+            # (build 216) the language added to a game with the picture
+            # pack, its files listed and checked out of it
+            what = "JAPANESE, the pictures in one file"
+            for tree in packed:
+                shutil.copy2(first[1] / "tools" / "assets.sha256",
+                             tree / "tools")
+            check.both(what, packed, [arg("jp.bin"), arg("rt.zip")],
+                       status=0)
+            if (packed[1] / "assets/manifest.txt").read_bytes() \
+                    != (first[1] / "assets/manifest.txt").read_bytes():
+                failures.append(what + ": another preload list")
+            check.both("the image, over the pictures in one file", packed,
+                       [arg("us.bin")], status=0)
+            check.same_trees("the pictures files again", first[1],
+                             packed[1])
             japanese = ("the %s" % ("cartridge" if a.ja else "stand-in"))
         shutil.rmtree(first[0].parent)
+        shutil.rmtree(packed[0].parent)
 
         same, total, unread = digest_kinds(scratch / "digests", c_tool,
                                            failures, log)

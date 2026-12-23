@@ -174,6 +174,7 @@ static int SDLCALL make_files(void *user)
     a.game   = NULL;                    /* here: home_enter's folder */
     a.files  = fs->files;
     a.nfiles = fs->nfiles;
+    a.pack   = true;                    /* (build 216) the pictures in one */
     a.say    = said;
     a.user   = fs;
     int status = EX_MAKE_FAILED;
