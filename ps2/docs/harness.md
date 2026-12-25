@@ -552,7 +552,14 @@ said and the game ends with exit 1. `--routes SUMS`, a proof's
 (175 routes, 828 files, about a minute at 10 jobs); proof.sh leaves that
 out, as the routes prove nothing more about the pack once they have run so.
 `--image IMAGE` holds `ps2_extract assets --pack` to the same without it
-(`make ps2_extract` first; about 20 s).
+(`make ps2_extract` first; about 20 s). (build 218) `--dist
+build/dist/ps2_headless_packed` (`make dist_headless` first; about 25 s)
+starts `make dist`'s game, without its window, in a scratch folder: the
+first start writes every file but the pictures to `mods/originals/`, the
+second nothing, `--originals` the pictures too with no game played, and
+after another program (its stamp) the files are written again, the pictures
+only where that one's were there; every file the tree's. proof.sh leaves it
+out, as it builds the packed game for nothing else.
 
 (build 212) proof.sh runs its stages as three chains -- the routes,
 colour_check and sprite_things_check; the sheets' two checks, (216)

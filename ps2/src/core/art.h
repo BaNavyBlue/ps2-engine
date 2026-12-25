@@ -89,7 +89,6 @@ const Picture *art_library_graph(void);
  * the first time it is asked for and kept; NULL, said on stderr, when it
  * does not load -- so ask once, at startup, and keep the pointer. */
 const Picture *art_scene(const char *thing);
-void art_scenes_free(void);
 
 /* (build 149) Frame `frame` of a scene of several (tyler_monitor's 0-4),
  * the same way; art_scene is frame 1. */
@@ -109,7 +108,6 @@ const Picture *art_scene_frame(const char *thing, int frame);
  * entry map (a mod's; every frame of the game's has one) shows its own
  * colours always, at entry 0 of its line in the index plane. */
 bool art_sprites_load(void);
-void art_sprites_free(void);
 
 /* (build 199) Each frame call below gives, through `made` when it is not
  * NULL, the sixteen colours the frame's pixels were made in for the line
@@ -222,7 +220,6 @@ typedef struct {
  * thing it refuses is set aside and the game's own read in its place
  * (docs/mods.md, "When a mod is refused"). */
 const LevelSheet *art_level_sheet(int level, int frame);
-void art_levels_free(void);
 
 /* (build 211) The windows' sheets (docs/asset_format.md, step 5; build
  * 210's extractor): assets/art/windows/<thing>/ -- the font ("font") and
@@ -262,7 +259,6 @@ typedef struct {
  * 0-15). A mod's thing it refuses is set aside and the game's own read in
  * its place (docs/mods.md, "When a mod is refused"). */
 const CellSheet *art_window_sheet(const char *thing);
-void art_windows_free(void);
 
 /* (build 211) Frame `frame` of the sprite thing at `path` ("<kind>/<thing>",
  * a thing no index names: the title's text, "objects/title_text"), by the

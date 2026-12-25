@@ -7,6 +7,8 @@ first_start.md, "The pictures in one file").
     python3 tools/picture_pack_check.py [--jobs N] [--routes SUMS]
     make ps2_extract
     python3 tools/picture_pack_check.py --image IMAGE
+    make dist_headless
+    python3 tools/picture_pack_check.py --dist build/dist/ps2_headless_packed
 
 The pack is written here from this tree's assets/art/ (tools/packfile.py),
 in a scratch game with no assets/art/, so nothing can be read from there:
@@ -27,6 +29,13 @@ same without --pack, their lines, their files and the pack's the same, no
 assets/art/ made; then the pictures as files made in the packed game, the
 pack gone, and `make_manifest.py` in both.
 
+--dist EXE (build 218) is `make dist`'s game, every file linked in, without
+its window: what it writes to mods/originals/. Its first start everything
+but the pictures, its second nothing; --originals the pictures too, and no
+game; and after another program (its stamp, pack_id.txt, not this one's)
+the files again, the pictures only where that one's were there. Every file
+the tree's.
+
 Exit 1 on any difference.
 """
 import argparse
@@ -36,6 +45,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -235,14 +245,76 @@ def image_checks(a):
               "made again as files: the pack gone, every file the same")
 
 
+def dist_checks(a):
+    exe = a.dist if a.dist.exists() else Path(str(a.dist) + ".exe")
+    exe = str(exe.resolve())
+    tree = {r: p for r, p in files_under(TREE / "assets").items()}
+    listed = {l[7:] for l in (TREE / "assets/manifest.txt").read_text()
+              .splitlines() if l.startswith("assets/")}
+    art = {r for r in listed if r.startswith("art/")}
+
+    def wrong(out, want):
+        """What of WANT is not in OUT, or not the tree's bytes."""
+        return [r for r in sorted(want) if not (out / r).is_file()
+                or (out / r).read_bytes() != tree[r].read_bytes()]
+
+    with tempfile.TemporaryDirectory(prefix="picture_pack_") as scratch:
+        base = Path(scratch)
+        out = base / "mods/originals"
+        song = "music/songs/phantasy.txt"
+        picture = sorted(art)[0]
+
+        def start(*args):
+            t = time.perf_counter()
+            rc, err = headless(base, *args, frames=1, exe=exe)
+            return rc, err, time.perf_counter() - t
+
+        rc, err, took = start()
+        bad = wrong(out, listed - art)
+        n = len(files_under(out))
+        check(rc == 0 and not bad and not (out / "art").exists()
+              and "--originals" in err,
+              f"dist, the first start: {n} files, no pictures, {took:.1f} s",
+              f"exit {rc}, {len(bad)} not the tree's {bad[:3]}, pictures "
+              f"{(out / 'art').exists()}")
+        rc, err, took = start()
+        check(rc == 0 and "written out" not in err,
+              f"dist, the second: nothing written, {took:.1f} s",
+              f"exit {rc}, {err[-200:]}")
+
+        def older(said, pictures):
+            (out / "pack_id.txt").write_text("00000000")
+            (out / song).write_bytes(b"an older game's")
+            if pictures:
+                (out / picture).write_bytes(b"an older game's")
+            rc, err, _ = start()
+            bad = wrong(out, listed if pictures else listed - art)
+            check(rc == 0 and not bad and pictures == (out / "art").exists(),
+                  f"dist, after another program, {said}",
+                  f"exit {rc}, {len(bad)} not the tree's {bad[:3]}")
+
+        older("no pictures there: none written", False)
+        (base / "out.ppm").unlink(missing_ok=True)
+        rc, err, took = start("--originals")
+        bad = wrong(out, listed)
+        check(rc == 0 and not bad and not (base / "out.ppm").exists(),
+              f"dist --originals: {len(art)} pictures and the rest, no game, "
+              f"{took:.1f} s", f"exit {rc}, {len(bad)} not the tree's "
+              f"{bad[:3]}, {err[-200:]}")
+        older("its pictures there: written again", True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--routes", default=None, metavar="SUMS")
     ap.add_argument("--image", type=Path, default=None)
+    ap.add_argument("--dist", type=Path, default=None, metavar="EXE")
     a = ap.parse_args()
     if a.image is not None:
         image_checks(a)
+    elif a.dist is not None:
+        dist_checks(a)
     else:
         tree_checks(a)
     print("picture_pack: " + ("PASS" if not FAILED

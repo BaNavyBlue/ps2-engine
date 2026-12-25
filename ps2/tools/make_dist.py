@@ -122,8 +122,10 @@ cartridge's text and font. The game's play is the cartridge's in all
 three.
 
 To change the game's music, words or pictures, see mods/README.txt, which
-the game writes on its first start beside mods/originals/, a copy of every
-file it carries: copy one up into mods/ and edit it.
+the game writes on its first start beside mods/originals/, a copy of the
+files it carries: copy one up into mods/ and edit it. The pictures are
+thousands of files, so they are written there when you ask: run
+{exe} --originals once from a terminal.
 
 Built from {commit}{dirty}, with the Q synthesizer {q}.
 licenses/ has the licences of the libraries in the program; source.zip is

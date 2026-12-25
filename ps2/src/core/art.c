@@ -403,14 +403,6 @@ const Picture *art_scene_frame(const char *thing, int frame)
     return p;
 }
 
-void art_scenes_free(void)
-{
-    for (int i = 0; i < g_scene_count; i++) {
-        picture_free(&g_scene_pictures[i]);
-    }
-    g_scene_count = 0;
-}
-
 /* ------------------------------------------------------------------ */
 /* (build 195) The sprites as pictures                                */
 /* ------------------------------------------------------------------ */
@@ -481,7 +473,9 @@ typedef struct {
 static NamedThing   g_named[ART_NAMED_THINGS];
 static int          g_named_count;
 
-void art_sprites_free(void)
+/* (build 218: art.h's until then) What art_sprites_load reads into, as
+ * before anything is read. */
+static void sprites_free(void)
 {
     for (int t = 0; t < g_sprite_thing_count; t++) {
         for (int f = 0; f < g_sprite_things[t].count; f++) {
@@ -676,7 +670,7 @@ static int sprite_thing_load(const char *path)
 
 bool art_sprites_load(void)
 {
-    art_sprites_free();
+    sprites_free();
     JsonValue *root = json_parse_file("assets/art/sprites.json");
     if (root == NULL) {
         fprintf(stderr, "art: cannot read assets/art/sprites.json\n");
@@ -1016,16 +1010,6 @@ static void level_sheet_free(LevelSheet *s)
     memset(s, 0, sizeof *s);
 }
 
-void art_levels_free(void)
-{
-    for (int i = 0; i < g_level_sheet_count; i++) {
-        level_sheet_free(&g_level_sheets[i]);
-    }
-    g_level_sheet_count = 0;
-    memset(g_level_thing, 0, sizeof g_level_thing);
-    g_levels_read = false;
-}
-
 /* assets/art/levels/levels.json: each level's thing, by its number. */
 static void levels_index_read(void)
 {
@@ -1241,14 +1225,6 @@ static void cell_sheet_free(CellSheet *s)
     free(s->rgba);
     free(s->entries);
     memset(s, 0, sizeof *s);
-}
-
-void art_windows_free(void)
-{
-    for (int i = 0; i < g_window_sheet_count; i++) {
-        cell_sheet_free(&g_window_sheets[i]);
-    }
-    g_window_sheet_count = 0;
 }
 
 /* assets/art/windows/<thing>/<thing>.json's frame "1" into `s`; false,

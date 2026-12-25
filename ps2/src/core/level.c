@@ -273,14 +273,14 @@ static int wrap(int v, int n)
 
 /* One cell of block `id`: its nametable entry at `place` (0-15, row by
  * row) as a plane cell, with (build 206) its block and place for the
- * level's sheet. */
+ * level's sheet. (build 218) The entry's tile is left out: the sheet is
+ * all the cell is drawn from. */
 static Cell block_cell(const BlockSet *bs, int id, int place)
 {
     u16 e = bs->cell[id * BLOCK_CELLS + place];
 
     Cell cell;
     memset(&cell, 0, sizeof cell);
-    cell.tile   = (u16)(e & 0x07FF);
     cell.flip_h = (e >> 11) & 1;
     cell.flip_v = (e >> 12) & 1;
     cell.pal    = (e >> 13) & 3;

@@ -220,9 +220,8 @@ void walk_begin(Walk *w, const Level *level, int level_type,
  * open window, or a window on the stack. */
 WalkResult walk_tick(Walk *w, const Input *in, bool blocked);
 
-/* Frame to tile offset within one character's 72 tiles (loc_118E8), and
- * whether the frame is drawn mirrored (loc_12B5E). */
-int  walk_frame_tiles(int frame);
+/* Whether the frame is drawn mirrored (loc_12B5E). Its tiles in the
+ * character's 72 (loc_118E8) are its picture's now (build 201; art.h). */
 bool walk_frame_flipped(int frame);
 
 /* The map half of Sprites_ChkCanMove, for movers that cannot use doors:

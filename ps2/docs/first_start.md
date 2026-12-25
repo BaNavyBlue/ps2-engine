@@ -196,7 +196,8 @@ beside it.
   pictures are files, checked in, and stay so. A game made before 216
   has its files and goes on reading them.
 - **For editing:** `ps2 --originals` writes every picture to
-  `mods/originals/art/` and ends (docs/mods.md). `make_manifest.py`,
+  `mods/originals/art/` and ends (docs/mods.md); (218) so it does for `make
+  dist`'s game, which wrote them all on its first start. `make_manifest.py`,
   `make_pack.py` and `make_assets.py` read the pack too (tools/packfile.py).
 
 `python3 tools/picture_pack_check.py` holds the two together

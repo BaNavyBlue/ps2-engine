@@ -163,7 +163,7 @@ parts the next task needs.
 | `tools/setup_msys2.sh` | (build 128) A Windows machine's MSYS2 packages, and Q at the commit last proved (docs/windows_build.md) |
 | `tools/make_dist.py` | (build 121) `make dist`: the game to hand on, dist/ps2-windows/ and its zip (the Build section) |
 | `tools/packfile.py` | (build 216) A pack read and written, for the tools that list, check or link a game's files (the format is src/core/packfile.h's) |
-| `tools/picture_pack_check.py` | (build 216) A game whose pictures are one file (`assets/art.pack`) held to one whose pictures are files: the preload list, every mods_check case, `--originals`, broken packs, `--routes` every route's files; `--image IMAGE` the two ways `ps2_extract assets` makes them (docs/first_start.md, "The pictures in one file") |
+| `tools/picture_pack_check.py` | (build 216) A game whose pictures are one file (`assets/art.pack`) held to one whose pictures are files: the preload list, every mods_check case, `--originals`, broken packs, `--routes` every route's files; `--image IMAGE` the two ways `ps2_extract assets` makes them (docs/first_start.md, "The pictures in one file"); (218) `--dist EXE` what `make dist`'s game writes to mods/originals/ |
 | `tools/make_pack.py` | (build 125) The pack `make dist` links into the game: assets/, shaders/, what COMPUTER PLAYS reads ((179) routes/saves/ and script_ids.h; the Python driver until 178) |
 | `tools/make_icon.py` | (build 123) The game's icon, Rolf's portrait: assets/icon/rolf_portrait.png from the new_game route's shot, then ps2.ico |
 | `tools/art_dump.c` | (build 127) The art dump's recorder: every battle animation played by the port's own battle objects (one translation unit with game.c); `make art_dump` |
@@ -298,8 +298,8 @@ objects and programs. Off Windows `licenses/LGPL-2.1.txt` is the system's
 copy (Arch's licenses package, Debian's common-licenses), and a package
 without one is still made. (build 138b) The packaged game reads a file in
 `mods/` beside it (or in the user's data folder) in place of its own, and
-writes its own out to `mods/originals/` on first start to copy from:
-docs/mods.md.
+writes its own out to `mods/originals/` on first start to copy from
+((build 218) the pictures only for `ps2 --originals`): docs/mods.md.
 `make audio_check_q` builds `ps2_headless_q` (always with Q) and checks its
 level.
 
@@ -1135,19 +1135,6 @@ working list of what comes next is NOTES_next_context.md's latest "Next".
   art moves to -- full-colour pictures the game reads, a description a
   thing, an optional HD set -- is proposed in docs/asset_format.md, for
   The owner's answers before any code.
-- **Baking the rectangles.** Portraits, battle art and the title screen
-  are stored as unique tiles plus a map only because the ROM
-  deduplicated repeats to fit VRAM, a budget that no longer applies.
-  They can assemble flat at extraction time -- the assembly is already
-  verified pixel-identical -- which would retire `winmap.[ch]` for those
-  and make a portrait a picture of Rolf rather than a contact sheet.
-  (The art dump, build 127, exports them flat; the game still reads the
-  tiles and maps.)
-- **Sprite mappings to an atlas.** `BuildSprites` reads each object's
-  mapping as a count byte then that many records of y offset, size, tile
-  and x offset, which is a frame atlas in 1989 vocabulary. Converting it
-  to an atlas PNG plus a frames JSON is a real translation rather than a
-  repackage, and it is where animation lives.
 - **Round-trip verification, the rest.** `make roundtrip` (build 130a)
   packs the cartridge's art (from the pictures, build 217), the flat
   pictures, palettes, block definitions, Tiled maps,
@@ -1169,6 +1156,14 @@ working list of what comes next is NOTES_next_context.md's latest "Next".
   179) COMPUTER PLAYS needs no Python anywhere); a Flatpak when wanted.
 
 Done since this list was written, and where:
+
+- Baking the rectangles, and the sprite mappings to an atlas, by the
+  native pictures (builds 142 to 214): a portrait, a battle's art and the
+  title are each a picture, and each sprite thing has a PNG a frame and a
+  description of its frames (docs/asset_format.md). What is left of the old
+  form only places them: a portrait's window map (`assets/winart/`,
+  winmap.[ch]) says which cells show it, and an object's pieces (npc_types.json,
+  battle.json) which slices of its frame.
 
 - The first start's pictures in one file (build 216), `assets/art.pack`:
   3 to 6 seconds where it had come to take 9 to 14. `ps2 --originals`

@@ -349,6 +349,27 @@ page; this file holds the decisions, what is proved and what is next.
   The private tree's commit compiled on glibc with no warning. Not run: the
   Japanese files and routes, dropping or choosing the image by hand, the
   Linux and macOS packages, GCC 16 on Linux.
+* (2026-12-25) Synced at the private tree's build 218, on the owner's word,
+  on the Windows desktop. What changes is `make dist`'s game, the one with
+  the files packed in, which this repository does not hand out: it writes all
+  but its pictures to `mods/originals/` on its first start, and the pictures
+  too for `ps2 --originals`. The rest is code nothing called, taken out. 19
+  files change, no extractor among them, so the files made and the list of
+  proved files are the same, and it needs no release of its own.
+  After the sync: `make all headless route_probe patches_check ps2_extract`
+  with no warning, patches_check 14 of 14; `./ps2_extract assets` on the raw
+  image, 8,162 of 8,162 as proved, and with `--pack` on the zipped image in
+  a copy of the files to commit, the same. `make routes` 166 of 175, the 9
+  Japanese routes failing (no Japanese cartridge on this machine); the 166's
+  791 files byte for byte the private tree's proof of build 218 but the two
+  pictures of `lang_switch_select`, as at 214. `picture_pack_check.py` PASS,
+  with `--image` PASS, and with `--dist` on the packed headless game PASS;
+  `mods_check.py` PASS (39 cases); `level_sheets_check.py` 24 routes,
+  0 differ, 27 of 27 sheets; `window_parts_check.py` 7 routes, 0 differ, 9
+  of 9 views. The leak check over the 19 files changed: the same findings as
+  their committed versions (docs/harness.md, docs/history.md). Not run: the
+  extraction checks (no extractor changed), the window, the packages, the
+  Japanese files and routes, macOS, GCC 16 on Linux.
 
 ## How the tree is made
 
@@ -584,8 +605,8 @@ Windows's does).
    passed it; since then (#14, #15, #16) its job was cancelled each time
    with no machine from GitHub, so those runs count as failed, and builds
    215 to 217 have not been compiled there.
-   The sync at build 217 changes nothing a player sees; it needs no release
-   of its own.
+   The syncs at builds 217 and 218 change nothing a player sees; they need
+   no release of their own.
    v0.3.0's (build 215) README.txt and release notes say "about a second"
    for a first start of 9 to 14 s; v0.3.1's say "a few seconds".
 

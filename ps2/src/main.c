@@ -550,8 +550,9 @@ int main(int argc, char **argv)
     assetfs_set_mods(mods);
 
     /* (build 216) `ps2 --originals`: the pictures out of assets/art.pack
-     * into the mods folder's originals/, as files to edit copies of, and
-     * no game (docs/mods.md). */
+     * -- (build 218) or, in a packed game, every file it carries -- into
+     * the mods folder's originals/, as files to edit copies of, and no
+     * game (docs/mods.md). */
     if (argc > 1 && strcmp(argv[1], "--originals") == 0) {
         if (!readable("assets/manifest.txt") && assetfs_pack_count() <= 0) {
             fprintf(stderr, "originals: the game's files are not made yet; "

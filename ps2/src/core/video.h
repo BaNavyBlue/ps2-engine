@@ -86,9 +86,8 @@ typedef struct {
      * cell's place -- the sheet has the flips and the lines already -- and
      * (builds 206-207) the index from the tile, the palette path the
      * reference (docs/asset_format.md, step 4). (build 208) The sheet
-     * alone: the index its entry map's, the tile not read -- `tile`, the
-     * block's word, is kept as the game's. 0: a cell of anything else (a
-     * window's, a picture's). */
+     * alone: the index its entry map's, the tile not read -- (build 218)
+     * nor set. 0: a cell of anything else (a window's, a picture's). */
     u8   from_block : 1;
     /* (build 197) The frame the cell shows, as a sprite's `art`: the
      * number + 1 of this frame's VideoCellArt (below) that names the

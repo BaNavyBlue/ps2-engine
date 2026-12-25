@@ -16,16 +16,22 @@ Every start says where the folder is and how many mods are in use
 packaged game writes:
 
     mods/README.txt          how to use the folder
-    mods/originals/...       every file the game carries under assets/,
-                             as it carries them: music/, palettes/,
-                             nametables/, winart/, levels/, data/, script/,
-                             tables/, tiles/ (938 files, about 5 MB)
+    mods/originals/...       the files the game carries under assets/ but
+                             its pictures, as it carries them: music/,
+                             palettes/, nametables/, winart/, levels/,
+                             data/, script/, lang/, tables/ (855 files)
     mods/originals/pack_id.txt
+
+(build 218) The pictures, `assets/art/`, are 7,334 files more, which took
+Windows most of that start's 5 to 6 seconds (0.6 without them). They are
+written when asked for: `ps2 --originals`, from a terminal, writes every
+file the game carries, the pictures to `mods/originals/art/`, and ends.
 
 The game never reads `originals/`. It writes it again only when the game
 itself changes (pack_id.txt, a hash of the program's pack, as COMPUTER
-PLAYS's harness folder has had since build 125), and it touches nothing
-else under `mods/`.
+PLAYS's harness folder has had since build 125) -- the pictures too then,
+where an earlier program's are there (218) -- and it touches nothing else
+under `mods/`.
 
 To change a file, copy it from `originals/` to the same place under
 `mods/` and edit the copy:
@@ -425,7 +431,8 @@ start (exit 1, the loader's message alone).
   for a picture's folder.
 * **home.c**: `home_mods` (the folder, by the saves' rule, the user-folder
   part now one function both use) and `home_write_originals` (with no
-  pack, README.txt alone).
+  pack, README.txt alone; (218) with one, all but the pictures).
+  `home_write_pictures` is `--originals`.
 * **main.c**: the folder set before the preload, in every build; after it
   the originals (or README) written, the folder and count said, each mod
   named.

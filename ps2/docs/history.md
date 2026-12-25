@@ -18350,3 +18350,58 @@ screens and the 24 portrait windows, name tiles the tree does not hold).
 Under src/ only the extractors change what they do; the game's change is a
 message (the ending's missing-asset line named a step that is gone) and
 comments. `make`, `make ps2_extract`.
+
+## Build 218: the packaged game's pictures written out only when asked for, and what the tiles left (2026-12-25)
+
+Two small things builds 208 and 216 had left on the list.
+
+**`make dist`'s first start.** The packaged game, every file linked in, has
+since build 138b written them out to `mods/originals/` on its first start,
+for a player to copy from. That was 938 files; with a picture a frame it had
+become 8,189, 7,334 of them pictures, and took 4.6 to 6.2 s here before the
+game began (a start after it, 0.3 s) -- build 216's trouble again, in the
+other game. Now the first start writes all but the pictures, 855 files, and
+takes 0.5 to 0.6 s (the headless game, three starts each, side by side; a new
+program's very first, 2.5 s). `ps2 --originals`, which in a game made from the
+player's cartridge writes the pictures out of `assets/art.pack`, writes the
+packaged game's too, with the rest, and ends. A later program still puts its
+own files in place of an earlier one's there: the pictures too when the
+folder has them, so nobody is left with an old game's to copy from. The mods
+folder's README.txt and the package's say how to get them.
+
+home.c: `write_packed` is the writing both ways share, `write_out` told
+whether the pictures go. Nothing else reads or writes there.
+
+`tools/picture_pack_check.py --dist EXE` (`make dist_headless` first) is new:
+the first start, the second, `--originals`, and a start after another
+program with its pictures there and without. 5 of 5; on 217's program the
+first and the fourth fail, as they should.
+
+**What the tiles left in the code.** A level's cells no longer carry the
+tile their block's word names (`block_cell`): since 208 nothing drew it, and
+the only thing that looks a cell up by its tile is a picture bound over a
+plane, which a level's cell never reaches. Gone, called by nothing:
+`winmap_draw`, whose cells named no picture and so had drawn nothing since
+214; `walk_frame_tiles`, a frame's place among a character's tiles;
+`art_levels_free`, `art_scenes_free` and `art_windows_free`; and
+`art_sprites_free` is art.c's own now, its loader the one caller.
+
+The third thing on that list stays as it is: level_anims.json's frames each
+name a file, and since build 217 that file is there, the frame's sheet of the
+level's blocks (`motavia_outside_0.png`), which the round trip and the art
+export read the names of.
+
+README's "Not done yet" had two items the native pictures finished, the
+baked rectangles and the sprite atlas; they are under what is done.
+
+**Proof**: b218 against b217 (9 jobs, PROOF_COLOUR=1): 175 PASS, 828 route
+files byte for byte, all 308 colour hashes, the attract WAV, the Dark Force
+trial and every other result the same, no build warning. 249 s. rom_left
+exit 0. The extractors are as they were, so their checks were not run.
+
+Linux: the server (GCC 13.3, `-Werror=implicit-function-declaration`):
+headless, route_probe and patches_check (14 of 14), no warning; the packaged
+game without its window started there twice and with `--originals`: 855
+files, none, 8,189. Not compiled: macOS; the window on Linux. `make dist`
+itself was not run: its package's README is a text changed, its game the one
+above with the window. `make`.

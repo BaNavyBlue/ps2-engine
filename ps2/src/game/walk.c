@@ -1163,17 +1163,6 @@ WalkResult walk_tick(Walk *w, const Input *in, bool blocked)
     return WALK_RUNNING;
 }
 
-int walk_frame_tiles(int frame)
-{
-    static const u8 TILES[12] = {
-        0x18, 0x20, 0x28,       /* up    */
-        0x00, 0x08, 0x10,       /* down  */
-        0x30, 0x38, 0x40,       /* left  */
-        0x30, 0x38, 0x40        /* right: the left frames, mirrored */
-    };
-    return TILES[frame % 12];
-}
-
 bool walk_frame_flipped(int frame)
 {
     return frame >= FACE_RIGHT;

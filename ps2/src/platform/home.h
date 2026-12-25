@@ -41,16 +41,20 @@ void home_mods(char *out, size_t n);
 /* (build 138b) A packed game's own files under assets/, written out to
  * `mods`/originals/ for copying from -- the game never reads them there --
  * with `mods`/README.txt, unless originals/pack_id.txt says they are this
- * program's already. (build 138c) A tree build, whose own files are its
- * assets/: README.txt alone, when it is missing. Nothing else under `mods`
- * is touched. */
+ * program's already. (build 218) Its pictures, assets/art/, are left to
+ * home_write_pictures -- 7,334 of the 8,189 files, seconds of the first
+ * start on Windows -- but written again too where an earlier program's are
+ * there. (build 138c) A tree build, whose own files are its assets/:
+ * README.txt alone, when it is missing. Nothing else under `mods` is
+ * touched. */
 void home_write_originals(const char *mods);
 
 /* (build 216) `ps2 --originals`: the pictures of a game whose first start
  * made them one file (assets/art.pack), written out to `mods`/originals/art/
  * for copying from, each as a file; the rest of its files are under assets/
- * already. Where the pictures are files too it says where, and writes
- * nothing. False when one cannot be written. */
+ * already. (build 218) A packed game's: every file it carries, the
+ * pictures with the rest. Where the pictures are files already it says
+ * where, and writes nothing. False when one cannot be written. */
 bool home_write_pictures(const char *mods);
 
 #endif /* PS2_HOME_H */

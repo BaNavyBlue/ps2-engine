@@ -71,26 +71,3 @@ bool winmap_load(WinMap *map, const char *path)
     return winmap_read(map, path)
         || (assetfs_mod_refused(path) && winmap_read(map, path));
 }
-
-void winmap_draw(Video *v, LayerId layer, const WinMap *map,
-                 int col, int row, int row_first, int row_last,
-                 int tile_base, int first_tile, u8 pal)
-{
-    if (row_last > map->height) {
-        row_last = map->height;
-    }
-
-    for (int y = row_first; y < row_last; y++) {
-        for (int x = 0; x < map->width; x++) {
-            Cell cell;
-            memset(&cell, 0, sizeof cell);
-
-            int index = map->cell[y * map->width + x] - tile_base;
-            cell.tile = (u16)(first_tile + index);
-            cell.pal  = pal & 3;
-            cell.prio = 0;
-
-            video_set_tile(v, layer, col + x, row + (y - row_first), cell);
-        }
-    }
-}
