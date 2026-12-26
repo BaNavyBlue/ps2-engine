@@ -655,12 +655,10 @@ static bool load_building_tables(void)
  * .bin: absent is not an error here (render_tyler leaves it blank). */
 static bool load_optional_nametable(Nametable *nt, const char *path)
 {
-    AssetReader fh;                 /* (build 125) the pack's or the disk's */
-    if (!asset_open(&fh, path)) {
+    if (!assetfs_exists(path)) {    /* (build 125) in the pack or on disk */
         memset(nt, 0, sizeof *nt);
         return false;
     }
-    asset_close(&fh);
     return nametable_load(nt, path);
 }
 

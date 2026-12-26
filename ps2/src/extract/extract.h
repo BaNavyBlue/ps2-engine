@@ -349,7 +349,13 @@ char *ex_data_digest(Extract *x, const char *path, const u8 *data,
  * says, line for line, and ends with its exit status (EX_MAKE_*). A
  * window runs it a step at a time: ex_make_begin, ex_make_step for each
  * step (stopping at a failure, unless keep_going), ex_make_finish,
- * ex_make_end; ex_make_assets runs it all. */
+ * ex_make_end; ex_make_assets runs it all.
+ *
+ * (build 219) With `out` they are made in OUT/assets, the log beside it, and
+ * GAME is only read: its tools/, and the files it ships with under assets/,
+ * which the preload list names with the made ones. The JAPANESE language is
+ * made in OUT from the game's own files, in whichever of the two they
+ * are. */
 enum {
     EX_MAKE_DONE    = 0,    /* made (and checked, where there is a list) */
     EX_MAKE_FAILED  = 1,    /* a step failed (the log says how) */
@@ -364,6 +370,9 @@ typedef struct {
                                     any order, as make_assets.py's FILE...
                                     (then its --ja and --retranslation) */
     int         nfiles;
+    const char *out;             /* (build 219) the folder they are made in
+                                    when it is not the game's (NULL or "":
+                                    the game's), made if need be */
     bool        keep_going;
     /* (build 216) The pictures step's files, assets/art/, in one:
      * assets/art.pack (docs/first_start.md, "The pictures in one file"), as

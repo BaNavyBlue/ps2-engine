@@ -27,9 +27,8 @@
 
 /* The game thread and SDL's audio thread touch this struct at the same
  * time, so register writes cross as commands through a single-producer,
- * single-consumer ring rather than being applied in place. Without this
- * the beeps are a data race: they mostly work and occasionally glitch or
- * tear a period value.
+ * single-consumer ring rather than being applied in place, which would be
+ * a data race: mostly working, now and then a glitch.
  *
  * Starting a song is a burst: SilenceAll, then 26 registers per
  * instrument for every channel, then key-ons -- around 200 writes in one
@@ -37,9 +36,9 @@
 #define AUDIO_QUEUE 4096
 
 typedef enum {
-    CMD_PSG_TONE = 0,    /* channel, period, atten */
-    CMD_PSG_NOISE,       /* period (as ctrl), atten */
-    CMD_PSG_RAW,         /* value: a byte in the chip's latch/data format */
+    CMD_PSG_RAW = 2,     /* value: a byte in the chip's latch/data format;
+                          * (build 219) the numbers from 2 as they were:
+                          * audio_write_hash counts them in */
     CMD_FM,              /* part, reg, value */
     CMD_DAC,             /* value: the drum byte, no player yet */
     CMD_SYNTH,           /* (build 110) value: the backend to switch to */
@@ -55,7 +54,7 @@ typedef enum {
 
 typedef struct {
     u8  kind;
-    u8  channel;     /* PSG: 0-2 tone, 3 noise. FM: the port, 0 or 1 */
+    u8  channel;     /* FM: the port, 0 or 1 */
     u8  reg;
     u8  value;
     u16 period;
@@ -297,10 +296,5 @@ bool audio_track_ended(const Audio *a);
 
 /* `move.b #0, (track_timer).w`, from the game thread. */
 void audio_track_timer_clear(Audio *a);
-
-/* Called from the game thread. Queues a register change; the audio
- * thread applies it at the start of its next render. */
-void audio_beep(Audio *a, double hz, u8 atten);
-void audio_silence_beep(Audio *a);
 
 #endif /* PS2_AUDIO_H */

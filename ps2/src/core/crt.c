@@ -678,13 +678,6 @@ void crt_render(const CrtPlan *p, const CrtSource *src, int x0, int y0,
 
 /* ---- (build 107) the chain as tables, for the GPU ---- */
 
-double crt_level_linear(int level)
-{
-    double lin[3];
-    crt_cram_linear(cram_make((u8)level, (u8)level, (u8)level), lin);
-    return lin[0];
-}
-
 void crt_tables_free(CrtTables *t)
 {
     free(t->beam);

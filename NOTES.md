@@ -370,6 +370,36 @@ page; this file holds the decisions, what is proved and what is next.
   their committed versions (docs/harness.md, docs/history.md). Not run: the
   extraction checks (no extractor changed), the window, the packages, the
   Japanese files and routes, macOS, GCC 16 on Linux.
+* (2026-12-25, later) Synced at the private tree's build 219, on the owner's
+  word, on the Windows desktop. A player sees this one: where the game's own
+  folder cannot be written (installed for every user, a read-only disk), the
+  first start failed; it makes its files in the player's data folder now,
+  `made/ID` beside the saves, ID a hash of `tools/assets.sha256`, and the
+  window says where (docs/first_start.md, "A game folder that cannot be
+  written"). A game whose folder can be written does as it did. The rest is
+  functions nothing called, taken out. 31 files change and
+  `tools/made_folder_check.py` is new; the list of proved files is the same.
+  README.md and the package's README.txt say where the files go.
+  After the sync: `make all headless route_probe patches_check ps2_extract
+  dist_headless` from clean with no warning, patches_check 14 of 14;
+  `./ps2_extract assets` on the raw image, 8,162 of 8,162 as proved, and with
+  `--pack` on the zipped image in a copy of the files to commit, the same.
+  `make routes` 166 of 175, the 9 Japanese routes failing (no Japanese
+  cartridge on this machine); the 166's 791 files byte for byte the private
+  tree's proof of build 219 but the two pictures of `lang_switch_select`, as
+  at 214. `made_folder_check.py` PASS (10 cases), with `--image` PASS (5);
+  `extract_c_check.py` and `make_assets_c_check.py` (the image alone) PASS;
+  `picture_pack_check.py` PASS, with `--image` PASS, with `--dist` PASS;
+  `mods_check.py` PASS (39 cases); `level_sheets_check.py` 24 routes, 0
+  differ, 27 of 27 sheets; `window_parts_check.py` 7 routes, 0 differ, 9 of
+  9 views. The leak check over the 32 files: the same findings as their
+  committed versions (docs/harness.md, docs/history.md, src/game/game.c).
+  The window, from a copy of these files in a folder nobody may write (an
+  access rule), over remote desktop: it names the folder; given the zipped
+  image on its command line it made all 8,162 files there and played on to
+  the SEGA screen, with nothing written in the game's folder. Not run: a
+  copy under Program Files itself, the packages, the Japanese files and
+  routes, GCC 16 on Linux.
 
 ## How the tree is made
 
@@ -602,11 +632,12 @@ Windows's does).
    been timed from the package. The Linux package was unpacked and its files
    compared with the tag's, not run.
    macOS: the runs of the syncs at builds 204, 207 and 214 (#11, #12, #13)
-   passed it; since then (#14, #15, #16) its job was cancelled each time
-   with no machine from GitHub, so those runs count as failed, and builds
-   215 to 217 have not been compiled there.
-   The syncs at builds 217 and 218 change nothing a player sees; they need
-   no release of their own.
+   passed it; in #14, #15, #16 and #18 its job was cancelled with no machine
+   from GitHub, so those runs count as failed. The tag's run (#17, build 216)
+   and #19 (the sync at build 218, 2026-12-25) passed it.
+   The syncs at builds 217 and 218 change nothing a player sees. The one at
+   219 does (a game folder that cannot be written), and players have it only
+   with a new release: the owner's to say, offered 2026-12-25.
    v0.3.0's (build 215) README.txt and release notes say "about a second"
    for a first start of 9 to 14 s; v0.3.1's say "a few seconds".
 

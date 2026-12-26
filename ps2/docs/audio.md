@@ -337,8 +337,7 @@ the FM, effects included, from the PSG.
 **The PSG plays nothing.** No track is a PSG track (docs above). The chip
 gets the four silencing writes at every song start and stop (SilencePSG),
 and the noise flag's write with its register-select bits masked off (the
-`andi.b`, kept); the placeholder beeps (`audio_beep`) have no callers. A
-note sink has nothing to take from it.
+`andi.b`, kept). A note sink has nothing to take from it.
 
 **A note, register by register,** per FM voice:
 

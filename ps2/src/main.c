@@ -549,12 +549,22 @@ int main(int argc, char **argv)
     home_mods(mods, sizeof mods);
     assetfs_set_mods(mods);
 
+    /* (build 219) Where the files made at the first start are: the game's
+     * own folder, or the user's when that cannot be written. */
+    if (assetfs_pack_count() <= 0) {
+        assetfs_set_made(home_files());
+    }
+    char manifest[1200];
+    bool made = assetfs_pack_count() > 0
+             || assetfs_where("assets/manifest.txt", manifest,
+                              sizeof manifest);
+
     /* (build 216) `ps2 --originals`: the pictures out of assets/art.pack
      * -- (build 218) or, in a packed game, every file it carries -- into
      * the mods folder's originals/, as files to edit copies of, and no
      * game (docs/mods.md). */
     if (argc > 1 && strcmp(argv[1], "--originals") == 0) {
-        if (!readable("assets/manifest.txt") && assetfs_pack_count() <= 0) {
+        if (!made) {
             fprintf(stderr, "originals: the game's files are not made yet; "
                             "start the game with your cartridge first\n");
             return 1;
@@ -566,7 +576,7 @@ int main(int argc, char **argv)
      * here and none packed in, so they are made now, from the player's own
      * cartridge -- an image named on the command line (dropped onto the
      * program), or one the platform's window asks for. */
-    if (!readable("assets/manifest.txt") && assetfs_pack_count() <= 0) {
+    if (!made) {
         if (!platform_make_assets(argc - 1, argv + 1)) {
             return 1;
         }

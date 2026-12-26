@@ -1,6 +1,5 @@
 #include "ui.h"
 
-#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -77,72 +76,5 @@ void ui_text(Video *v, LayerId layer, int col, int row, u8 pal,
             continue;
         }
         video_set_tile(v, layer, col + i, row, glyph_cell(text[i], pal));
-    }
-}
-
-void ui_textf(Video *v, LayerId layer, int col, int row, u8 pal,
-              const char *fmt, ...)
-{
-    char buf[128];
-    va_list ap;
-
-    va_start(ap, fmt);
-    vsnprintf(buf, sizeof buf, fmt, ap);
-    va_end(ap);
-
-    ui_text(v, layer, col, row, pal, buf);
-}
-
-void ui_window(Video *v, LayerId layer, const Window *win)
-{
-    /* The game's own frame tiles, $B8..$BF around $26 fill. */
-    for (int y = 0; y < win->h; y++) {
-        bool top    = (y == 0);
-        bool bottom = (y == win->h - 1);
-
-        for (int x = 0; x < win->w; x++) {
-            bool left  = (x == 0);
-            bool right = (x == win->w - 1);
-            int  tile  = TILE_WIN_FILL;
-
-            if (top && left) {
-                tile = TILE_WIN_TL;
-            } else if (top && right) {
-                tile = TILE_WIN_TR;
-            } else if (bottom && left) {
-                tile = TILE_WIN_BL;
-            } else if (bottom && right) {
-                tile = TILE_WIN_BR;
-            } else if (top) {
-                tile = TILE_WIN_TOP;
-            } else if (bottom) {
-                tile = TILE_WIN_BOTTOM;
-            } else if (left) {
-                tile = TILE_WIN_LEFT;
-            } else if (right) {
-                tile = TILE_WIN_RIGHT;
-            }
-
-            video_set_tile(v, layer, win->col + x, win->row + y,
-                           raw_cell(tile, win->pal));
-        }
-    }
-}
-
-void ui_menu(Video *v, LayerId layer, const Window *win,
-             const char *const *items, int count, int selected)
-{
-    ui_window(v, layer, win);
-
-    for (int i = 0; i < count && i < win->h - 2; i++) {
-        int row = win->row + 1 + i;
-
-        if (i == selected) {
-            video_set_tile(v, layer, win->col + 1, row,
-                           raw_cell(TILE_CURSOR_L, win->pal));
-            video_set_tile(v, layer, win->col + 2, row,
-                           raw_cell(TILE_CURSOR_R, win->pal));
-        }
-        ui_text(v, layer, win->col + 3, row, win->pal, items[i]);
     }
 }

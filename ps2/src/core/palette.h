@@ -17,10 +17,6 @@ typedef struct {
 } Rgb8;
 
 typedef struct {
-    float r, g, b;
-} RgbLinear;
-
-typedef struct {
     Cram entry[PAL_TOTAL];
 } Palette;
 
@@ -33,10 +29,9 @@ Cram cram_make(u8 r, u8 g, u8 b);
  * channel. Used when a palette comes back from an indexed PNG. */
 Cram cram_from_rgb8(u8 r, u8 g, u8 b);
 
-/* Measured VA4 DAC output, not a linear ramp. cram_to_linear is what the
- * CRT chain consumes; cram_to_rgb8 is for tools and previews. */
-Rgb8      cram_to_rgb8(Cram c);
-RgbLinear cram_to_linear(Cram c);
+/* Measured VA4 DAC output, not a linear ramp. (The CRT chain's light is
+ * crt.h's crt_cram_linear.) */
+Rgb8 cram_to_rgb8(Cram c);
 
 /* (build 141) The DAC ladder as the scale the colour path's fades step on
  * (video.c, docs/palette_effects.md section 2): a channel's 8-bit value as

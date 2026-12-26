@@ -149,7 +149,6 @@ display pixels of one output size (fullscreen: the display's).
    3-bit levels go through the measured DAC ladder (`palette.c`: 0, 52, 87,
    116, 144, 172, 206, 255 of 255 -- the VA4's output volts) and the set's
    gamma, 2.4 (BT.1886 with a black of zero): the gun's drive, linear, 0..1.
-   Not `cram_to_linear`, which takes the ladder for sRGB-encoded.
 2. **The picture's place.** k is the whole multiple of 224 lines that fits;
    the picture is 224 k rows and 320 x the pixel aspect x k columns (TV:
    32:35, 1170 at 1080p), centred. The beam spreads the 320 pixels over

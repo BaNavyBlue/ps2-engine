@@ -3,7 +3,6 @@
 #include "json.h"
 #include "png.h"
 
-#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -92,22 +91,6 @@ u8 level_colour(float level)
     float v = (float)DAC_LADDER[k]
             + f * (float)(DAC_LADDER[k + 1] - DAC_LADDER[k]);
     return (u8)(v + 0.5f);
-}
-
-static float srgb_to_linear(u8 v)
-{
-    float f = (float)v / 255.0f;
-    return (f <= 0.04045f) ? (f / 12.92f) : powf((f + 0.055f) / 1.055f, 2.4f);
-}
-
-RgbLinear cram_to_linear(Cram c)
-{
-    Rgb8 s = cram_to_rgb8(c);
-    RgbLinear out;
-    out.r = srgb_to_linear(s.r);
-    out.g = srgb_to_linear(s.g);
-    out.b = srgb_to_linear(s.b);
-    return out;
 }
 
 void palette_clear(Palette *p)

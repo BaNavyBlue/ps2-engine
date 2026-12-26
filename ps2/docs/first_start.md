@@ -219,6 +219,54 @@ starts each, the machine busier in some than in others):
 (build 217) 795 files: the 128 tile sheets and block pictures that nothing
 read are not made any more, and the first start has 19 steps to its 21.
 
+## A game folder that cannot be written (build 219)
+
+Until 219 a game in a folder its player cannot write -- installed for the
+whole machine, or on a read-only disk -- could not make its files: the
+first step failed on `make_assets.log`. Its saves and mods have gone to the
+player's own data folder since builds 123 and 138b; the files do now too.
+
+`home_files` (src/platform/home.c) says where, once, at the start:
+
+- `PS2_FILES`, when it is set;
+- the game's own folder, when a file can be made there and in its
+  `assets/`: nothing changes for such a game;
+- else `made/ID` in the player's data folder, beside the saves
+  (`%LOCALAPPDATA%\PhantasyStarII\made\ID` on Windows;
+  `$XDG_DATA_HOME`, or `~/.local/share`, then `phantasy-star-ii/made/ID`;
+  on the Mac `~/Library/Application Support/PhantasyStarII/made/ID`). The
+  game says so on stderr (`files: ... (the game's own folder cannot be
+  written)`), and the first start's window names the folder.
+
+ID is a hash of the list the files are held to, `tools/assets.sha256`, or
+of `tools/rom_map.json` where there is no list. So a later version whose
+files are others finds none and asks for the image again, where it would
+have played on with the older version's; one whose files are the same finds
+them; and two versions installed side by side keep a folder each. A folder
+under `made/` that no installed game uses can be deleted, as can the one in
+use: the game then asks again.
+
+A file under `assets/` is read from that folder when it is there, else from
+the game's own (`assetfs_set_made`, src/core/assetfs.c), which holds the
+ones the game ships with: the RETRANSLATED text, the list of languages, Q's
+patches. Every reader goes by it, a mod still first. A game that is whole
+already and cannot be written plays from its own folder and makes nothing;
+JAPANESE, added to it, is made in `made/ID` from the game's own script.
+
+The extractor takes the folder as `ExMakeArgs.out`, and from the command
+line as `ps2_extract assets IMAGE --out DIR`: `assets/` and
+`make_assets.log` are DIR's, the game's folder is only read, and the preload
+list and the check against the proved files take in both.
+tools/make_assets.py has no such option; the two are held together in one
+folder, as before.
+
+`python3 tools/made_folder_check.py` holds a game whose folder is locked to
+one that is not (docs/harness.md, "(build 219)").
+
+On Windows the data folder's name is read as the saves' is (`getenv`): a
+user name with letters outside the system's code page is a limit the two
+share.
+
 ## Headless
 
 `ps2_headless` has no window: `platform_make_assets` prints how to make
@@ -226,7 +274,8 @@ the files (`make ps2_extract && ./ps2_extract assets IMAGE`, or the game,
 `ps2`, which asks for it; `python3 tools/make_assets.py IMAGE` until 192)
 and the game exits 1; `platform_add_language` prints how to add the
 language (`./ps2_extract assets JP_IMAGE RETRANSLATION`) and the game goes
-on in the one it had. tools/lang_check.py checks the latter (its sixth
+on in the one it had; (build 219) both with the `--out DIR` that a folder
+which cannot be written needs. tools/lang_check.py checks the latter (its sixth
 part).
 
 ## How it was tried (build 186, the Windows desktop)
@@ -435,7 +484,3 @@ against (as the C player and the Python one both stay, build 180a). Every
 step has its twin now (build 190), the Japanese importer (191) and
 make_assets.py (192), and (193) the game runs them itself in its
 first-start window: making the files needs nothing but the game.
-
-## Later
-- A game folder that cannot be written (an installed copy): the files in
-  the user's data folder, as the saves already go (home.c).

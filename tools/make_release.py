@@ -51,7 +51,9 @@ it starts, from your own cartridge image. Nothing is downloaded or sent.
    The first time, it asks for the image: drop the file onto its window,
    or press Enter and choose it. It checks the image, makes the game's
    files under ps2/assets/ from it and checks every one -- a few seconds --
-   and the game starts. Nothing else needs installing.
+   and the game starts. Nothing else needs installing. Where the game's
+   folder cannot be written, the files go in your user folder, and the
+   window says where.
 
    From a terminal, give the image on the command line: {cli_step}
 

@@ -141,11 +141,59 @@ static void pack_open(void)
 }
 
 static bool read_file(const char *path, u8 **data, size_t *size);
+static bool read_own(const char *path, u8 **data, size_t *size);
+static Entry *store(const char *path);
 
 /* (build 138b) "assets/" -- the part of a pack path the mods folder
  * stands for. */
 #define MODS_ROOT     "assets/"
 #define MODS_ROOT_LEN 7
+
+/* (build 219) The folder the first start's files are in when it is not the
+ * game's own (assetfs_set_made); "" when it is. */
+#define MADE_DIR_MAX 1024
+
+static char g_made_dir[MADE_DIR_MAX];
+
+void assetfs_set_made(const char *dir)
+{
+    snprintf(g_made_dir, sizeof g_made_dir, "%s", (dir != NULL) ? dir : "");
+}
+
+const char *assetfs_made(void)
+{
+    return g_made_dir;
+}
+
+static bool there(const char *path)
+{
+    FILE *fh = fopen(path, "rb");
+    if (fh == NULL) {
+        return false;
+    }
+    fclose(fh);
+    return true;
+}
+
+/* `path` in the made folder, into `out`: whether it is there. */
+static bool in_made(const char *path, char *out, size_t n)
+{
+    if (g_made_dir[0] == '\0'
+        || strncmp(path, MODS_ROOT, MODS_ROOT_LEN) != 0) {
+        return false;
+    }
+    snprintf(out, n, "%s/%s", g_made_dir, path);
+    return there(out);
+}
+
+bool assetfs_where(const char *path, char *out, size_t n)
+{
+    if (in_made(path, out, n)) {
+        return true;
+    }
+    snprintf(out, n, "%s", path);
+    return there(path);
+}
 
 void assetfs_set_mods(const char *dir)
 {
@@ -268,7 +316,7 @@ static void pictures_open(void)
     g_pictures_read = true;
     u8    *bytes = NULL;
     size_t size  = 0;
-    if (!read_file(ASSETFS_PICTURES, &bytes, &size)) {
+    if (!read_own(ASSETFS_PICTURES, &bytes, &size)) {
         return;
     }
     if (!packfile_open(&g_pictures, bytes, size)) {
@@ -279,9 +327,11 @@ static void pictures_open(void)
     }
     if ((u32)g_pictures.count != g_pictures.said) {
         fprintf(stderr, "assetfs: " ASSETFS_PICTURES " is cut short: %d of "
-                        "its %u files are there (delete assets/manifest.txt "
-                        "and start the game to make them again)\n",
-                g_pictures.count, (unsigned)g_pictures.said);
+                        "its %u files are there (delete %s%sassets/"
+                        "manifest.txt and start the game to make them "
+                        "again)\n",
+                g_pictures.count, (unsigned)g_pictures.said, g_made_dir,
+                (g_made_dir[0] != '\0') ? "/" : "");
     }
 }
 
@@ -307,13 +357,31 @@ const u8 *assetfs_pack_find(const char *path, size_t *size)
         return m->data;
     }
     const PackEntry *pe = pack_entry_for(path);
-    if (pe == NULL) {
+    if (pe != NULL) {
+        if (size != NULL) {
+            *size = pe->size;
+        }
+        return pe->data;
+    }
+    /* (build 219) A file of the made folder's, which the reader asking
+     * would not find where it looks next: held as the preloaded ones are.
+     * As a rule it is one of them, and then the table is only read here:
+     * COMPUTER PLAYS asks from a thread of its own. */
+    if (g_made_dir[0] == '\0') {
+        return NULL;
+    }
+    const Entry *e = find_slot(path);
+    if (e == NULL || e->path == NULL) {
+        char made[MADE_DIR_MAX + 512];
+        e = in_made(path, made, sizeof made) ? store(path) : NULL;
+    }
+    if (e == NULL) {
         return NULL;
     }
     if (size != NULL) {
-        *size = pe->size;
+        *size = e->size;
     }
-    return pe->data;
+    return e->data;
 }
 
 static bool entry_of(const PackFile *p, int i, const char **path,
@@ -386,6 +454,14 @@ static bool read_file(const char *path, u8 **data, size_t *size)
     return true;
 }
 
+/* (build 219) The game's own file at `path`: the made folder's, else the
+ * game's. */
+static bool read_own(const char *path, u8 **data, size_t *size)
+{
+    char at[MADE_DIR_MAX + 512];
+    return read_file(in_made(path, at, sizeof at) ? at : path, data, size);
+}
+
 static Entry *store(const char *path)
 {
     Entry *e = slots_room() ? find_slot(path) : NULL;
@@ -408,7 +484,7 @@ static Entry *store(const char *path)
     } else if (pe != NULL) {                /* (build 216) a picture */
         data = (u8 *)pe->data;
         size = pe->size;
-    } else if (read_file(path, &data, &size)) {
+    } else if (read_own(path, &data, &size)) {
         read = true;
     } else {
         return NULL;
@@ -462,7 +538,7 @@ static void set_aside(Mod *m)
         if (pe != NULL) {
             own  = (u8 *)pe->data;
             size = pe->size;
-        } else if (!read_file(m->path, &own, &size)) {
+        } else if (!read_own(m->path, &own, &size)) {
             own  = NULL;
             size = 0;
         }
@@ -521,54 +597,6 @@ int assetfs_mods_refused_under(const char *folder)
     return dropped;
 }
 
-u8 *assetfs_read_whole(const char *path, size_t *size, bool *owned)
-{
-    const u8 *packed = assetfs_pack_find(path, size);
-    if (packed != NULL) {
-        *owned = false;
-        return (u8 *)packed;
-    }
-    u8 *data = NULL;
-    if (!read_file(path, &data, size)) {
-        return NULL;
-    }
-    *owned = true;
-    return data;
-}
-
-bool asset_open(AssetReader *r, const char *path)
-{
-    size_t size = 0;
-    r->p    = assetfs_pack_find(path, &size);
-    r->left = size;
-    r->fh   = NULL;
-    if (r->p != NULL) {
-        return true;
-    }
-    r->fh = fopen(path, "rb");
-    return r->fh != NULL;
-}
-
-size_t asset_read(AssetReader *r, void *dst, size_t n)
-{
-    if (r->fh != NULL) {
-        return fread(dst, 1, n, r->fh);
-    }
-    size_t k = (n < r->left) ? n : r->left;
-    memcpy(dst, r->p, k);
-    r->p    += k;
-    r->left -= k;
-    return k;
-}
-
-void asset_close(AssetReader *r)
-{
-    if (r->fh != NULL) {
-        fclose(r->fh);
-        r->fh = NULL;
-    }
-}
-
 bool assetfs_preload(const char *manifest_path)
 {
     u8    *text = NULL;
@@ -591,7 +619,7 @@ bool assetfs_preload(const char *manifest_path)
         g_pictures_read = false;
     }
 
-    if (!read_file(manifest_path, &text, &size)) {
+    if (!read_own(manifest_path, &text, &size)) {
         fprintf(stderr, "assetfs: no %s; assets will be read from disk as "
                         "they are first used (run `make manifest`)\n",
                 manifest_path);
@@ -651,12 +679,7 @@ bool assetfs_exists(const char *path)
     if (assetfs_pack_find(path, NULL) != NULL) {
         return true;
     }
-    FILE *fh = fopen(path, "rb");
-    if (fh == NULL) {
-        return false;
-    }
-    fclose(fh);
-    return true;
+    return there(path);
 }
 
 char *assetfs_copy_text(const char *path)

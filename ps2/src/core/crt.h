@@ -321,10 +321,6 @@ typedef struct {
     CrtEncodeParams enc;        /* (build 108) the across pass's encode      */
 } CrtTables;
 
-/* A gun's drive at DAC level 0..7: the ladder and CRT_GAMMA, as
- * crt_cram_linear gives it. */
-double crt_level_linear(int level);
-
 /* The tables for a resolved plan. False (nothing allocated) if the plan's
  * footprint needs more than CRT_ACROSS_TAPS columns, which no k >= 1 does. */
 bool crt_tables_build(const CrtPlan *p, CrtTables *t);

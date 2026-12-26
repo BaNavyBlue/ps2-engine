@@ -38,6 +38,19 @@ void home_saves(char *out, size_t n);
  * ~/.local/share, then phantasy-star-ii/mods). Not made here. */
 void home_mods(char *out, size_t n);
 
+/* (build 219) The folder the files the game makes at its first start go in
+ * and are read from (assetfs_set_made; docs/first_start.md, "A game folder
+ * that cannot be written"): PS2_FILES when set; else "", the game's own
+ * folder, when that can be written; else one in the user's own data folder
+ * (Windows: %LOCALAPPDATA%\PhantasyStarII\made\ID; elsewhere
+ * $XDG_DATA_HOME, or ~/.local/share, then phantasy-star-ii/made/ID). ID is
+ * a hash of the list the files are held to (tools/assets.sha256; the map
+ * they are made by, tools/rom_map.json, where there is no list), so a later
+ * game whose files are others makes its own, and two games installed side by
+ * side each keep theirs. Not made here; found out once, and said. For a game
+ * with no files packed in, after home_enter. */
+const char *home_files(void);
+
 /* (build 138b) A packed game's own files under assets/, written out to
  * `mods`/originals/ for copying from -- the game never reads them there --
  * with `mods`/README.txt, unless originals/pack_id.txt says they are this

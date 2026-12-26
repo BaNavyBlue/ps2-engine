@@ -25,7 +25,8 @@ downloaded or sent anywhere.
    for the image: drop the file onto its window, or press Enter and choose
    it. It makes the game's files (a few seconds), checks each one, and the
    game starts. Nothing else needs installing: the game makes them itself,
-   in C.
+   in C. They go beside the game, or in your user folder, with the saves,
+   where the game's folder cannot be written (it says where).
 
 From a terminal, give the image on the command line: `ps2\ps2.exe
 path\to\image.bin` or `./ps2/ps2 /path/to/image.bin` (on Windows, dropping

@@ -4,7 +4,6 @@
 #include "ps2_types.h"
 
 #include <stddef.h>
-#include <stdio.h>
 
 /* Every asset file, held in RAM.
  *
@@ -117,26 +116,23 @@ int  assetfs_pictures_count(void);
 bool assetfs_pictures_entry(int i, const char **path, const u8 **data,
                             size_t *size);
 
+/* (build 219) The folder the files the first start makes are in, when it is
+ * not the game's own (home.h's home_files: the game's cannot be written).
+ * A file under assets/ is then read from `dir`/assets/... where it is
+ * there, else from the game's own folder, which holds the ones the game
+ * ships with. Everything that reads a file goes by it, assetfs_pack_find
+ * too, which gives such a file as it gives a pack's. "" or NULL: none, the
+ * files are the game's folder's. Set before the first read. */
+void        assetfs_set_made(const char *dir);
+const char *assetfs_made(void);         /* "" for none */
+
+/* (build 219) Where the game's own file at `path` is on the disk, into
+ * `out`: in the made folder when it is there, else `path` itself. False
+ * when it is in neither (`out` is then `path`). No mod, no pack. */
+bool assetfs_where(const char *path, char *out, size_t n);
+
 /* A hash of the whole pack, 0 with none: whether files written out from
  * it are this program's. */
 u32  assetfs_pack_id(void);
-
-/* A file's bytes whole, for a loader that decodes them itself: the pack's
- * when it has the file (*owned false), else read from disk now, not kept
- * and not reported (*owned true: the caller frees it). NULL if neither. */
-u8  *assetfs_read_whole(const char *path, size_t *size, bool *owned);
-
-/* (build 125) A file read a piece at a time, as fopen and fread do, from
- * the pack when it has the file and from disk when not: for the loaders
- * that decode as they read (tables, nametables, window maps). */
-typedef struct {
-    FILE     *fh;
-    const u8 *p;
-    size_t    left;
-} AssetReader;
-
-bool   asset_open(AssetReader *r, const char *path);
-size_t asset_read(AssetReader *r, void *dst, size_t n);
-void   asset_close(AssetReader *r);
 
 #endif /* PS2_ASSETFS_H */

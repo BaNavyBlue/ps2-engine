@@ -31,6 +31,7 @@ SINGLE = ("routes_pass.txt", "crt_check.txt", "crt_sim_check.txt",
           "colour_check.txt",   # (142a) PROOF_COLOUR=1's verdict
           "mods_check.txt",     # (157d) refused mods set aside
           "picture_pack.txt",   # (216) the pictures in one file
+          "made_folder.txt",    # (219) the files in the player's folder
           "sprite_things.txt",  # (200) PROOF_COLOUR=1's sprite things
           "level_sheets.txt",   # (207) PROOF_COLOUR=1's level sheets
           "window_parts.txt")   # (212) PROOF_COLOUR=1's windows' parts

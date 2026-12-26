@@ -16,9 +16,11 @@
 #include <windows.h>
 #include <direct.h>
 #define make_one_dir(path) _mkdir(path)
+#define process_id()       ((unsigned long)GetCurrentProcessId())
 #else
 #include <unistd.h>
 #define make_one_dir(path) mkdir(path, 0755)
+#define process_id()       ((unsigned long)getpid())
 #endif
 #ifdef __APPLE__
 #include <limits.h>
@@ -27,6 +29,7 @@
 
 #define SAVES_HERE  "saves"
 #define MODS_HERE   "mods"
+#define MADE_THERE  "made"              /* (build 219) in the user's folder */
 #define PROBE_NAME  ".ps2_write_test"
 
 /* (build 193) The folder home_enter left for the game's own, in UTF-8;
@@ -67,11 +70,14 @@ static void make_dirs(const char *path)
     make_one_dir(buf);
 }
 
-/* Whether a file can be made in `dir`: one made and removed. */
+/* Whether a file can be made in `dir`: one made and removed. (build 219)
+ * Named for the process: of two games started at once, one could find the
+ * other's half removed, and take the folder for one it cannot write. */
 static bool can_write(const char *dir)
 {
     char probe[1024];
-    snprintf(probe, sizeof probe, "%s/%s", dir, PROBE_NAME);
+    snprintf(probe, sizeof probe, "%s/%s_%lu", dir, PROBE_NAME,
+             process_id());
     FILE *f = fopen(probe, "wb");
     if (f == NULL) {
         return false;
@@ -233,6 +239,57 @@ void home_mods(char *out, size_t n)
     user_folder(out, n, MODS_HERE);
 }
 
+/* (build 219) FNV-1a, 64 bits, of the file's bytes into `out` as 16 hex
+ * digits; false when it cannot be read. */
+static bool file_hash(const char *path, char out[17])
+{
+    FILE *f = fopen(path, "rb");
+    if (f == NULL) {
+        return false;
+    }
+    unsigned long long h = 14695981039346656037ull;
+    unsigned char      buf[4096];
+    size_t             k;
+    while ((k = fread(buf, 1, sizeof buf, f)) > 0) {
+        for (size_t i = 0; i < k; i++) {
+            h = (h ^ buf[i]) * 1099511628211ull;
+        }
+    }
+    fclose(f);
+    snprintf(out, 17, "%016llx", h & 0xFFFFFFFFFFFFFFFFull);
+    return true;
+}
+
+const char *home_files(void)
+{
+    static char where[700];
+    static bool known;
+    if (known) {
+        return where;
+    }
+    known = true;
+    const char *forced = getenv("PS2_FILES");
+    if (forced != NULL && forced[0] != '\0') {
+        snprintf(where, sizeof where, "%s", forced);
+        fprintf(stderr, "files: %s (PS2_FILES)\n", where);
+        return where;
+    }
+    if (can_write(".") && (!is_dir("assets") || can_write("assets"))) {
+        return where;
+    }
+    char id[17];
+    if (!file_hash("tools/assets.sha256", id)
+        && !file_hash("tools/rom_map.json", id)) {
+        return where;                   /* nothing to make them by either */
+    }
+    char leaf[32];
+    snprintf(leaf, sizeof leaf, MADE_THERE "/%s", id);
+    user_folder(where, sizeof where, leaf);
+    fprintf(stderr, "files: %s (the game's own folder cannot be written)\n",
+            where);
+    return where;
+}
+
 /* Every folder above the file `path`, made. */
 static void make_parents(const char *path)
 {
@@ -268,7 +325,9 @@ static const char MODS_README[] =
     "originals/ beside this file (the game as one program: it writes them\n"
     "there on its first start, and again when the game itself changes) or,\n"
     "for a game built from its source tree or made from your cartridge, in\n"
-    "assets/ beside the game. The game never reads them from originals/.\n"
+    "assets/ beside the game -- or in your own data folder, beside this one,\n"
+    "under made/, when the game's folder cannot be written. The game never\n"
+    "reads them from originals/.\n"
     "\n"
     "Its pictures are thousands of small files, so they are not written until\n"
     "you ask for them: neither the game as one program nor one made from your\n"
@@ -371,8 +430,10 @@ bool home_write_pictures(const char *mods)
     }
     int count = assetfs_pictures_count();
     if (count == 0) {
+        const char *made = assetfs_made();
         fprintf(stderr, "originals: this game's pictures are files already, "
-                        "in assets/art\n");
+                        "in %s%sassets/art\n", made,
+                (made[0] != '\0') ? "/" : "");
         return true;
     }
     int written = write_out(mods, count, assetfs_pictures_entry, true);

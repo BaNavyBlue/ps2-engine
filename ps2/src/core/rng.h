@@ -27,7 +27,4 @@ u16 rng_next(Rng *r);
  * it reads the high word. */
 u32 rng_next32(Rng *r);
 
-/* Convenience wrapper: uniform value in [0, bound). */
-u16 rng_below(Rng *r, u16 bound);
-
 #endif /* PS2_RNG_H */

@@ -42,11 +42,3 @@ u32 rng_next32(Rng *r)
     u16 mix = rng_next(r);
     return (before & 0xFFFF0000u) | mix;
 }
-
-u16 rng_below(Rng *r, u16 bound)
-{
-    if (bound == 0) {
-        return 0;
-    }
-    return (u16)(rng_next(r) % bound);
-}

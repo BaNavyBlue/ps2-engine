@@ -21,6 +21,7 @@
 #include "platform.h"
 
 #include "home.h"
+#include "../core/assetfs.h"
 #include "../extract/extract.h"
 
 #include <SDL3/SDL.h>
@@ -174,6 +175,7 @@ static int SDLCALL make_files(void *user)
     a.game   = NULL;                    /* here: home_enter's folder */
     a.files  = fs->files;
     a.nfiles = fs->nfiles;
+    a.out    = assetfs_made();          /* (build 219) "": here too */
     a.pack   = true;                    /* (build 216) the pictures in one */
     a.say    = said;
     a.user   = fs;
@@ -501,7 +503,18 @@ static void draw_game(SDL_Renderer *r, const FirstStart *fs)
                        "Star II for the USA/Europe, revision 02 -- the one "
                        "often named \"Phantasy Star II (UE) (REV02)\": a "
                        ".bin, .md, .gen or .smd file, or a .zip holding "
-                       "one. Nothing is downloaded or sent anywhere.") + 2;
+                       "one. Nothing is downloaded or sent anywhere.") + 1;
+            /* (build 219) */
+            const char *where = assetfs_made();
+            if (where[0] != '\0' && fs->state != STATE_FAILED) {
+                char line[FS_PATH + 80];
+                SDL_snprintf(line, sizeof line,
+                             "They will be made in %s", where);
+                colour(r, 0xB0, 0xB0, 0xB0);
+                row = text(r, row, 0, line);
+                colour(r, 0xE8, 0xE8, 0xE8);
+            }
+            row++;
             if (fs->state == STATE_FAILED) {
                 colour(r, 0xFF, 0x90, 0x80);
                 row = text(r, row, 0, "That did not work:");

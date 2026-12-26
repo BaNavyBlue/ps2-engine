@@ -763,12 +763,6 @@ static void audio_drain(Audio *a)
         const AudioCmd *cmd = &a->queue[tail % AUDIO_QUEUE];
 
         switch (cmd->kind) {
-        case CMD_PSG_TONE:
-            psg_set_tone(&a->psg, cmd->channel, cmd->period, cmd->atten);
-            break;
-        case CMD_PSG_NOISE:
-            psg_set_noise(&a->psg, (u8)cmd->period, cmd->atten);
-            break;
         case CMD_PSG_RAW:
             psg_write(&a->psg, cmd->value);
             break;
@@ -955,18 +949,4 @@ u8 audio_register_written(const Audio *a, int part, u8 reg)
 u16 audio_stuck_tracks(const Audio *a)
 {
     return a->smps_ready ? smps_stuck_tracks(&a->smps) : 0;
-}
-
-void audio_beep(Audio *a, double hz, u8 atten)
-{
-    AudioCmd cmd = { CMD_PSG_TONE, 2, 0, 0, psg_period_for_hz(hz), atten };
-
-    audio_push(a, &cmd);
-}
-
-void audio_silence_beep(Audio *a)
-{
-    AudioCmd cmd = { CMD_PSG_TONE, 2, 0, 0, 0, 15 };
-
-    audio_push(a, &cmd);
 }

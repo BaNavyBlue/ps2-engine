@@ -18405,3 +18405,72 @@ game without its window started there twice and with `--originals`: 855
 files, none, 8,189. Not compiled: macOS; the window on Linux. `make dist`
 itself was not run: its package's README is a text changed, its game the one
 above with the window. `make`.
+
+## Build 219: a game folder that cannot be written, and the functions nothing called (2026-12-25)
+
+**The folder.** A game that makes its files from the player's cartridge made
+them beside itself, whatever the folder. Installed for the whole machine, or
+on a disk mounted read-only, it could not: the window asked for the image and
+the first step failed on `make_assets.log`. Its saves had gone to the
+player's own data folder in that case since build 123 and its mods since
+138b; docs/first_start.md had the files under "Later". They go there now, in
+`made/ID` beside the saves, ID a hash of the list the files are held to (or
+of the ROM map, where there is no list), so a later version whose files
+differ asks again and does not play with the older one's. A game whose folder
+can be written does as it did. `PS2_FILES` names a folder outright.
+
+- home.c: `home_files`, decided once and said on stderr. `can_write`'s probe
+  file has the process's number in its name now: of two games started at
+  once, one could take the other's half-removed probe for a refusal.
+- assetfs.c: `assetfs_set_made`. A file under `assets/` is the made folder's
+  when it is there, else the game's own. Readers that ask the pack first and
+  open the path themselves after (the sound's, the JSON's, the computer
+  player's) are given it by `assetfs_pack_find`, from the files held in RAM.
+- exmake.c: `ExMakeArgs.out`. The files, the pictures' pack and the log are
+  the made folder's, and the game's is only read; the preload list and the
+  check against the proved files take in both. `ps2_extract assets --out
+  DIR`. The window passes the folder on, and names it where it asks; the
+  headless game's words on how to make the files have the `--out` in them.
+
+A game that is whole and cannot be written plays from its own folder, and
+JAPANESE is made into the made folder from the game's own script. The first
+way of telling whose script to read looked for a preload list in the made
+folder: JAPANESE added a second time then looked for the script there, where
+the first had left only a language. It looks for the script itself now; the
+check adds it twice.
+
+`tools/made_folder_check.py` is new (docs/harness.md, "(build 219)"), in
+proof.sh: 10 of 10, and 10 of 10 with `--image` and `--retranslation`. On
+218's program its first case fails. It locks scratch folders with an access
+rule on Windows, and an early run of it had hard links to this tree's files
+in one: a link's rules are the file's, so 35 files under `assets/` could not
+be written until they were given their folder's rules back. Their contents
+never changed. What it locks is copied now.
+
+**The functions.** Nothing called these, each read with its docs before it
+went: `audio_beep` and `audio_silence_beep`, with the two kinds of command
+only they sent (a tone, noise; the raw write keeps its number, which the
+sound's write hash takes in); `rng_below`; `cram_to_linear` and
+`crt_level_linear` (the CRT's light is crt.c's `crt_cram_linear`);
+`ui_menu` and `ui_textf`, with `ui_window`, which only the menu used;
+`assetfs_read_whole` and `asset_open`, `asset_read` and `asset_close`. The
+one caller of `asset_open` asked only whether a nametable was there, which
+`assetfs_exists` says.
+
+**Proof**: b219 against b218 (9 jobs, PROOF_COLOUR=1): 175 PASS, 828 route
+files byte for byte, all 308 colour hashes, the attract WAV, the Dark Force
+trial and every other result the same, made_folder.txt new, no build warning.
+428 s, with the extraction's checks beside it.
+
+The extraction: extract_c_check PASS, make_assets_c_check PASS (37 runs),
+japanese_c_check with the stand-in PASS, picture_pack_check `--image` PASS,
+the asset names current, rom_left exit 0.
+
+Linux: the server (GCC 13.3, glibc 2.39, not as root,
+`-Werror=implicit-function-declaration`): headless, route_probe and
+ps2_extract, no warning, and made_folder_check.py 10 of 10 there;
+first_start_sdl3.c, platform_sdl3.c and home.c compiled against SDL3's
+headers. Not compiled: macOS; the window linked on Linux. Not seen: the
+first-start window naming the folder. Not tried: a real installation, under
+Program Files say; the check's locked folder stands for it. `make`, `make
+ps2_extract`.

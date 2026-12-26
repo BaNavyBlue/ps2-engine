@@ -131,6 +131,10 @@ fi
 python3 tools/picture_pack_check.py --jobs "$JOBS" \
     > "$P/picture_pack.txt" 2>&1
 stamp picture_pack
+# (build 219) The same in a game whose own folder is locked, its files in the
+# player's data folder: tools/made_folder_check.py.
+python3 tools/made_folder_check.py > "$P/made_folder.txt" 2>&1
+stamp made_folder
 make crt_check 2>&1 | tail -1 > "$P/crt_check.txt"
 make crt_sim_check 2>&1 | tail -1 > "$P/crt_sim_check.txt"
 ./patches_check$X > "$P/patches_check_full.txt" 2>/dev/null
@@ -198,6 +202,7 @@ echo "audio: $(cat audio_check.txt)"
 echo "probe_check: $(grep -c '^ok' probe_check.txt) ok, $(tail -1 probe_check.txt)"
 echo "mods_check: $(grep -c '^ok' mods_check.txt) ok, $(tail -1 mods_check.txt)"
 echo "picture_pack: $(tail -1 picture_pack.txt)"
+echo "made_folder: $(tail -1 made_folder.txt)"
 if [ -f colour_check.txt ]; then
     echo "colour: $(cat colour_check.txt)"
 fi

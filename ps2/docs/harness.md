@@ -561,9 +561,28 @@ after another program (its stamp) the files are written again, the pictures
 only where that one's were there; every file the tree's. proof.sh leaves it
 out, as it builds the packed game for nothing else.
 
+(build 219) `tools/made_folder_check.py` (`make headless` first; about 25 s;
+in proof.sh) plays a game whose own folder is locked, its files in the
+player's data folder (docs/first_start.md, "A game folder that cannot be
+written"), beside the same game whole. The scratch game's folder holds only
+what the game ships with, and nobody may make a file in it (an access rule
+on Windows, the modes elsewhere; run as root it says it can check nothing).
+With nothing made, the headless game names the folder and how to make the
+files there; with them there, the attract loop's sound and picture, a mod
+taken, a mod refused, and COMPUTER PLAYS to Arima at FAST (its log and
+story) are the whole game's; another map or another list of proved files
+asks again, in a folder of its own; the whole game, locked, plays and makes
+nothing; and the locked folder is as it was. `--image IMAGE` (`make
+ps2_extract` first; about 15 s) makes the files instead, `ps2_extract assets
+--pack --out DIR` from the locked game against the same in one that is not:
+the lines, the files, a list of proved files; with `--retranslation R` the
+JAPANESE language too (the stand-in), into the made folder and into that of
+a game whole and locked, twice. The files it locks are copies: on Windows a
+hard link's access rules are its other names' too.
+
 (build 212) proof.sh runs its stages as three chains -- the routes,
 colour_check and sprite_things_check; the sheets' two checks, (216)
-picture_pack_check and the CRT's and patches'; the runs in the scratch copy (audio, the attract WAV,
+picture_pack_check, (219) made_folder_check and the CRT's and patches'; the runs in the scratch copy (audio, the attract WAV,
 the Dark Force trial, probe_check, mods_check) -- side by side where the
 machine has threads for all three (3 x JOBS), one after another where it
 has not or under `PROOF_SERIAL=1`. They share no file, and the results

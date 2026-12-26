@@ -34,6 +34,10 @@
  * the pack already -- the JAPANESE language added to it -- is read the same.
  * tools/picture_pack_check.py holds the two forms together.
  *
+ * (build 219) With ExMakeArgs' `out`, as the window asks when the game's
+ * folder cannot be written, the files, the pack and the log are OUT's in
+ * GAME's place, and GAME is only read (tools/made_folder_check.py).
+ *
  * Standard C; a folder's names and what a path is come from exfs.c,
  * which opens Windows' files by their wide names (build 193: the game's
  * window hands this the UTF-8 paths SDL gives). */
@@ -100,10 +104,13 @@ struct ExMake {
     Extract     run;             /* the steps' (the map, once opened) */
     bool        run_open;
     const char *game;            /* "" for the current folder */
-    const char *assets;          /* GAME/assets */
+    const char *out;             /* (build 219) where the files are made:
+                                    GAME, or another folder */
+    const char *assets;          /* OUT/assets */
+    const char *shipped;         /* GAME/assets when OUT is another; NULL */
     const char *map;             /* GAME/tools/rom_map.json */
-    const char *log_path;        /* GAME/make_assets.log */
-    const char *pack_path;       /* GAME/assets/art.pack */
+    const char *log_path;        /* OUT/make_assets.log */
+    const char *pack_path;       /* OUT/assets/art.pack */
     bool        pack;            /* the pictures made as one file */
     ExPack      pictures;        /* being made, or read from pack_path */
     PackFile    packed;          /* its files, once made or read */
@@ -132,9 +139,9 @@ struct ExMake {
     ExStr       failed;          /* the failed steps' names, ", " between */
     int         nfailed;
 
-    char       *out;             /* the running step's lines */
-    size_t      out_len;
-    size_t      out_cap;
+    char       *lines;           /* the running step's lines */
+    size_t      lines_len;
+    size_t      lines_cap;
 };
 
 /* ---- saying ---- */
@@ -198,22 +205,22 @@ static void sayf(ExMake *m, const char *fmt, ...)
 static void keep_line(ExMake *m, const char *line)
 {
     size_t n = strlen(line);
-    if (m->out_len + n + 2 > m->out_cap) {
-        size_t cap = (m->out_cap == 0) ? 4096 : m->out_cap;
-        while (cap < m->out_len + n + 2) {
+    if (m->lines_len + n + 2 > m->lines_cap) {
+        size_t cap = (m->lines_cap == 0) ? 4096 : m->lines_cap;
+        while (cap < m->lines_len + n + 2) {
             cap *= 2;
         }
-        char *nb = realloc(m->out, cap);
+        char *nb = realloc(m->lines, cap);
         if (nb == NULL) {
             return;
         }
-        m->out = nb;
-        m->out_cap = cap;
+        m->lines = nb;
+        m->lines_cap = cap;
     }
-    memcpy(m->out + m->out_len, line, n);
-    m->out_len += n;
-    m->out[m->out_len++] = '\n';
-    m->out[m->out_len] = '\0';
+    memcpy(m->lines + m->lines_len, line, n);
+    m->lines_len += n;
+    m->lines[m->lines_len++] = '\n';
+    m->lines[m->lines_len] = '\0';
 }
 
 static void step_said(void *user, const char *line)
@@ -326,6 +333,21 @@ static const char *path_str(Extract *x, const char *path)
 static char *game_path(ExMake *m, const char *rel)
 {
     return ex_path(&m->plan, m->game, rel);
+}
+
+/* (build 219) REL where the files are made. */
+static char *out_path(ExMake *m, const char *rel)
+{
+    return ex_path(&m->plan, m->out, rel);
+}
+
+/* (build 219) REL (under assets/) where the game has it: made, or one of
+ * GAME's own when the files are made elsewhere. */
+static const char *have_path(Extract *x, const ExMake *m, const char *rel)
+{
+    const char *made = ex_path(x, m->out, rel);
+    return (m->shipped == NULL || is_file(x, made))
+         ? made : ex_path(x, m->game, rel);
 }
 
 /* ---- Python's text ---- */
@@ -633,10 +655,16 @@ static void plan(Extract *x, void *arg)
     const char *game = (a->game != NULL && strcmp(a->game, ".") != 0)
                      ? a->game : "";
     m->game = ex_strdup(x, game);
-    m->assets = game_path(m, "assets");
+    m->out = m->game;
+    if (a->out != NULL && a->out[0] != '\0') {
+        m->out = ex_strdup(x, (strcmp(a->out, ".") != 0) ? a->out : "");
+    }
+    m->assets = out_path(m, "assets");
+    m->shipped = (strcmp(m->out, m->game) != 0) ? game_path(m, "assets")
+                                                : NULL;
     m->map = game_path(m, "tools/rom_map.json");
-    m->log_path = game_path(m, "make_assets.log");
-    m->pack_path = game_path(m, PICTURES_FOLDER ".pack");
+    m->log_path = out_path(m, "make_assets.log");
+    m->pack_path = out_path(m, PICTURES_FOLDER ".pack");
 
     const char *text = (const char *)ex_read_file(x, m->map, NULL);
     if (text == NULL) {
@@ -671,7 +699,7 @@ static void plan(Extract *x, void *arg)
     }
     bool any = m->have[KIND_US] || m->have[KIND_JA] || m->have[KIND_RT];
     if (any && !m->have[KIND_US]
-        && !is_file(x, game_path(m, "assets/manifest.txt"))) {
+        && !is_file(x, have_path(x, m, "assets/manifest.txt"))) {
         say_line(m, "The game's own files come first, made from the "
                     "US/European cartridge (revision 02); the JAPANESE "
                     "language is added to them afterwards.");
@@ -703,7 +731,7 @@ static void plan(Extract *x, void *arg)
             s->kind = STEP_EXTRACT;
             s->step = &EX_STEPS[i];
             s->name = EX_STEPS[i].name;
-            s->out = game_path(m, EX_STEPS[i].default_out);
+            s->out = out_path(m, EX_STEPS[i].default_out);
         }
     }
     if (m->have[KIND_JA]) {
@@ -716,13 +744,16 @@ static void plan(Extract *x, void *arg)
         Step *s = &m->steps[m->nsteps++];
         s->kind = STEP_JAPANESE;
         s->name = "the Japanese language";
-        s->out = game_path(m, "assets/lang/ja");
+        s->out = out_path(m, "assets/lang/ja");
     }
     Step *s = &m->steps[m->nsteps++];
     s->kind = STEP_MANIFEST;
     s->name = "the preload list";
     s->out = m->assets;
 
+    if (m->shipped != NULL) {
+        ex_mkdirs(x, m->out);
+    }
     m->log = ex_fopen(m->log_path, "w");
     if (m->log == NULL) {
         ex_fail(x, "%s: cannot write it", m->log_path);
@@ -812,7 +843,8 @@ static bool packed_step(ExMake *m, const Step *s, const ExArgs *args)
 }
 
 /* The pack's files where the game has one: the ones just made, else
- * GAME/assets/art.pack's, read once. NULL when its pictures are files. */
+ * OUT/assets/art.pack's, read once -- (build 219) or GAME's, when only the
+ * JAPANESE language is made in OUT. NULL when its pictures are files. */
 static const PackFile *pictures(Extract *x, ExMake *m)
 {
     if (m->packed.count > 0) {
@@ -820,6 +852,10 @@ static const PackFile *pictures(Extract *x, ExMake *m)
     }
     PackOut *o = &m->pictures.out;
     if (o->len == 0) {
+        if (m->shipped != NULL && !m->have[KIND_US]) {
+            m->pack_path = ex_strdup(&m->plan,
+                                     have_path(x, m, PICTURES_FOLDER ".pack"));
+        }
         if (ex_path_kind(m->pack_path, NULL) != EX_PATH_FILE) {
             return NULL;
         }
@@ -849,10 +885,12 @@ static const PackFile *pictures(Extract *x, ExMake *m)
 /* ---- the preload list: tools/make_manifest.py ---- */
 
 typedef struct {
-    char    **paths;
-    int       count;
-    int       cap;
-    long long total;
+    char     **paths;
+    int        count;
+    int        cap;
+    long long  total;
+    const char *over;       /* (build 219) a file this folder has too is not
+                               listed (it is already); NULL: every file is */
 } Listing;
 
 /* make_manifest.py's NOT_READ_FILES: listings no loader opens. */
@@ -914,7 +952,10 @@ static void walk(Extract *x, Listing *l, const char *dir, const char *rel,
             if (skip == NULL || strcmp(r, skip) != 0) {
                 walk(x, l, full, r, skip);
             }
-        } else if (what == EX_PATH_FILE) {
+        } else if (what == EX_PATH_FILE
+                   && (l->over == NULL
+                       || ex_path_kind(ex_path(x, l->over, r), NULL)
+                          != EX_PATH_FILE)) {
             listed(x, l, r, name, size);
         }
     }
@@ -933,6 +974,10 @@ static void manifest(Extract *x, const void *arg)
     memset(&l, 0, sizeof l);
     const PackFile *p = pictures(x, m);
     walk(x, &l, m->assets, "", (p != NULL) ? "art" : NULL);
+    if (m->shipped != NULL) {           /* (build 219) the game's own too */
+        l.over = m->assets;
+        walk(x, &l, m->shipped, "", (p != NULL) ? "art" : NULL);
+    }
     for (int i = 0; p != NULL && i < p->count; i++) {
         const char *rel = p->at[i].path + strlen("assets/");
         listed(x, &l, rel, strrchr(rel, '/') + 1, (long long)p->at[i].size);
@@ -962,15 +1007,15 @@ static void manifest(Extract *x, const void *arg)
  * proc.stdout.rstrip()[-2000:]. */
 static void say_tail(ExMake *m)
 {
-    size_t n = m->out_len;
-    while (n > 0 && py_space((u8)m->out[n - 1])) {
+    size_t n = m->lines_len;
+    while (n > 0 && py_space((u8)m->lines[n - 1])) {
         n--;
     }
     size_t from = n;
     int chars = 0;
     while (from > 0 && chars < TAIL_CHARS) {
         from--;
-        if (((u8)m->out[from] & 0xC0) != 0x80) {
+        if (((u8)m->lines[from] & 0xC0) != 0x80) {
             chars++;
         }
     }
@@ -978,7 +1023,7 @@ static void say_tail(ExMake *m)
     if (tail == NULL) {
         return;
     }
-    memcpy(tail, m->out + from, n - from);
+    memcpy(tail, m->lines + from, n - from);
     tail[n - from] = '\0';
     say_text(m, tail);
     free(tail);
@@ -991,9 +1036,9 @@ bool ex_make_step(ExMake *m, int k)
     }
     const Step *s = &m->steps[k];
     sayf(m, "[%d/%d] %s", k + 1, m->nsteps, s->name);
-    m->out_len = 0;
-    if (m->out != NULL) {
-        m->out[0] = '\0';
+    m->lines_len = 0;
+    if (m->lines != NULL) {
+        m->lines[0] = '\0';
     }
     m->run.say = step_said;
     m->run.user = m;
@@ -1019,7 +1064,12 @@ bool ex_make_step(ExMake *m, int k)
         j.image = m->ja;
         j.retranslation = m->rt_dir;
         j.out = s->out;
-        j.assets = m->assets;
+        /* (build 219) The game's own files, its script among them: made in
+         * OUT, or GAME's, when OUT has only languages. */
+        j.assets = (m->shipped == NULL
+                    || is_file(&m->plan,
+                               out_path(m, "assets/script/script.json")))
+                 ? m->assets : m->shipped;
         j.dialogue = m->dialogue;
         j.dialogue_size = m->dialogue_size;
         j.script = m->script;
@@ -1035,7 +1085,7 @@ bool ex_make_step(ExMake *m, int k)
         keep_line(m, m->run.error);
     }
     if (m->log != NULL) {
-        fprintf(m->log, "$ %s\n%s\n", s->name, (m->out != NULL) ? m->out : "");
+        fprintf(m->log, "$ %s\n%s\n", s->name, (m->lines != NULL) ? m->lines : "");
         fflush(m->log);
     }
     if (!ok) {
@@ -1172,7 +1222,7 @@ static void verify(Extract *x, const void *arg)
     int nbad = 0;
     const PackFile *pics = pictures(x, m);
     for (int i = 0; i < nwant; i++) {
-        const char *path = ex_path(x, m->game, want[i].rel);
+        const char *path = have_path(x, m, want[i].rel);
         const PackEntry *pe = (pics != NULL)
                             ? packfile_find(pics, want[i].rel) : NULL;
         if (pe == NULL && !is_file(x, path)) {
@@ -1223,7 +1273,8 @@ int ex_make_finish(ExMake *m)
     v.m = m;
     v.list = game_path(m, "tools/assets.sha256");
     if (is_file(&m->plan, v.list)) {
-        v.ja = is_file(&m->plan, game_path(m, "assets/lang/ja/lang.json"));
+        v.ja = is_file(&m->plan, have_path(&m->plan, m,
+                                           "assets/lang/ja/lang.json"));
         m->run.say = NULL;
         if (!ex_call(&m->run, verify, &v)) {
             say_text(m, m->run.error);
@@ -1259,7 +1310,7 @@ void ex_make_end(ExMake *m)
     packout_free(&m->pictures.out);
     ex_close(&m->run);
     ex_close(&m->plan);
-    free(m->out);
+    free(m->lines);
     free(m);
 }
 

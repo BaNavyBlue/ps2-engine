@@ -69,7 +69,10 @@ Where the folder is: `mods` beside the game when that folder can be
 written, else beside the saves in the user's own data folder
 (`%LOCALAPPDATA%\PhantasyStarII\mods` on Windows; `$XDG_DATA_HOME`, or
 `~/.local/share`, then `phantasy-star-ii/mods`), the saves' rule
-(home.c). `PS2_MODS` names another.
+(home.c). `PS2_MODS` names another. (build 219) Such a game's own files are
+in the data folder too, under `made/`, when it made them from a cartridge
+(docs/first_start.md, "A game folder that cannot be written"): that is where
+the `assets/` to copy from is, not a place for mods.
 
 ## A song's two files (build 139b)
 

@@ -33,6 +33,8 @@
 
 #include "platform.h"
 
+#include "../core/assetfs.h"
+
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -528,11 +530,15 @@ bool platform_make_assets(int nfiles, char **files)
 {
     (void)nfiles;
     (void)files;
+    const char *where = assetfs_made();     /* (build 219) */
+    bool        apart = where[0] != '\0';
     fprintf(stderr, "The game's files are not here (assets/manifest.txt). "
                     "Make them from your own cartridge image:\n"
-                    "    make ps2_extract && ./ps2_extract assets IMAGE\n"
+                    "    make ps2_extract && ./ps2_extract assets IMAGE"
+                    "%s%s%s\n"
                     "(or start the game, ps2, which asks for it; "
-                    "docs/first_start.md)\n");
+                    "docs/first_start.md)\n",
+            apart ? " --out \"" : "", where, apart ? "\"" : "");
     return false;
 }
 
@@ -541,10 +547,13 @@ bool platform_add_language(const char *key, const char *name, int nfiles,
 {
     (void)nfiles;
     (void)files;
+    const char *where = assetfs_made();     /* (build 219) */
+    bool        apart = where[0] != '\0';
     fprintf(stderr, "lang: %s's files are not here (assets/lang/%s/); "
                     "the game goes on in the language it had. For the "
                     "JAPANESE language: ./ps2_extract assets JP_IMAGE "
-                    "RETRANSLATION\n",
-            (name != NULL) ? name : "?", (key != NULL) ? key : "?");
+                    "RETRANSLATION%s%s%s\n",
+            (name != NULL) ? name : "?", (key != NULL) ? key : "?",
+            apart ? " --out \"" : "", where, apart ? "\"" : "");
     return false;
 }
