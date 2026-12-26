@@ -636,8 +636,14 @@ Windows's does).
    from GitHub, so those runs count as failed. The tag's run (#17, build 216)
    and #19 (the sync at build 218, 2026-12-25) passed it.
    The syncs at builds 217 and 218 change nothing a player sees. The one at
-   219 does (a game folder that cannot be written), and players have it only
-   with a new release: the owner's to say, offered 2026-12-25.
+   219 does (a game folder that cannot be written): release v0.3.2, tagged
+   on that sync (7e94f83) and published 2026-12-25 on the owner's word,
+   Windows and Linux. Both packages were downloaded, their SHA-256 checked
+   and their files compared with the tag's: the same. The Windows one, on
+   this desktop with a zipped image: from a folder nobody may write, 8,162
+   of 8,162 files in the user folder, none added to its own; from an
+   ordinary one, beside the game, and a second start makes nothing. The
+   Linux package was not run (it needs glibc 2.38, as before).
    v0.3.0's (build 215) README.txt and release notes say "about a second"
    for a first start of 9 to 14 s; v0.3.1's say "a few seconds".
 
