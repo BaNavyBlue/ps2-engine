@@ -400,6 +400,38 @@ page; this file holds the decisions, what is proved and what is next.
   the SEGA screen, with nothing written in the game's folder. Not run: a
   copy under Program Files itself, the packages, the Japanese files and
   routes, GCC 16 on Linux.
+* (2026-12-26) Synced at the private tree's build 220, on the owner's word
+  ("push both, sync the engine and release v0.3.3"), on the Windows desktop.
+  A player sees this one: on Windows, a player whose name has letters the
+  system's code page has not got had a data folder the game could not open,
+  so from a folder that cannot be written v0.3.2 did not start for them, and
+  their saves and mods were lost before that. The programs' manifest says
+  UTF-8 now (`ps2/src/platform/utf8.manifest`; Windows 10 1903 on).
+  `ps2/tools/codepage_check.py` is new, with `ps2/tools/as_codepage.c`, which
+  starts a program as on a Windows of another code page: this desktop's own is
+  UTF-8 and shows nothing of it. 16 files change, 4 of them new, and
+  README.md, which says what an older Windows leaves; the list of proved
+  files is the same.
+  After the sync: `make all headless route_probe patches_check as_codepage
+  ps2_extract dist_headless` from clean with no warning, patches_check 14 of
+  14; `./ps2_extract assets` on the raw image, 8,162 of 8,162 as proved, and
+  with `--pack` on the zipped image in a copy of the files to commit, the
+  same. `codepage_check.py` with `--image` and `--carries` PASS, 22 of 22.
+  `make routes` 166 of 175, the 9 Japanese routes failing (no Japanese
+  cartridge on this machine); the 166's 791 files byte for byte the private
+  tree's proof of build 220 but the two pictures of `lang_switch_select`, as
+  before. `made_folder_check.py`, `picture_pack_check.py` (each with `--image`
+  too, the second with `--dist`), `extract_c_check.py`,
+  `make_assets_c_check.py` (the image alone) and `mods_check.py` (39 cases)
+  PASS; `level_sheets_check.py` and `window_parts_check.py` 0 differ. The leak
+  check over the 16 files: the same findings as their committed versions
+  (docs/harness.md, docs/history.md).
+  The Windows package, built as CI builds it, its game started by
+  as_codepage under 1252 from a locked folder for a player called `Łukasz 日本
+  Зоя`, SDL's dummy drivers in place of a screen: 8,162 of 8,162 files made in
+  that player's folder, the second start straight to the game, nothing written
+  beside it. Not run: a real Windows set to 1252, the first-start window on a
+  screen, the Japanese files and routes, GCC 16 on Linux.
 
 ## How the tree is made
 

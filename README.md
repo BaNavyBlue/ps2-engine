@@ -27,6 +27,8 @@ downloaded or sent anywhere.
    game starts. Nothing else needs installing: the game makes them itself,
    in C. They go beside the game, or in your user folder, with the saves,
    where the game's folder cannot be written (it says where).
+   On a Windows older than 10's version 1903, unpack it where it can be
+   written if your user name has letters your Windows' own language has not.
 
 From a terminal, give the image on the command line: `ps2\ps2.exe
 path\to\image.bin` or `./ps2/ps2 /path/to/image.bin` (on Windows, dropping

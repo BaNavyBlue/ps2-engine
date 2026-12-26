@@ -18474,3 +18474,65 @@ headers. Not compiled: macOS; the window linked on Linux. Not seen: the
 first-start window naming the folder. Not tried: a real installation, under
 Program Files say; the check's locked folder stands for it. `make`, `make
 ps2_extract`.
+
+## Build 220: a player's name with any letters in it (2026-12-26)
+
+**What was wrong.** On Windows the game finds the player's data folder by
+`getenv` and opens what is in it by `fopen`, and both take names in the
+system's ANSI code page: 1252 on most machines. A name with a letter the page
+has not got came out as another (`Łukasz`, `Lukasz`) or as question marks,
+and no such folder is there. The saves and the mods were affected since
+builds 123 and 138b, wherever the game's own folder cannot be written; since
+219 the game's own files too, so such a player could not start it at all. A
+game whose folder can be written keeps to relative paths and was never
+touched, whatever its folder is called.
+
+NOTES had it as a guess. It could not be seen here: this desktop's own code
+page is UTF-8, where every name fits. So the first thing made was a way to
+see it. `as_codepage PAGE PROGRAM` (tools/as_codepage.c) starts a program as
+on a Windows of another code page, by giving the process that page's table
+before it begins. Under 1252, 219's game sent its saves to
+`Lukasz ?? ???/PhantasyStarII/saves`, could not write there, and asked for
+files that were in the right folder all along.
+
+**The change.** The programs say in their manifest that their code page is
+UTF-8 (`src/platform/utf8.manifest`, `utf8.rc`; the Makefile's `WIN_UTF8`):
+the window's game, `make dist`'s, the headless one, with Q too, and
+`ps2_extract`. Every narrow call then takes UTF-8, as here and as on Linux
+and macOS. The other way was wide calls in each of some 35 places that open a
+file, and in every one written after; this is one line, and it makes any
+player's Windows what this desktop has been while every proof was taken. It
+wants Windows 10 1903; on an older one nothing changes.
+
+Under src/ only home.c has changed: the line naming the game's folder was
+printed with `%ls`, which stops at a letter the C locale has not got, and the
+line's end was lost with it.
+
+`tools/codepage_check.py` is new (docs/harness.md, "(build 220)"), in
+proof.sh: a data folder, and then the game's own, called `Łukasz 日本 Зоя`,
+under 1252 and under 932. 16 of 16, 19 of 19 with `--image`; on 219's
+programs 13 of the 16 fail. made_folder_check.py's scratch games take a launcher and a
+folder to start from, for it.
+
+**Gaira's explosion** (build 183). The owner listened to the old fade and
+the Mega Drive's side by side, and both sound fine: it stays as the Mega
+Drive's, with no switch. The music under the blast is meant to be there: it
+starts to fade 22 frames after the explosion begins, in both.
+
+**Proof**: b220 against b219 (9 jobs, PROOF_COLOUR=1): 175 PASS, 828 route
+files byte for byte, all 308 colour hashes, the attract WAV, the Dark Force
+trial and every other result the same, codepage.txt new, no build warning,
+258 s. extract_c_check, made_folder_check `--image`, lang_check,
+controls_check and audio_check_q PASS, rom_left exit 0.
+
+The window's game, started under 1252 from a locked folder with SDL's dummy
+drivers: 219's could not write the mods folder's README.txt; 220's did, and
+`make dist`'s wrote its 855 files there.
+
+Linux: the server (GCC 13.3, glibc 2.39,
+`-Werror=implicit-function-declaration`): headless, route_probe and
+ps2_extract, no warning; codepage_check.py (8 of 8, in the C locale) and
+made_folder_check.py PASS there. Not compiled: macOS, where nothing but a
+comment has changed. Not tried: a real Windows set to 1252 or 932, or one
+older than 1903; as_codepage stands for the first. `make`, `make
+ps2_extract`.

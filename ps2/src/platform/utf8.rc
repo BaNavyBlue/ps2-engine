@@ -1,0 +1,16 @@
+/* (build 220) UTF-8 as the code page of a Windows program: its manifest
+ * (src/platform/utf8.manifest), linked in by the Makefile's WIN_UTF8.
+ *
+ * Every path in this tree is UTF-8, and Windows' narrow calls -- fopen,
+ * getenv, _mkdir, main()'s arguments -- take and give names in the ANSI code
+ * page, the system's: 1252 on most machines, where a player whose name
+ * has other letters has a data folder the game could neither name nor open. From
+ * Windows 10 1903 on a program that says so in its manifest has UTF-8 there
+ * instead, whatever the system's. An older Windows passes over the line, and
+ * the game is there as it was until 220. docs/first_start.md, "Names outside
+ * the code page"; run from the tree's top, as ps2.rc.
+ *
+ * 1 is a process's own manifest (CREATEPROCESS_MANIFEST_RESOURCE_ID), 24 the
+ * type (RT_MANIFEST), as numbers: no header needed. */
+
+1 24 "src/platform/utf8.manifest"

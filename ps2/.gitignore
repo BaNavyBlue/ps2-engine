@@ -25,6 +25,7 @@ dist/
 /art_dump
 /save_resave
 /ps2_extract
+/as_codepage
 *.exe
 *.o
 *.d

@@ -263,9 +263,38 @@ folder, as before.
 `python3 tools/made_folder_check.py` holds a game whose folder is locked to
 one that is not (docs/harness.md, "(build 219)").
 
-On Windows the data folder's name is read as the saves' is (`getenv`): a
-user name with letters outside the system's code page is a limit the two
-share.
+## Names outside the code page (build 220)
+
+Windows keeps every name in Unicode, but the C library's narrow calls
+(`fopen`, `getenv`, `_mkdir`, `main()`'s arguments) hand names over in the
+ANSI code page, the system's: 1252 on most machines, 932 in Japan. A letter
+the page has not got becomes `?`, or another letter: the folder of a player called
+`Łukasz` was `Lukasz` to the game, and one in Japanese `??`, on a Windows of
+1252. Until 220 such a player's data folder could be neither
+named nor opened. With the game's own folder one that can be written this
+changed nothing, as every path there is a relative one; installed where it
+cannot be written, the game lost its saves and its mods, and since 219 it
+could not find its files.
+
+The game's programs tell Windows that their code page is UTF-8, in the
+manifest linked into each (`src/platform/utf8.manifest`, by
+`src/platform/utf8.rc` and the Makefile's `WIN_UTF8`): the window's game,
+`make dist`'s, the headless one and `ps2_extract`. Every narrow call then
+takes and gives UTF-8, as on Linux and macOS, and as SDL does everywhere, and
+no call has to be written another way. It is MinGW's own manifest, which gcc
+links into a program that has none, with the one line added.
+
+- It wants Windows 10 1903 (May 2019) or later. An older one passes over the
+  line, and the limit above is there as before.
+- src/extract/exfs.c's wide calls stay: they are right on any Windows.
+- Folders a player had already are found as before: a name the code page
+  could hold is the same folder either way.
+
+`python3 tools/codepage_check.py` (docs/harness.md, "(build 220)") plays the
+game with its data folder, and then the game itself, in a folder whose name
+neither 1252 nor 932 can hold, started as on a Windows of each. It does not
+ask what this machine is set to, which matters here: the desktop's own code
+page is UTF-8, where 219 had nothing wrong with it.
 
 ## Headless
 
@@ -338,7 +367,8 @@ This machine's ANSI code page is UTF-8 (Windows' "Beta: Use Unicode UTF-8"
 setting, code page 65001), so its narrow calls take UTF-8 too: build
 192's `ps2_extract` opened the same path. The wide calls are what ran
 here, but the failure they are for -- a name outside the code page, on a
-Windows set to 1252 or 932 -- could not be shown on this machine.
+Windows set to 1252 or 932 -- could not be shown on this machine. (Build 220
+shows it: "Names outside the code page".)
 
 Not tried: drag and drop and the file dialog by hand; the JAPANESE
 language from the real cartridge (not on this machine); the window on

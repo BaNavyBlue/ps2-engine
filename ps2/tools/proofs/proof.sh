@@ -36,7 +36,8 @@ stamp() { echo "$1 $EPOCHREALTIME" >> "$TIMES$CHAIN"; }
 stamp start
 cd "$T" || exit 1
 
-make -j"$JOBS" headless route_probe crt_ref patches_check > "$P/build.log" 2>&1 \
+make -j"$JOBS" headless route_probe crt_ref patches_check as_codepage \
+    > "$P/build.log" 2>&1 \
     || { echo "build failed: $P/build.log"; exit 1; }
 X=""
 [ -f ps2_headless.exe ] && X=".exe"     # Windows's binaries
@@ -135,6 +136,10 @@ stamp picture_pack
 # player's data folder: tools/made_folder_check.py.
 python3 tools/made_folder_check.py > "$P/made_folder.txt" 2>&1
 stamp made_folder
+# (build 220) A player whose name the system's code page cannot hold:
+# tools/codepage_check.py.
+python3 tools/codepage_check.py > "$P/codepage.txt" 2>&1
+stamp codepage
 make crt_check 2>&1 | tail -1 > "$P/crt_check.txt"
 make crt_sim_check 2>&1 | tail -1 > "$P/crt_sim_check.txt"
 ./patches_check$X > "$P/patches_check_full.txt" 2>/dev/null
@@ -203,6 +208,7 @@ echo "probe_check: $(grep -c '^ok' probe_check.txt) ok, $(tail -1 probe_check.tx
 echo "mods_check: $(grep -c '^ok' mods_check.txt) ok, $(tail -1 mods_check.txt)"
 echo "picture_pack: $(tail -1 picture_pack.txt)"
 echo "made_folder: $(tail -1 made_folder.txt)"
+echo "codepage: $(tail -1 codepage.txt)"
 if [ -f colour_check.txt ]; then
     echo "colour: $(cat colour_check.txt)"
 fi

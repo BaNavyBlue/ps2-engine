@@ -165,6 +165,7 @@ parts the next task needs.
 | `tools/packfile.py` | (build 216) A pack read and written, for the tools that list, check or link a game's files (the format is src/core/packfile.h's) |
 | `tools/picture_pack_check.py` | (build 216) A game whose pictures are one file (`assets/art.pack`) held to one whose pictures are files: the preload list, every mods_check case, `--originals`, broken packs, `--routes` every route's files; `--image IMAGE` the two ways `ps2_extract assets` makes them (docs/first_start.md, "The pictures in one file"); (218) `--dist EXE` what `make dist`'s game writes to mods/originals/ |
 | `tools/made_folder_check.py` | (build 219) A game whose own folder cannot be written, its files in the player's data folder, held to the same game whole: the attract loop, COMPUTER PLAYS, mods; `--image IMAGE` the files made there (docs/first_start.md, "A game folder that cannot be written") |
+| `tools/codepage_check.py`, `tools/as_codepage.c` | (build 220) A player whose name the system's code page cannot hold: the data folder and the game's own so named, on a Windows of code page 1252 and of 932, whatever this one's is (docs/first_start.md, "Names outside the code page") |
 | `tools/make_pack.py` | (build 125) The pack `make dist` links into the game: assets/, shaders/, what COMPUTER PLAYS reads ((179) routes/saves/ and script_ids.h; the Python driver until 178) |
 | `tools/make_icon.py` | (build 123) The game's icon, Rolf's portrait: assets/icon/rolf_portrait.png from the new_game route's shot, then ps2.ico |
 | `tools/art_dump.c` | (build 127) The art dump's recorder: every battle animation played by the port's own battle objects (one translation unit with game.c); `make art_dump` |
@@ -240,6 +241,7 @@ parts the next task needs.
 | `src/platform/home.[ch]` | (build 123) Where the game's files are, and where every save goes (`saves` beside the game, else the user's data folder; PS2_SAVES); (219) where the first start makes the game's files when its own folder cannot be written (PS2_FILES) |
 | `src/platform/pack.S` | (build 125) The pack linked into `make dist`'s game (`.incbin`), read by assetfs.c |
 | `src/platform/ps2.rc` | (build 123) The Windows game's icon (windres) |
+| `src/platform/utf8.rc`, `src/platform/utf8.manifest` | (build 220) UTF-8 as the code page of the Windows programs, so that `fopen` and `getenv` take a player's name with any letters in it |
 
 ## Build
 

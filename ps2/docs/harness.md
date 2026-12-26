@@ -580,9 +580,32 @@ JAPANESE language too (the stand-in), into the made folder and into that of
 a game whole and locked, twice. The files it locks are copies: on Windows a
 hard link's access rules are its other names' too.
 
+(build 220) `tools/codepage_check.py` (`make headless as_codepage` first;
+about 20 s; in proof.sh) plays the game for a player whose name the system's
+code page cannot hold (docs/first_start.md, "Names outside the code page"),
+under 1252 and under 932, against the game in folders of plain letters: the
+game's own folder locked and its files, saves and mods in a data folder so
+named (the attract loop's sound and picture, a mod, COMPUTER PLAYS to Arima
+at FAST, its log and its story), then the game itself in a folder so named
+and started from another. The folders are said by their right names and no
+other is made. Each program carries one manifest, naming UTF-8 (`--carries
+PROGRAM ...` for more than the headless game); `--image IMAGE` (`make
+ps2_extract` first) has the cartridge's files made there too; `--programs DIR`
+takes an older build's programs (219's: 13 FAIL). Off Windows a name is its
+bytes, and the same games are played once in the C locale.
+
+`as_codepage PAGE PROGRAM [ARGS...]` (tools/as_codepage.c, `make
+as_codepage`; Windows, 64-bit) starts one program as on a Windows whose ANSI
+code page is PAGE, whatever this one's is: it makes the process suspended,
+gives it the page's table from the system's folder (`C_1252.NLS`) and lets it
+go. What a program's manifest says of its code page then holds, as it does on
+such a machine. The place the table goes is not documented by Microsoft, so
+the check first has a program started so say its page, and exits 2 if it is
+not the one asked for.
+
 (build 212) proof.sh runs its stages as three chains -- the routes,
 colour_check and sprite_things_check; the sheets' two checks, (216)
-picture_pack_check, (219) made_folder_check and the CRT's and patches'; the runs in the scratch copy (audio, the attract WAV,
+picture_pack_check, (219) made_folder_check, (220) codepage_check and the CRT's and patches'; the runs in the scratch copy (audio, the attract WAV,
 the Dark Force trial, probe_check, mods_check) -- side by side where the
 machine has threads for all three (3 x JOBS), one after another where it
 has not or under `PROOF_SERIAL=1`. They share no file, and the results

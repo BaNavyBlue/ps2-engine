@@ -1967,7 +1967,8 @@ two chord voices:
 
 So on the Mega Drive the explosion's last 0.4 s is quieter two times in
 three, and one time in three two of its carriers ring on at one level
-until the note ends. VOICES LIMITED, measured under the first voice: the
+until the note ends. (build 220) the owner listened to the old way
+and the new one, and both sound fine: it stays as the Mega Drive's. VOICES LIMITED, measured under the first voice: the
 same twelve writes, 2.8 dB against EXTRA's 2.8 on the same route.
 
 **The change.** smps.c's fade_out_music copies as the ROM does, through

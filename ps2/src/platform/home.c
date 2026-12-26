@@ -52,6 +52,17 @@ static bool is_dir(const char *path)
     return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
+#ifdef _WIN32
+/* (build 220) A wide name in UTF-8 into `out`; "" when it does not fit. */
+static void to_utf8(const wchar_t *name, char *out, size_t n)
+{
+    if (WideCharToMultiByte(CP_UTF8, 0, name, -1, out, (int)n, NULL, NULL)
+        <= 0) {
+        out[0] = '\0';
+    }
+}
+#endif
+
 /* Every folder of `path` made, as mkdir -p. */
 static void make_dirs(const char *path)
 {
@@ -91,7 +102,8 @@ static bool can_write(const char *dir)
  * Windows %LOCALAPPDATA%\PhantasyStarII\<leaf>; (macOS) ~/Library/
  * Application Support/PhantasyStarII/<leaf>; elsewhere $XDG_DATA_HOME, or
  * ~/.local/share, then phantasy-star-ii/<leaf>; `leaf` itself, beside the
- * game, when there is no such folder. */
+ * game, when there is no such folder. (build 220) In UTF-8 on Windows too,
+ * where getenv gives the program's code page: src/platform/utf8.rc's. */
 static void user_folder(char *out, size_t n, const char *leaf)
 {
 #ifdef _WIN32
@@ -141,12 +153,12 @@ void home_enter(void)
     wchar_t here[MAX_PATH];
     bool    known = _wgetcwd(here, MAX_PATH) != NULL;
     if (_wchdir(exe) == 0) {
-        fprintf(stderr, "home: the game's folder, %ls\n", exe);
-        if (!known
-            || WideCharToMultiByte(CP_UTF8, 0, here, -1, g_left,
-                                   (int)sizeof g_left, NULL, NULL) <= 0) {
-            g_left[0] = '\0';
-        }
+        /* (build 220) %ls stops at a letter the C locale has not got, the
+         * line's end with it. */
+        char said[MAX_PATH * 3];
+        to_utf8(exe, said, sizeof said);
+        fprintf(stderr, "home: the game's folder, %s\n", said);
+        to_utf8(known ? here : L"", g_left, sizeof g_left);
     }
 #elif defined(__APPLE__)
     /* (macOS) No /proc: dyld's path to the program, resolved through any

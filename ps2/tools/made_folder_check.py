@@ -143,6 +143,7 @@ class Game:
         (self.dir / "tools").mkdir(parents=True)
         self.user.mkdir()
         self.locked = False
+        self.start = []         # (220) what starts its programs, if not they
         for name in ("ps2_headless", "ps2_extract"):
             if program(name).exists():
                 shutil.copy2(program(name), self.dir)
@@ -184,14 +185,15 @@ class Game:
                    HOME=str(self.user), **more)
         return env
 
-    def play(self, tag, frames=600, **more):
+    def play(self, tag, frames=600, cwd=None, **more):
         """The headless game: its exit, what it said, its sound and its
         last picture."""
         out = self.base / tag
         out.mkdir()
         more.setdefault("PS2_SAVES", str(out / "saves"))
         exe = self.dir / program("ps2_headless").name
-        p = subprocess.run([str(exe)], cwd=self.dir, capture_output=True,
+        p = subprocess.run([*map(str, self.start), str(exe)],
+                           cwd=cwd or self.dir, capture_output=True,
                            text=True, encoding="utf-8", errors="replace",
                            timeout=600,
                            env=self.env(PS2_FRAMES=str(frames),
@@ -282,18 +284,21 @@ def write_list(game, to):
     return len(lines) - 1
 
 
-def computer(game, tag):
+def computer(game, tag, saves=None, cwd=None):
     """COMPUTER PLAYS to Arima, at FAST, through the headless game's menus.
-    CAP is far past its end: a run that never starts ends too."""
-    saves = game.base / (tag + "_saves")
-    saves.mkdir()
+    CAP is far past its end: a run that never starts ends too. (220) SAVES:
+    the folder the game is to find for its saves by itself."""
+    found = saves is not None
+    saves = saves or game.base / (tag + "_saves")
+    saves.mkdir(parents=True)
     (saves / "settings.json").write_text(
         json.dumps({"computer_speed": FAST}) + "\n")
     log = game.base / (tag + ".log")
-    r = game.play(tag, frames=CAP, PS2_PAD=computer_check.PAD,
+    r = game.play(tag, frames=CAP, cwd=cwd, PS2_PAD=computer_check.PAD,
                   PS2_COMPUTER_QUIT="1",
                   PS2_COMPUTER_ARGS="--seed 1 --to arima",
-                  PS2_COMPUTER_LOG=str(log), PS2_SAVES=str(saves))
+                  PS2_COMPUTER_LOG=str(log),
+                  PS2_SAVES="" if found else str(saves))
     texts = []
     for p in (log, saves / "computer/story.txt"):
         text = p.read_text(encoding="utf-8", errors="replace") \

@@ -146,11 +146,21 @@ WIN_RES := build/ps2_res.o
 build/ps2_res.o: src/platform/ps2.rc assets/icon/ps2.ico
 	@mkdir -p build
 	$(WINDRES) --include-dir . -O coff -o $@ src/platform/ps2.rc
+
+# (build 220) And UTF-8 as its code page (src/platform/utf8.rc), so that
+# fopen and getenv take a player's name with any letters in it: into every
+# program that opens a player's files, the headless game and the extractor
+# with the window's.
+WIN_UTF8 := build/utf8_res.o
+
+build/utf8_res.o: src/platform/utf8.rc src/platform/utf8.manifest
+	@mkdir -p build
+	$(WINDRES) --include-dir . -O coff -o $@ src/platform/utf8.rc
 endif
 
 ps2: $(CORE) $(GAME) $(HARNESS) $(MAIN) src/platform/platform_sdl3.c \
      src/platform/crt_gpu.c src/platform/first_start_sdl3.c $(EXTRACT) \
-     $(GAME_Q_OBJ) $(WIN_RES) | shaders-here
+     $(GAME_Q_OBJ) $(WIN_RES) $(WIN_UTF8) | shaders-here
 	@test -n "$(SDL_LIBS)" || { \
 	    echo "SDL3 not found by pkg-config."; \
 	    echo "Install SDL3 development files, or build the"; \
@@ -164,7 +174,7 @@ ps2: $(CORE) $(GAME) $(HARNESS) $(MAIN) src/platform/platform_sdl3.c \
 headless: ps2_headless
 
 ps2_headless: $(CORE) $(GAME) $(HARNESS) $(MAIN) \
-              src/platform/platform_headless.c $(HEADLESS_Q_OBJ)
+              src/platform/platform_headless.c $(HEADLESS_Q_OBJ) $(WIN_UTF8)
 	$(CC) $(CFLAGS) $(HEADLESS_Q_DEFS) -o $@ $^ $(HEADLESS_Q_LIBS) $(LDLIBS) \
 	    -lpthread
 
@@ -208,7 +218,7 @@ build/pack.o: src/platform/pack.S build/pack.bin
 
 $(DIST_EXE): $(CORE) $(GAME) $(HARNESS) $(MAIN) src/platform/platform_sdl3.c \
              src/platform/crt_gpu.c src/platform/first_start_sdl3.c \
-             $(EXTRACT) $(GAME_Q_OBJ) $(WIN_RES) build/pack.o
+             $(EXTRACT) $(GAME_Q_OBJ) $(WIN_RES) $(WIN_UTF8) build/pack.o
 	@test -n "$(SDL_LIBS)" || { echo "SDL3 not found by pkg-config."; exit 1; }
 	@mkdir -p build/dist
 	$(CC) $(CFLAGS) -DPS2_PACKED $(GAME_Q_DEFS) $(SDL_CFLAGS) -s -o $@ $^ \
@@ -219,7 +229,8 @@ $(DIST_EXE): $(CORE) $(GAME) $(HARNESS) $(MAIN) src/platform/platform_sdl3.c \
 dist_headless: build/dist/ps2_headless_packed
 
 build/dist/ps2_headless_packed: $(CORE) $(GAME) $(HARNESS) $(MAIN) \
-                                src/platform/platform_headless.c build/pack.o
+                                src/platform/platform_headless.c \
+                                $(WIN_UTF8) build/pack.o
 	@mkdir -p build/dist
 	$(CC) $(CFLAGS) -DPS2_PACKED -o $@ $^ $(LDLIBS) -lpthread
 
@@ -319,9 +330,21 @@ controls_check: tools/controls_check.c src/core/keys.c
 EXTRACT_CORE := src/core/json.c $(ASSETFS) src/core/pngwrite.c \
                 src/core/png.c src/audio/songtext.c src/audio/instruments.c
 
-ps2_extract: tools/ps2_extract.c $(EXTRACT) $(EXTRACT_CORE) \
+ps2_extract: tools/ps2_extract.c $(EXTRACT) $(EXTRACT_CORE) $(WIN_UTF8) \
              $(wildcard src/extract/*.h)
-	$(CC) $(CFLAGS) -o $@ $(filter %.c,$^) $(LDLIBS)
+	$(CC) $(CFLAGS) -o $@ $(filter %.c %.o,$^) $(LDLIBS)
+
+# (build 220) A program started as on a Windows of another code page, for
+# tools/codepage_check.py. Elsewhere a name is its bytes and there is nothing
+# to start under: the target makes nothing.
+ifneq ($(DIST_WINDOWS),)
+as_codepage: tools/as_codepage.c
+	$(CC) $(CFLAGS) -municode -o $@ $^
+else
+.PHONY: as_codepage
+as_codepage:
+	@:
+endif
 
 # (build 179) COMPUTER PLAYS's check: seed 1 in us to the ending through
 # the headless window's own path (the Escape menu, NEW GAME) at FAST, AUTO
@@ -416,7 +439,7 @@ fm_probe: tools/fm_probe.cpp $(Q_DEMO_OBJ) $(FM_PROBE_OBJ) build/q/q_synth.o
 # the mix's level through it: the title's theme with PS2_SYNTH=q, its peak in
 # the same window as the chip's and within 3 dB of it, none at full scale.
 ps2_headless_q: $(CORE) $(GAME) $(HARNESS) $(MAIN) \
-                src/platform/platform_headless.c build/q/q_synth.o
+                src/platform/platform_headless.c build/q/q_synth.o $(WIN_UTF8)
 	$(CC) $(CFLAGS) -DPS2_HAVE_Q -o $@ $^ $(Q_LDLIBS) $(LDLIBS) -lpthread
 
 audio_check_q: ps2_headless_q headless
@@ -806,7 +829,7 @@ BINARIES := ps2 ps2_headless psg_demo fm_demo smps_trace level_probe \
             intro_probe building_probe pause_probe menu_probe route_probe \
             route_probe_asan crt_ref crt_gpu_check display_probe q_demo \
             ps2_headless_q drum_hits fm_probe patches_check art_dump \
-            save_resave controls_check ps2_extract
+            save_resave controls_check ps2_extract as_codepage
 
 clean:
 	rm -f $(BINARIES) $(addsuffix .exe,$(BINARIES)) frame.ppm
